@@ -4,7 +4,7 @@ chempane draws publication-style 2D chemical structures directly inside Claude. 
 
 ## Installation
 
-Add the plugin in Claude via **Customize → Plugins**, or install it from the marketplace in Claude Code:
+Add the plugin in Claude from **Customize → Plugins** in the sidebar (or **Plugins**, if the sidebar shows that instead), or install it from the marketplace in Claude Code:
 
 ```bash
 claude plugin marketplace add chempane/chempane

@@ -142,7 +142,7 @@ usual sign.
 ### Stumbling block 2: tool permissions in Claude Desktop
 
 Claude Desktop keeps a permission per tool under Settings → Connectors →
-`chempane`. A tool that needs approval shows a dialog in the chat ("Claude wants
+`chempane` (newer versions: the connector list under **Customize** or **Plugins** in the sidebar). A tool that needs approval shows a dialog in the chat ("Claude wants
 to use … from chempane") and waits until you click. A tool set to **blocked**
 is not offered to the model at all: Claude then answers from memory or says it
 has no such tool, and nothing in the chat says why. Newly added tools can start

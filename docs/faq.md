@@ -19,7 +19,8 @@ Claude Desktop keeps the old server process. Quit Claude Desktop completely
 (Cmd-Q on macOS) and start it again.
 
 **Claude never calls a tool, or says it has no such tool.**
-Open Settings → Connectors → `chempane` and look at the tool permissions. A
+Open Settings → Connectors → `chempane` (newer versions: the connector list under
+**Customize** or **Plugins** in the sidebar) and look at the tool permissions. A
 tool set to blocked is not offered to the model at all; newly added tools can
 start out blocked. A tool that needs approval shows a dialog in the chat
 ("Claude wants to use … from chempane") and waits for your click.

@@ -6,7 +6,8 @@ installation, no account and no API key. For the local server with all tools, se
 
 ## Add it
 
-In Claude, open **Settings → Connectors**, choose **Add custom connector** and enter
+In Claude, open the [Connectors directory](https://claude.ai/customize/connectors) (sidebar: **Customize**, or
+**Plugins** if the sidebar shows that instead), select **Add → Add custom connector** and enter
 
 ```text
 https://mcp.chempane.com/mcp

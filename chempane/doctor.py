@@ -461,7 +461,7 @@ def check_desktop_config(
                 f"Registered in {_short(path)} under the names from before the rename to chempane "
                 f"({old_names}). They keep working. The installer renames them to "
                 f"{' and '.join(connectors)}; Claude Desktop then treats them as new connectors, "
-                "so check their tool permissions once under Settings → Connectors."
+                "so check their tool permissions once under Settings → Connectors (newer versions: Customize or Plugins)."
             ),
             fix=f"{_install_command()}   (renames both entries; leaves your other MCP servers untouched)",
         )
