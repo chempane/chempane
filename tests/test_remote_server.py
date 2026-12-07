@@ -629,5 +629,6 @@ def test_remote_datenschutzseite_nennt_jeden_empfaenger_und_den_zwischenspeicher
     for text in ("PubChem", "NCI Chemical Identifier Resolver", "UniProt", "cross-check"):
         assert text in seite, text
     assert f"up to {resolver._ROUTE_CACHE_MAX} entries" in seite
+    assert "for at most 24 hours" in seite
     for falsch in ("cannot be read offline", "outlives a request", "discarded afterwards"):
         assert falsch not in seite, falsch

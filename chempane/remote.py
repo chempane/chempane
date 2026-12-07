@@ -36,7 +36,12 @@ from starlette.routing import Route
 from chempane.generator import generate_2d
 from chempane.payloads import FunctionalGroup, MoleculePayload
 from chempane.render_style import condense_groups, get_style
-from chempane.resolver import _ROUTE_CACHE_MAX, NameResolutionError, resolve
+from chempane.resolver import (
+    _ROUTE_CACHE_MAX,
+    _ROUTE_CACHE_TTL_SECONDS,
+    NameResolutionError,
+    resolve,
+)
 from chempane.server import (
     _RESOURCE_URI,
     _UI_META,
@@ -506,8 +511,8 @@ EMBL-EBI, SIB and PIR). No user or account data is included.</p>
 <h2>What is stored</h2>
 <p>Nothing about what you draw is kept in a database or a file. The server has no database and no user
 accounts. To answer a repeated name faster, it keeps recently resolved names with their structures in
-memory (up to {cache_max} entries, not linked to a network address) until newer ones displace them or
-the server restarts. If the reader for systematic names has to fall back to its slower mode, it writes
+memory (up to {cache_max} entries, not linked to a network address) for at most {cache_hours} hours;
+older entries are removed with the next request, and all of them when the server restarts. If the reader for systematic names has to fall back to its slower mode, it writes
 the name to a temporary file on the server and deletes it right after reading it. Its log records start-up, errors and one line per request (time, path, status code);
 it does not record compound names or structures. The server runs on Fly.io (a U.S.-based provider) in
 Frankfurt, Germany; Fly.io keeps standard platform logs under its own
@@ -593,6 +598,7 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
                 contact=html.escape(cfg.contact),
                 version=html.escape(_pkg_version(PACKAGE)),
                 cache_max=_ROUTE_CACHE_MAX,
+                cache_hours=_ROUTE_CACHE_TTL_SECONDS // 3600,
             )
         )
 

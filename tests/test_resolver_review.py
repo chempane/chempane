@@ -183,3 +183,22 @@ def test_route_cache_survives_concurrent_writers():
         [t.join() for t in threads]
     assert not errors
     assert len(resolver._ROUTE_CACHE) <= resolver._ROUTE_CACHE_MAX
+
+
+def test_cache_entry_expires_after_a_day():
+    # 08.12.2026: Der Remote-Server läuft ohne Leerlaufstopp; ohne Höchstdauer blieb ein
+    # aufgelöster Name bis zum nächsten Deploy im Speicher. Die Datenschutzseite nennt die Dauer.
+    resolver.resolve_name.cache_clear()
+    jetzt = [1000.0]
+    with patch.object(resolver, "_route_cache_clock", lambda: jetzt[0]), \
+         patch.object(resolver, "_opsin_lookup", return_value="CCO") as opsin:
+        resolve_name("1-ethanol-ttl")
+        jetzt[0] += resolver._ROUTE_CACHE_TTL_SECONDS - 1
+        resolve_name("1-ethanol-ttl")
+        assert opsin.call_count == 1  # noch aus dem Speicher
+        jetzt[0] += 2
+        resolve_name("1-propanol-ttl")  # jede Anfrage räumt Abgelaufenes ab
+        assert "1-ethanol-ttl" not in resolver._ROUTE_CACHE
+        resolve_name("1-ethanol-ttl")
+        assert opsin.call_count == 3
+    assert resolver._ROUTE_CACHE_TTL_SECONDS == 24 * 3600

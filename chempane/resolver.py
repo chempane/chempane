@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 import uuid
 import warnings
 from typing import NamedTuple
@@ -1364,7 +1365,33 @@ def resolve_name(name: str) -> str:
 
 
 _ROUTE_CACHE_MAX = 512
+# Höchstdauer eines Eintrags: Der gehostete Server läuft ohne Leerlaufstopp, ohne sie
+# bliebe ein Name bis zum nächsten Neustart im Speicher (Datenschutzseite nennt die Dauer).
+_ROUTE_CACHE_TTL_SECONDS = 24 * 3600
 _ROUTE_CACHE: dict[str, Resolution] = {}
+_ROUTE_CACHE_SINCE: dict[str, float] = {}
+_route_cache_clock = time.monotonic
+
+
+def _route_cache_get(name: str) -> Resolution | None:
+    """Treffer aus dem Namensspeicher; räumt dabei alles ab, was zu alt ist."""
+    cutoff = _route_cache_clock() - _ROUTE_CACHE_TTL_SECONDS
+    with _ROUTE_CACHE_LOCK:
+        # Ein Eintrag ohne Zeitstempel gilt als abgelaufen.
+        for key in [k for k in _ROUTE_CACHE if _ROUTE_CACHE_SINCE.get(k, cutoff) <= cutoff]:
+            _ROUTE_CACHE.pop(key, None)
+            _ROUTE_CACHE_SINCE.pop(key, None)
+        for key in [k for k in _ROUTE_CACHE_SINCE if k not in _ROUTE_CACHE]:
+            _ROUTE_CACHE_SINCE.pop(key, None)
+        return _ROUTE_CACHE.get(name)
+
+
+def _route_cache_clear() -> None:
+    with _ROUTE_CACHE_LOCK:
+        _ROUTE_CACHE.clear()
+        _ROUTE_CACHE_SINCE.clear()
+
+
 # Sync-Tools laufen in Worker-Threads (anyio.to_thread): Einfügen und Verdrängen
 # müssen zusammen passieren, lru_cache brachte diese Sperre selbst mit.
 _ROUTE_CACHE_LOCK = threading.Lock()
@@ -1572,7 +1599,7 @@ def resolve_name_route(name: str) -> Resolution:
     zurück ist (Befund 09.11.2026; lru_cache hielt ihn bis zum Prozessende).
     Ausnahmen werden wie zuvor nie gecacht.
     """
-    cached = _ROUTE_CACHE.get(name)
+    cached = _route_cache_get(name)
     if cached is not None:
         return cached
     # E8: Laborstandards und Antikörper (Tabelle, ohne Netz) vor der Kaskade —
@@ -1602,8 +1629,10 @@ def resolve_name_route(name: str) -> Resolution:
     if not any(a.status in (_UNREACHABLE, _SOURCE_ERROR) for a in report):
         with _ROUTE_CACHE_LOCK:
             while len(_ROUTE_CACHE) >= _ROUTE_CACHE_MAX:
+                _ROUTE_CACHE_SINCE.pop(next(iter(_ROUTE_CACHE)), None)
                 _ROUTE_CACHE.pop(next(iter(_ROUTE_CACHE)), None)  # ältester Eintrag
             _ROUTE_CACHE[name] = result
+            _ROUTE_CACHE_SINCE[name] = _route_cache_clock()
     return result
 
 
@@ -1729,8 +1758,8 @@ def _resolve_name_route(name: str, report: list) -> Resolution:
 
 
 # Tests und Messskripte leeren den Cache über resolve_name.
-resolve_name.cache_clear = _ROUTE_CACHE.clear  # type: ignore[attr-defined]
-resolve_name_route.cache_clear = _ROUTE_CACHE.clear  # type: ignore[attr-defined]
+resolve_name.cache_clear = _route_cache_clear  # type: ignore[attr-defined]
+resolve_name_route.cache_clear = _route_cache_clear  # type: ignore[attr-defined]
 
 
 class Resolved(tuple):
