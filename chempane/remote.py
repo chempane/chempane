@@ -104,10 +104,10 @@ _INPUT_BEARING_LOGGERS = ("mcp", "chempane")
 _REGISTERED_TOOLS = frozenset({"generate_molecule"})
 
 _REMOTE_INSTRUCTIONS = """\
-chempane remote chemistry connector (2D structure drawing pilot).
-Use generate_molecule whenever the user names a chemical compound, formula or SMILES \
-to show an interactive 2D skeletal structure with highlighted functional groups.
-Pass English or IUPAC names or SMILES; put localized names in `label`."""
+chempane draws one chemical compound as an interactive 2D skeletal structure with \
+highlighted functional groups, molecular formula and molar mass.
+Input is an English or IUPAC compound name or a SMILES string; a name in another \
+language goes in `label`."""
 
 
 class RemoteMoleculePayload(MoleculePayload):

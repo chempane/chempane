@@ -607,3 +607,12 @@ def test_remote_panel_kommt_ohne_die_protein_engine():
     assert html.startswith(voll[:start])
     assert html.endswith(voll[ende:])
     assert '<div id="root">' in html
+
+
+def test_remote_instructions_beschreiben_und_weisen_das_modell_nicht_an():
+    # Directory-Kriterium: beschreiben, was der Server tut, dem Modell kein Verhalten vorschreiben.
+    # Der Remote-Server hat ein einziges Tool, eine Aufruf-Anweisung ist dort unnötig.
+    text = create_remote_server().instructions or ""
+    assert "2D" in text and "SMILES" in text and "`label`" in text
+    for wort in ("Use ", "whenever", "always", "must", "IMPORTANT", "pilot"):
+        assert wort not in text, wort
