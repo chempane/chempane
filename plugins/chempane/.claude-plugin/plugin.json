@@ -3,7 +3,7 @@
   "displayName": "chempane: Chemistry Drawing",
   "description": "Chemistry in Claude: draw interactive 2D chemical structures with functional groups from compound names or SMILES via the hosted chempane connector.",
   "version": "0.12.0",
-  "icon": "./assets/icon.png",
+  "icon": "./.claude-plugin/icon.png",
   "author": {
     "name": "chempane",
     "url": "https://github.com/chempane"

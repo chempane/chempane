@@ -146,3 +146,16 @@ def test_plugin_readme_nennt_jeden_empfaenger_von_stoffnamen():
     # "glucose" allein öffnet die Isomerenauswahl; das Beispiel muss ein eindeutiger Name sein.
     assert "Show glucose as" not in readme
     assert "beta-D-glucose as a Haworth projection" in readme
+
+
+def test_plugin_icon_liegt_neben_dem_manifest():
+    # Portal-Validierung 08.12.2026: "Icon isn't at .claude-plugin/icon.png" — das Verzeichnis
+    # erwartet das Listing-Icon neben plugin.json.
+    import json
+    from pathlib import Path
+
+    ordner = Path(__file__).resolve().parent.parent / "plugins" / "chempane"
+    manifest = json.loads((ordner / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    assert manifest["icon"] == "./.claude-plugin/icon.png"
+    assert (ordner / ".claude-plugin" / "icon.png").is_file()
+    assert not (ordner / "assets").exists()
