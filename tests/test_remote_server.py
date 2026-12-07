@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import pathlib
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
@@ -568,3 +569,41 @@ def test_remote_liefert_listing_bilder_und_favicon_vom_eigenen_host():
             assert "max-age" in antwort.headers.get("cache-control", ""), pfad
         assert client.get("/assets/../remote.py").status_code == 404
         assert client.get("/assets/gibt-es-nicht.png").status_code == 404
+
+
+def test_remote_panel_kommt_ohne_die_protein_engine():
+    # Der Remote-Server zeichnet nur kleine Moleküle und lehnt Proteine ab; die 3D-Engine
+    # (rund 2,5 MB von 3 MB) wird dort nie ausgeführt. Ohne ihren Code lädt das Panel schneller,
+    # und fehlt der Block, bleibt das Panel laut loadEngine.js bei der SVG-Spur.
+    from chempane.server import chem_app_ui
+
+    srv = create_remote_server()
+
+    async def _lesen():
+        resources = await srv.list_resources()
+        inhalt = await srv.read_resource("ui://chem-app/index.html")
+        return resources, inhalt
+
+    resources, inhalt = asyncio.run(_lesen())
+    # Name und Beschreibung der Resource bleiben, wie das Portal sie eingelesen hat.
+    assert resources[0].name == "chem_app_ui"
+    assert resources[0].description == "Serve the MCP App UI (single-page React app)."
+    html = list(inhalt)[0].content
+    voll = chem_app_ui()
+    marke = '<script type="text/plain" id="chem-cartoon-engine">'
+    assert marke in voll and marke not in html
+    assert len(html) < 700_000 < len(voll)
+    # Die Lizenzhinweise der gebündelten Pakete stehen als Kopfkommentar im Engine-Block
+    # (vite.config.js). React und die übrigen Pakete bleiben im Panel, also bleibt der Hinweis.
+    hinweise = (
+        (pathlib.Path(__file__).parent.parent / "THIRD_PARTY_LICENSES")
+        .read_text(encoding="utf-8")
+        .replace("*/", "* /")
+    )
+    assert hinweise in html
+    # Sonst fehlt nichts: alles vor und nach dem Engine-Block ist unverändert.
+    start = voll.index(marke)
+    ende = voll.index("</script>", start) + len("</script>")
+    assert html.startswith(voll[:start])
+    assert html.endswith(voll[ende:])
+    assert '<div id="root">' in html

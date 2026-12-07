@@ -314,6 +314,28 @@ def remote_generate_molecule(
     )
 
 
+_ENGINE_OPEN = '<script type="text/plain" id="chem-cartoon-engine">'
+_NOTICES_OPEN = '<script type="text/plain" id="chem-third-party-notices">'
+
+
+def remote_app_ui() -> str:
+    """Serve the MCP App UI (single-page React app)."""
+    # Das Panel trägt die Mol*-Engine für Proteine als Textblock (rund 2,5 MB von 3 MB).
+    # Dieser Server lehnt Proteine ab, der Block würde nie ausgeführt: nur sein Kopfkommentar
+    # mit den Lizenzhinweisen bleibt, unter anderer id, damit loadEngine.js "nicht gebündelt"
+    # meldet und das Panel bei der SVG-Spur bleibt. dist/ selbst bleibt unberührt.
+    html = chem_app_ui()
+    start = html.find(_ENGINE_OPEN)
+    if start < 0:
+        return html
+    code = start + len(_ENGINE_OPEN)
+    end = html.find("</script>", code)
+    notices_end = html.find("*/", code)
+    if end < 0 or not html.startswith("/*!", code) or not 0 <= notices_end < end:
+        return html
+    return html[:start] + _NOTICES_OPEN + html[code : notices_end + 2] + html[end:]
+
+
 def create_remote_server() -> MCPServer:
     """Build the minimal, read-only remote MCP server (1 tool + UI resource)."""
     instance = MCPServer(
@@ -338,8 +360,9 @@ def create_remote_server() -> MCPServer:
     instance.resource(
         _RESOURCE_URI,
         mime_type="text/html;profile=mcp-app",
+        name="chem_app_ui",
         meta={"ui": {"permissions": {"clipboardWrite": {}}}},
-    )(chem_app_ui)
+    )(remote_app_ui)
     return instance
 
 
