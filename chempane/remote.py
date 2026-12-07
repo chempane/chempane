@@ -22,6 +22,7 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 from importlib.metadata import version as _pkg_version
+from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
@@ -510,6 +511,11 @@ alleged infringement.</p>
 """
 
 
+# Listing-Bilder und Icon für das Claude-Directory: das Portal verlangt Bilder von einer eigenen Domain.
+_ASSET_DIR = Path(__file__).parent / "remote_assets"
+_ASSET_NAMES = frozenset({"caffeine.png", "aspirin.png", "lactic-acid.png", "icon.png"})
+
+
 def _in_ranges(ip: str, networks: _Networks) -> bool:
     try:
         addr = ipaddress.ip_address(ip)
@@ -562,6 +568,20 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
 
     app.routes.insert(0, Route("/privacy", endpoint=privacy, methods=["GET"]))
 
+    async def asset(request: Request) -> Response:
+        # Feste Namensliste statt Pfadzugriff: die Adresse kann nie aus dem Ordner herausführen.
+        name = "icon.png" if request.url.path == "/favicon.ico" else request.path_params.get("name", "")
+        if name not in _ASSET_NAMES:
+            return JSONResponse({"error": "not_found"}, status_code=404)
+        return Response(
+            (_ASSET_DIR / name).read_bytes(),
+            media_type="image/png",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
+    app.routes.insert(0, Route("/assets/{name}", endpoint=asset, methods=["GET"]))
+    app.routes.insert(0, Route("/favicon.ico", endpoint=asset, methods=["GET"]))
+
     limiter = _SlidingWindowLimiter(cfg.rate_limit_requests, cfg.rate_limit_window_seconds)
     shared_limiter = _SlidingWindowLimiter(cfg.shared_rate_limit_requests, cfg.rate_limit_window_seconds)
     shared_networks = tuple(ipaddress.ip_network(r, strict=False) for r in cfg.shared_ranges)
@@ -571,7 +591,7 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
     waiting = [0]
 
     async def pilot_guards(request: Request, call_next):
-        if request.url.path in {"/healthz", "/privacy"}:
+        if request.url.path in {"/healthz", "/privacy", "/favicon.ico"} or request.url.path.startswith("/assets/"):
             return await call_next(request)
         ip = _client_ip(request, cfg.trust_proxy, proxy_networks)
         if _in_ranges(ip, shared_networks):

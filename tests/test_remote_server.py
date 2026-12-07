@@ -547,3 +547,24 @@ def test_remote_datenschutztexte_nennen_cloudflare_als_durchleitung():
     assert "https://www.cloudflare.com/privacypolicy/" in seite
     readme = (Path(__file__).parent.parent / "plugins" / "chempane" / "README.md").read_text(encoding="utf-8")
     assert "Cloudflare" in readme
+
+
+def test_remote_liefert_listing_bilder_und_favicon_vom_eigenen_host():
+    # Das Directory verlangt Listing-Bilder von einer eigenen Domain; das Favicon der Server-Adresse
+    # ist das Icon im Verzeichnis. Die Dateien dürfen das Ratenlimit nicht verbrauchen.
+    cfg = RemoteConfig(rate_limit_requests=1, rate_limit_window_seconds=60.0)
+    with TestClient(create_remote_app(cfg)) as client:
+        for pfad in (
+            "/assets/caffeine.png",
+            "/assets/aspirin.png",
+            "/assets/lactic-acid.png",
+            "/assets/icon.png",
+            "/favicon.ico",
+        ):
+            antwort = client.get(pfad)
+            assert antwort.status_code == 200, pfad
+            assert antwort.headers["content-type"] == "image/png", pfad
+            assert antwort.content.startswith(b"\x89PNG"), pfad
+            assert "max-age" in antwort.headers.get("cache-control", ""), pfad
+        assert client.get("/assets/../remote.py").status_code == 404
+        assert client.get("/assets/gibt-es-nicht.png").status_code == 404
