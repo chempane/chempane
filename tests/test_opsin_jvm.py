@@ -201,3 +201,20 @@ def test_real_jvm_is_reused_and_answers_unparseable_names():
         assert resolver._opsin_proc is proc
     finally:
         resolver._opsin_reset()
+
+
+def test_opsin_einzelaufruf_nutzt_je_aufruf_eine_eigene_eingabedatei():
+    # Codex-Prüfung 07.12.2026: Der Dateiname enthielt nur die Prozess-ID; zwei gleichzeitige
+    # Aufrufe im selben Prozess (Remote-Server: vier Worker) überschrieben einander die Eingabe.
+    import sys
+    import types
+
+    from chempane import resolver
+
+    pfade = []
+    fake = types.ModuleType("py2opsin")
+    fake.py2opsin = lambda name, output_format, tmp_fpath: pfade.append(tmp_fpath) or "C"
+    with patch.dict(sys.modules, {"py2opsin": fake}):
+        resolver._opsin_oneshot("methane")
+        resolver._opsin_oneshot("methane")
+    assert len(pfade) == 2 and pfade[0] != pfade[1]

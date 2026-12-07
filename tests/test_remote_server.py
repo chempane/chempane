@@ -616,3 +616,18 @@ def test_remote_instructions_beschreiben_und_weisen_das_modell_nicht_an():
     assert "2D" in text and "SMILES" in text and "`label`" in text
     for wort in ("Use ", "whenever", "always", "must", "IMPORTANT", "pilot"):
         assert wort not in text, wort
+
+
+def test_remote_datenschutzseite_nennt_jeden_empfaenger_und_den_zwischenspeicher():
+    # Codex-Prüfung 07.12.2026: Der Resolver fragt für Namen auch UniProt, prüft OPSIN-Treffer bei
+    # PubChem gegen und hält bis zu _ROUTE_CACHE_MAX Namen im Speicher. Die Seite muss das sagen.
+    from chempane import resolver
+
+    cfg = RemoteConfig(operator="Erika Mustermann", contact="kontakt-platzhalter")
+    with TestClient(create_remote_app(cfg)) as client:
+        seite = " ".join(client.get("/privacy").text.split())
+    for text in ("PubChem", "NCI Chemical Identifier Resolver", "UniProt", "cross-check"):
+        assert text in seite, text
+    assert f"up to {resolver._ROUTE_CACHE_MAX} entries" in seite
+    for falsch in ("cannot be read offline", "outlives a request", "discarded afterwards"):
+        assert falsch not in seite, falsch

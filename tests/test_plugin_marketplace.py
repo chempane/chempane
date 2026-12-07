@@ -130,3 +130,19 @@ def test_readme_nennt_claude_code_und_codex_befehle():
         "codex mcp add chempane -- uvx chempane",
     ):
         assert befehl in README, befehl
+
+
+def test_plugin_readme_nennt_jeden_empfaenger_von_stoffnamen():
+    # Codex-Prüfung 07.12.2026: Was der gehostete Server weitergibt, muss im Listing vollständig stehen.
+    from pathlib import Path
+
+    wurzel = Path(__file__).resolve().parent.parent
+    for datei in ("plugins/chempane/README.md", "docs/remote-connector.md"):
+        text = " ".join((wurzel / datei).read_text(encoding="utf-8").split())
+        for wort in ("PubChem", "NCI Chemical Identifier Resolver", "UniProt"):
+            assert wort in text, (datei, wort)
+        assert "cannot be resolved offline" not in text, datei
+    readme = (wurzel / "plugins/chempane/README.md").read_text(encoding="utf-8")
+    # "glucose" allein öffnet die Isomerenauswahl; das Beispiel muss ein eindeutiger Name sein.
+    assert "Show glucose as" not in readme
+    assert "beta-D-glucose as a Haworth projection" in readme

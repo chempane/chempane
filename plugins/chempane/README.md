@@ -25,15 +25,15 @@ No local Python setup, no sign-in and no API key required.
 1. *"Draw caffeine as a skeletal formula."*
 2. *"Draw aspirin and highlight its ester group."*
 3. *"Draw lactic acid from this SMILES string: C[C@@H](O)C(=O)O"*
-4. *"Show glucose as a Haworth projection."*
+4. *"Show beta-D-glucose as a Haworth projection."*
 
 ## Data flow & privacy
 
 - **Remote endpoint:** The plugin connects to `https://mcp.chempane.com/mcp` (hosted on Fly.io in Frankfurt, Germany, and reached through Cloudflare as a reverse proxy). It is read-only and writes no files on your computer.
 - **What is sent:** Only the tool call arguments (the compound name or SMILES string, an optional label and display options). It never receives your conversation, your files or your account details.
 - **Typed structures stay on the server:** A SMILES or InChI string you provide is parsed, laid out and rendered in memory on the server and sent to no external database.
-- **Compound names:** If a compound name cannot be resolved offline, the name is sent to `pubchem.ncbi.nlm.nih.gov` (PubChem, U.S. NIH) and `cactus.nci.nih.gov` (NCI Chemical Identifier Resolver) to look up its structure.
-- **No storage, no tracking:** The server keeps no database, no user accounts, no cookies and no drawing history. Full details: [privacy policy](https://mcp.chempane.com/privacy).
+- **Compound names:** Systematic names are read on the server first. To look a name up or to cross-check that reading, the name can be sent to `pubchem.ncbi.nlm.nih.gov` (PubChem, U.S. NIH) and `cactus.nci.nih.gov` (NCI Chemical Identifier Resolver). To recognise protein and enzyme names, which the server does not draw, the name can also be sent to `rest.uniprot.org` (UniProt).
+- **No storage, no tracking:** The server keeps no database, no user accounts, no cookies and no drawing history. Recently resolved names stay in server memory (up to 512) until newer ones displace them or the server restarts. Full details: [privacy policy](https://mcp.chempane.com/privacy).
 
 ## License
 

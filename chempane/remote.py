@@ -36,7 +36,7 @@ from starlette.routing import Route
 from chempane.generator import generate_2d
 from chempane.payloads import FunctionalGroup, MoleculePayload
 from chempane.render_style import condense_groups, get_style
-from chempane.resolver import NameResolutionError, resolve
+from chempane.resolver import _ROUTE_CACHE_MAX, NameResolutionError, resolve
 from chempane.server import (
     _RESOURCE_URI,
     _UI_META,
@@ -498,12 +498,17 @@ limit.</p>
 <h2>What leaves the server</h2>
 <p>A structure you type (SMILES, InChI) is parsed, laid out and drawn in memory on the server. It is
 sent to no other service.</p>
-<p>A compound name is resolved to a structure. If the name cannot be read offline, the name itself is
-sent to PubChem (U.S. National Institutes of Health) and the NCI Chemical Identifier Resolver in the
-United States; no user or account data is included.</p>
+<p>A compound name is resolved to a structure. Systematic names are read on the server first. To look a
+name up or to cross-check that reading, the name itself can be sent to PubChem (U.S. National Institutes
+of Health) and to the NCI Chemical Identifier Resolver in the United States. To recognise the name of a
+protein or an enzyme, which this server does not draw, the name can also be sent to UniProt (run by
+EMBL-EBI, SIB and PIR). No user or account data is included.</p>
 <h2>What is stored</h2>
-<p>Nothing about what you draw. The server has no database, no user accounts and no result cache that
-outlives a request. Its log records start-up, errors and one line per request (time, path, status code);
+<p>Nothing about what you draw is kept in a database or a file. The server has no database and no user
+accounts. To answer a repeated name faster, it keeps recently resolved names with their structures in
+memory (up to {cache_max} entries, not linked to a network address) until newer ones displace them or
+the server restarts. If the reader for systematic names has to fall back to its slower mode, it writes
+the name to a temporary file on the server and deletes it right after reading it. Its log records start-up, errors and one line per request (time, path, status code);
 it does not record compound names or structures. The server runs on Fly.io (a U.S.-based provider) in
 Frankfurt, Germany; Fly.io keeps standard platform logs under its own
 <a href="https://fly.io/legal/privacy-policy/">privacy policy</a>. Requests to
@@ -512,8 +517,9 @@ proxy: it terminates the encrypted connection, so it processes the request inclu
 the network address it comes from, and passes it on under its own
 <a href="https://www.cloudflare.com/privacypolicy/">privacy policy</a>.</p>
 <h2>No sign-in, no tracking</h2>
-<p>The connector needs no account, sets no cookies and contains no analytics. A rate limit counts
-requests per network address in memory for one minute and is discarded afterwards.</p>
+<p>The connector needs no account, sets no cookies and contains no analytics. A rate limit keeps the
+times of recent requests per network address in memory only. They count for one minute and are gone when
+the server restarts at the latest.</p>
 <h2>Legal basis</h2>
 <p>Handling a tool call to return the requested structure is based on Art. 6(1)(b) GDPR (providing the
 service you requested). Technical request logs and in-memory rate limiting are based on Art. 6(1)(f) GDPR
@@ -586,6 +592,7 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
                 operator=html.escape(cfg.operator),
                 contact=html.escape(cfg.contact),
                 version=html.escape(_pkg_version(PACKAGE)),
+                cache_max=_ROUTE_CACHE_MAX,
             )
         )
 

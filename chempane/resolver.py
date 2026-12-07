@@ -1,4 +1,5 @@
 import atexit
+import contextlib
 import functools
 import glob
 import importlib.util
@@ -10,6 +11,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import uuid
 import warnings
 from typing import NamedTuple
 from urllib.parse import quote
@@ -482,25 +484,36 @@ def _opsin_reset() -> None:
 atexit.register(_opsin_reset)
 
 
+_opsin_oneshot_lock = threading.Lock()
+
+
 def _opsin_oneshot(name: str) -> str | None:
     """Der alte Weg: py2opsin, eine JVM pro Name. Fallback, wenn die
     Dauer-JVM nicht startet."""
     # Import after the PATH fix in _java_runtime_available(); py2opsin probes
     # `java -version` at import time and warns on every unparseable name.
-    with warnings.catch_warnings():
+    # Unter der Sperre: der Warnfilter gilt für den ganzen Prozess, ein zweiter
+    # Aufruf im Nachbar-Thread schriebe sonst seine Warnung samt Namen nach stderr.
+    with _opsin_oneshot_lock, warnings.catch_warnings():
         warnings.simplefilter("ignore")
         from py2opsin import py2opsin
 
         # py2opsin writes its input file to CWD by default; the server's CWD
         # under Claude Desktop is / (not writable).
+        # Je Aufruf ein eigener Name: Sync-Tools laufen in Worker-Threads, mit der
+        # Prozess-ID allein überschrieben zwei gleichzeitige Aufrufe einander die Eingabe.
         tmp_fpath = os.path.join(
-            tempfile.gettempdir(), f"py2opsin_input_{os.getpid()}.txt"
+            tempfile.gettempdir(), f"py2opsin_input_{os.getpid()}_{uuid.uuid4().hex}.txt"
         )
         try:
             smiles = py2opsin(name, output_format="SMILES", tmp_fpath=tmp_fpath)
         except Exception:
             # py2opsin's error path is buggy (str + Exception raises TypeError)
             return None
+        finally:
+            # py2opsin löscht die Datei nur auf dem Erfolgsweg.
+            with contextlib.suppress(OSError):
+                os.remove(tmp_fpath)
     return smiles if isinstance(smiles, str) else None
 
 
