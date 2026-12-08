@@ -159,3 +159,14 @@ def test_plugin_icon_liegt_neben_dem_manifest():
     assert manifest["icon"] == "./.claude-plugin/icon.png"
     assert (ordner / ".claude-plugin" / "icon.png").is_file()
     assert not (ordner / "assets").exists()
+
+
+def test_plugin_readme_nennt_die_speicherdauer_wie_die_datenschutzseite():
+    # 08.12.2026: Der Namensspeicher hält höchstens 24 Stunden (Resolver, /privacy); das
+    # Plugin-README sagte noch „bis neuere ihn verdrängen oder der Server neu startet“.
+    from chempane import resolver
+
+    text = " ".join((CHEMPANE_PLUGIN / "README.md").read_text(encoding="utf-8").split())
+    assert "until newer ones displace them" not in text
+    assert f"(up to {resolver._ROUTE_CACHE_MAX})" in text
+    assert "for at most 24 hours" in text
