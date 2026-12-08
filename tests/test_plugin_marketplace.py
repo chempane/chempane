@@ -169,4 +169,5 @@ def test_plugin_readme_nennt_die_speicherdauer_wie_die_datenschutzseite():
     text = " ".join((CHEMPANE_PLUGIN / "README.md").read_text(encoding="utf-8").split())
     assert "until newer ones displace them" not in text
     assert f"(up to {resolver._ROUTE_CACHE_MAX})" in text
-    assert "for at most 24 hours" in text
+    # Codex-Prüfung 08.12.: abgelaufene Einträge fallen erst mit der nächsten Anfrage weg — wie /privacy sagen.
+    assert "for at most 24 hours; older entries are removed with the next request" in text

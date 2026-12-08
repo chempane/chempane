@@ -33,7 +33,7 @@ No local Python setup, no sign-in and no API key required.
 - **What is sent:** Only the tool call arguments (the compound name or SMILES string, an optional label and display options). It never receives your conversation, your files or your account details.
 - **Typed structures stay on the server:** A SMILES or InChI string you provide is parsed, laid out and rendered in memory on the server and sent to no external database.
 - **Compound names:** Systematic names are read on the server first. To look a name up or to cross-check that reading, the name can be sent to `pubchem.ncbi.nlm.nih.gov` (PubChem, U.S. NIH) and `cactus.nci.nih.gov` (NCI Chemical Identifier Resolver). To recognise protein and enzyme names, which the server does not draw, the name can also be sent to `rest.uniprot.org` (UniProt).
-- **No storage, no tracking:** The server keeps no database, no user accounts, no cookies and no drawing history. Recently resolved names stay in server memory (up to 512) for at most 24 hours and are dropped when the server restarts. Full details: [privacy policy](https://mcp.chempane.com/privacy).
+- **No storage, no tracking:** The server keeps no database, no user accounts, no cookies and no drawing history. Recently resolved names are kept in server memory (up to 512) for at most 24 hours; older entries are removed with the next request, and all of them when the server restarts. Full details: [privacy policy](https://mcp.chempane.com/privacy).
 
 ## License
 
