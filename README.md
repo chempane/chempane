@@ -272,7 +272,7 @@ typed SMILES or InChI to PubChem, ChEBI, UniProt or KEGG. Details:
 - Curved-arrow mechanisms exist for SN1, SN2 and Fischer esterification only; other reactions get the net scheme.
 - Proteins: cartoon without side chains, up to 3000 residues; bound groups such as heme or an inhibitor are shown, water, buffer and detergents are not. Peptides from a sequence take up to 20 residues.
 - Names, data sheets and proteins need the internet; without Java, systematic IUPAC names do too.
-- Claude Desktop often answers knowledge questions from memory; add "use chempane" to the prompt. Claude Desktop runs the extension on macOS; Windows is not supported yet, because its launcher needs a POSIX shell. The bundle is unsigned, so an organization that allows only signed or allowlisted extensions blocks it.
+- Claude Desktop often answers knowledge questions from memory; add "use chempane" to the prompt. Claude Desktop runs the extension on macOS; Windows is not supported yet, because its launcher needs a POSIX shell. In an organization that turns on the desktop extension allowlist, no extension installs from a `.mcpb` file unless an admin uploads it; where IT requires signed extensions, this unsigned bundle is blocked.
 
 ## Documentation
 

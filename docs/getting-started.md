@@ -152,7 +152,7 @@ More questions from real use: [FAQ](faq.md).
 
 ## Limits
 
-- Claude Desktop runs the extension on macOS; Windows is not supported yet, because its launcher needs a POSIX shell. The bundle is unsigned, so an organization that allows only signed or allowlisted extensions blocks it.
+- Claude Desktop runs the extension on macOS; Windows is not supported yet, because its launcher needs a POSIX shell. In an organization that turns on the desktop extension allowlist, no extension installs from a `.mcpb` file unless an admin uploads it; where IT requires signed extensions, this unsigned bundle is blocked.
 - Name resolution, data sheets and proteins need the internet. Drawing a
   SMILES or a peptide sequence works offline.
 - The first start of the extension needs the internet (about 40 MB from PyPI).

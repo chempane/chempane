@@ -456,4 +456,4 @@ writes its setting to `server.log` at startup ("SMILES lookup: off" or "on").
   chats each (measured 2026-11-03), even though a tool fits. Drawing and figure
   requests are not affected. Adding "use ChemDraw" (the old name) to the prompt made Desktop
   call `calculate_ph`, `lookup` and `compare_molecules` (2 of 2 chats each).
-- **Claude Desktop runs the extension on macOS.** Windows is not supported yet (the launcher needs a POSIX shell), and the unsigned bundle is blocked where an organization allows only signed or allowlisted extensions.
+- **Claude Desktop runs the extension on macOS.** Windows is not supported yet (the launcher needs a POSIX shell), an organization's extension allowlist blocks installing it from the file, and a signature requirement blocks the unsigned bundle.

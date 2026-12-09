@@ -43,8 +43,9 @@ and do not appear in its config file.
 **Does it run on Windows?** Not yet. The extension's launcher needs a POSIX
 shell, so Claude Desktop runs it on macOS only.
 
-**Can my organization install it?** Only if it accepts unsigned extensions. The
-bundle is not signed, so an allowlist or a signature requirement blocks it.
+**Can my organization install it?** Not from the file if the organization turns
+on the desktop extension allowlist: then an admin has to upload the bundle. Where
+IT requires signed extensions, it is blocked, because the bundle is not signed.
 
 **Do I need ChemDraw?** No. CDXML is an optional output format for people who
 want to keep editing in ChemDraw.
