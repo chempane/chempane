@@ -13,7 +13,7 @@ carried the `full` profile — if you used only that connector, enable
 `chempane` as well or set `CHEMPANE_PROFILE=full` by hand, and re-run the
 installer to update the entry. See [tools.md#profiles](tools.md#profiles).
 
-## 1. Claude Desktop extension (macOS, Linux)
+## 1. Claude Desktop extension (macOS)
 
 Download `chemdraw-mcp-<version>.mcpb` from the
 [latest release](https://github.com/chempane/chempane/releases/latest),

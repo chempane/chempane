@@ -8,7 +8,7 @@ where the files go and what to do when nothing happens.
 Pick **one** route. The extension and `chempane-install` register the same two
 connectors; installing both registers them twice.
 
-### Route 1: Claude Desktop extension (macOS, Linux)
+### Route 1: Claude Desktop extension (macOS)
 
 1. Download `chemdraw-mcp-<version>.mcpb` from the
    [latest release](https://github.com/chempane/chempane/releases/latest).
@@ -152,7 +152,7 @@ More questions from real use: [FAQ](faq.md).
 
 ## Limits
 
-- The extension targets macOS and Linux. Windows is untested.
+- Claude Desktop runs the extension on macOS; Windows is not supported yet, because its launcher needs a POSIX shell. The bundle is unsigned, so an organization that allows only signed or allowlisted extensions blocks it.
 - Name resolution, data sheets and proteins need the internet. Drawing a
   SMILES or a peptide sequence works offline.
 - The first start of the extension needs the internet (about 40 MB from PyPI).

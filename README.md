@@ -32,7 +32,7 @@ curves.
 - **Checked before it ships.** About 10,000 tests, 67 inputs pinned to their InChIKey, and browser host checks. The real Claude Desktop release probe for 0.12.0 is pending.
 - **Free.** No additional API key, no ChemDraw licence. Apache-2.0; unofficial, not affiliated with Revvity.
 
-**Install in Claude Desktop (macOS, Linux):** download
+**Install in Claude Desktop (macOS):** download
 `chemdraw-mcp-<version>.mcpb` from the
 **[latest release](https://github.com/chempane/chempane/releases/latest)**,
 double-click it, confirm, and restart Claude Desktop once.
@@ -153,7 +153,7 @@ Pick **one** route for Claude Desktop. The extension and `chempane-install`
 register the same connectors, and installing both registers them twice. After installing, restart Claude Desktop once and ask
 *"draw caffeine"* in a new chat.
 
-1. **Claude Desktop extension (macOS, Linux):** download
+1. **Claude Desktop extension (macOS):** download
    `chemdraw-mcp-<version>.mcpb` from the
    [latest release](https://github.com/chempane/chempane/releases/latest),
    double-click it and confirm in Claude Desktop. The first start downloads
@@ -272,7 +272,7 @@ typed SMILES or InChI to PubChem, ChEBI, UniProt or KEGG. Details:
 - Curved-arrow mechanisms exist for SN1, SN2 and Fischer esterification only; other reactions get the net scheme.
 - Proteins: cartoon without side chains, up to 3000 residues; bound groups such as heme or an inhibitor are shown, water, buffer and detergents are not. Peptides from a sequence take up to 20 residues.
 - Names, data sheets and proteins need the internet; without Java, systematic IUPAC names do too.
-- Claude Desktop often answers knowledge questions from memory; add "use chempane" to the prompt. The extension targets macOS and Linux; Windows is untested.
+- Claude Desktop often answers knowledge questions from memory; add "use chempane" to the prompt. Claude Desktop runs the extension on macOS; Windows is not supported yet, because its launcher needs a POSIX shell. The bundle is unsigned, so an organization that allows only signed or allowlisted extensions blocks it.
 
 ## Documentation
 
