@@ -1,0 +1,499 @@
+[
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "Draw a structure"
+    },
+    "description": "Draw one compound as an interactive 2D chemical structure with functional groups.\n\nRenders a 2D skeletal formula (or requested projection) on the server with RDKit\nand returns an interactive panel showing the drawing, formula, molar mass and\nhighlighted functional groups. Read-only: writes no files.\n\nInput is an English or IUPAC compound name or a SMILES string; a name in another\nlanguage belongs in `label`.\n\nArgs:\n    name_or_smiles: English/IUPAC compound name or SMILES string (max 500 chars).\n    label: Optional display name below the structure (may be localized).\n    annotate_stereo: True prints CIP stereodescriptors (R/S, E/Z).\n    abbreviate_groups: True contracts common substituents (Ph, OAc, Boc).\n    render_style: \"\", \"compact\", \"presentation\" or \"grayscale\".\n    stereo_variants: True lists stereoisomers (max 3 open centers) as a pick list.\n    view: Optional view (\"all_h\", \"fischer\", \"haworth\", \"chair\").\n",
+    "inputSchema": {
+      "properties": {
+        "abbreviate_groups": {
+          "default": false,
+          "title": "Abbreviate Groups",
+          "type": "boolean"
+        },
+        "annotate_stereo": {
+          "default": false,
+          "title": "Annotate Stereo",
+          "type": "boolean"
+        },
+        "label": {
+          "default": "",
+          "title": "Label",
+          "type": "string"
+        },
+        "name_or_smiles": {
+          "title": "Name Or Smiles",
+          "type": "string"
+        },
+        "render_style": {
+          "default": "",
+          "title": "Render Style",
+          "type": "string"
+        },
+        "stereo_variants": {
+          "default": false,
+          "title": "Stereo Variants",
+          "type": "boolean"
+        },
+        "view": {
+          "default": "",
+          "title": "View",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name_or_smiles"
+      ],
+      "title": "remote_generate_moleculeArguments",
+      "type": "object"
+    },
+    "name": "generate_molecule",
+    "outputSchema": {
+      "$defs": {
+        "AtomData": {
+          "properties": {
+            "charge": {
+              "default": 0,
+              "title": "Charge",
+              "type": "integer"
+            },
+            "el": {
+              "title": "El",
+              "type": "string"
+            },
+            "hCount": {
+              "default": 0,
+              "title": "Hcount",
+              "type": "integer"
+            },
+            "idx": {
+              "title": "Idx",
+              "type": "integer"
+            },
+            "x": {
+              "title": "X",
+              "type": "number"
+            },
+            "y": {
+              "title": "Y",
+              "type": "number"
+            }
+          },
+          "required": [
+            "idx",
+            "el",
+            "x",
+            "y"
+          ],
+          "title": "AtomData",
+          "type": "object"
+        },
+        "FunctionalGroup": {
+          "properties": {
+            "atomIndices": {
+              "default": [],
+              "items": {
+                "type": "integer"
+              },
+              "title": "Atomindices",
+              "type": "array"
+            },
+            "color": {
+              "default": "#999999",
+              "title": "Color",
+              "type": "string"
+            },
+            "count": {
+              "default": 1,
+              "title": "Count",
+              "type": "integer"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "title": "FunctionalGroup",
+          "type": "object"
+        },
+        "IsomerCandidate": {
+          "description": "One structure a family name (\"xylene\", \"Glucose\") can mean.",
+          "properties": {
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "name": {
+              "default": "",
+              "title": "Name",
+              "type": "string"
+            },
+            "smiles": {
+              "title": "Smiles",
+              "type": "string"
+            },
+            "svg": {
+              "default": "",
+              "title": "Svg",
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "smiles"
+          ],
+          "title": "IsomerCandidate",
+          "type": "object"
+        },
+        "LipinskiData": {
+          "properties": {
+            "hba": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Hba"
+            },
+            "hbd": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Hbd"
+            },
+            "logP": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Logp"
+            },
+            "mw": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Mw"
+            },
+            "passes": {
+              "default": false,
+              "title": "Passes",
+              "type": "boolean"
+            },
+            "violations": {
+              "default": 0,
+              "title": "Violations",
+              "type": "integer"
+            }
+          },
+          "title": "LipinskiData",
+          "type": "object"
+        },
+        "ProteinView": {
+          "description": "Protein cartoon for the panel (backbone N/Cα/O, secondary structure, bound groups).",
+          "properties": {
+            "chains": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Chains",
+              "type": "array"
+            },
+            "citation": {
+              "default": "",
+              "title": "Citation",
+              "type": "string"
+            },
+            "colorBy": {
+              "default": "ss",
+              "title": "Colorby",
+              "type": "string"
+            },
+            "identifier": {
+              "default": "",
+              "title": "Identifier",
+              "type": "string"
+            },
+            "ligands": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Ligands",
+              "type": "array"
+            },
+            "plddtMean": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Plddtmean"
+            },
+            "scheme": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Scheme"
+            },
+            "source": {
+              "default": "",
+              "title": "Source",
+              "type": "string"
+            },
+            "ssSource": {
+              "default": "deposited",
+              "title": "Sssource",
+              "type": "string"
+            },
+            "subtitle": {
+              "default": "",
+              "title": "Subtitle",
+              "type": "string"
+            },
+            "title": {
+              "default": "",
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "title": "ProteinView",
+          "type": "object"
+        },
+        "StereoWarning": {
+          "description": "Ein Stereoelement, dessen Konfiguration die Eingabe offen lässt.",
+          "properties": {
+            "atoms": {
+              "default": [],
+              "items": {
+                "type": "integer"
+              },
+              "title": "Atoms",
+              "type": "array"
+            },
+            "kind": {
+              "title": "Kind",
+              "type": "string"
+            },
+            "label": {
+              "default": "",
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "title": "StereoWarning",
+          "type": "object"
+        }
+      },
+      "description": "MoleculePayload mit Remote-Flag für das Panel (keine lokalen Aktionen).",
+      "properties": {
+        "atoms": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AtomData"
+          },
+          "title": "Atoms",
+          "type": "array"
+        },
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/IsomerCandidate"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "cdxml_path": {
+          "default": "",
+          "title": "Cdxml Path",
+          "type": "string"
+        },
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "foundAs": {
+          "default": "",
+          "title": "Foundas",
+          "type": "string"
+        },
+        "functionalGroups": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FunctionalGroup"
+          },
+          "title": "Functionalgroups",
+          "type": "array"
+        },
+        "initialView": {
+          "default": "",
+          "title": "Initialview",
+          "type": "string"
+        },
+        "lipinski": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LipinskiData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "message": {
+          "default": "",
+          "title": "Message",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "projectionNote": {
+          "default": "",
+          "title": "Projectionnote",
+          "type": "string"
+        },
+        "properties": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Properties",
+          "type": "object"
+        },
+        "protein": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProteinView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "stereoNote": {
+          "default": "",
+          "title": "Stereonote",
+          "type": "string"
+        },
+        "stereoWarnings": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/StereoWarning"
+          },
+          "title": "Stereowarnings",
+          "type": "array"
+        },
+        "subtitle": {
+          "default": "",
+          "title": "Subtitle",
+          "type": "string"
+        },
+        "svg": {
+          "default": "",
+          "title": "Svg",
+          "type": "string"
+        },
+        "type": {
+          "default": "molecule",
+          "title": "Type",
+          "type": "string"
+        },
+        "viewAtoms": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AtomData"
+          },
+          "title": "Viewatoms",
+          "type": "array"
+        },
+        "viewRequest": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Viewrequest",
+          "type": "object"
+        },
+        "viewSvg": {
+          "default": "",
+          "title": "Viewsvg",
+          "type": "string"
+        },
+        "views": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Views",
+          "type": "array"
+        }
+      },
+      "title": "RemoteMoleculePayload",
+      "type": "object"
+    },
+    "title": "Draw a structure"
+  }
+]
