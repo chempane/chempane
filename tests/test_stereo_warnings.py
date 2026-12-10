@@ -286,3 +286,45 @@ METFORMIN = "CN(C)C(=N)N=C(N)N"
 
 def test_metformin_imine_does_not_report_unspecified_stereo():
     assert find_unspecified_stereo(Chem.MolFromSmiles(METFORMIN)) == []
+
+
+# Folgepunkt 10.12.2026: ein Käfig NEBEN einem echten Zentrum. Die Probe
+# „genau ein Isomer?“ entschied nur ganz oder gar nicht, 1-Adamantylethanol
+# meldete deshalb fünf offene Zentren (Carbinol-C plus vier Brückenköpfe).
+ADAMANTYL_ETHANOL = "CC(O)C12CC3CC(CC(C3)C1)C2"
+ADAMANTYL_PROPENE = "CC=CC12CC3CC(CC(C3)C1)C2"
+
+
+def test_cage_beside_a_real_center_reports_only_the_center():
+    found = find_unspecified_stereo(Chem.MolFromSmiles(ADAMANTYL_ETHANOL))
+    assert found == [{"kind": "atom", "atoms": [1], "label": found[0]["label"]}]
+    assert stereo_note(found).startswith("1 stereocenter is unspecified")
+
+
+def test_cage_beside_an_open_double_bond_reports_only_the_bond():
+    found = find_unspecified_stereo(Chem.MolFromSmiles(ADAMANTYL_PROPENE))
+    assert [(w["kind"], w["atoms"]) for w in found] == [("double_bond", [1, 2])]
+
+
+@pytest.mark.parametrize(
+    ("smiles", "count"),
+    [
+        ("CC1(C)C2CCC1(C)C(=O)C2", 2),  # Campher: beide Brückenköpfe gekoppelt offen
+        ("CN1C2CCC1CC(OC(=O)c1ccccc1)C2", 3),  # Tropan-Ester: endo/exo hängt an allen dreien
+        ("OC1CC2CCC1C2", 3),  # Norbornanol
+        ("CC1CCC(C)CC1", 2),  # cis/trans, kein Käfig
+        ("CC(O)C(O)C(O)C", 3),  # Pseudoasymmetriezentrum
+        ("CC(O)C12CC3CC(CC(C3)C1)C2.CC1(C)C2CCC1(C)C(=O)C2", 7),  # gekoppeltes Paar daneben: alles melden
+    ],
+)
+def test_coupled_open_elements_stay_reported(smiles, count):
+    assert len(find_unspecified_stereo(Chem.MolFromSmiles(smiles))) == count
+
+
+def test_per_element_probe_is_skipped_above_its_limit(monkeypatch):
+    """Die Einzelprüfung zählt ohne Dedup auf (2**n Zeilen bei n freien Zentren);
+    über der Grenze bleibt es bei der vollen Liste."""
+    from chempane import generator
+
+    monkeypatch.setattr(generator, "_MAX_ELEMENT_PROBE", 4)
+    assert len(find_unspecified_stereo(Chem.MolFromSmiles(ADAMANTYL_ETHANOL))) == 5

@@ -209,3 +209,17 @@ def test_too_many_open_elements_is_a_clear_error(_, _isolate):
 def test_nothing_open_is_a_clear_error(_, _isolate):
     with pytest.raises(ValueError, match="no unspecified"):
         generate_molecule("C[C@H](N)C(=O)O", stereo_variants=True)
+
+
+def test_cage_beside_a_center_gives_two_variants_with_one_descriptor_each():
+    """Folgepunkt 10.12.2026: 1-Adamantylethanol hat ein offenes Zentrum. Die
+    Brückenköpfe legt der Käfig fest; sie gehören weder in die Zählung noch
+    in den Deskriptor."""
+    found = stereo_variants(Chem.MolFromSmiles("CC(O)C12CC3CC(CC(C3)C1)C2"))
+    assert sorted(v["descriptor"] for v in found) == ["(R)", "(S)"]
+    assert len({Chem.CanonSmiles(v["smiles"]) for v in found}) == 2
+
+
+def test_cage_beside_a_double_bond_gives_e_and_z():
+    found = stereo_variants(Chem.MolFromSmiles("CC=CC12CC3CC(CC(C3)C1)C2"))
+    assert sorted(v["descriptor"] for v in found) == ["(E)", "(Z)"]

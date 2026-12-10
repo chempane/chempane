@@ -538,7 +538,8 @@ def find_unspecified_stereo(mol: Chem.Mol) -> list[dict]:
         warnings.append({"kind": kind, "atoms": atoms, "label": _STEREO_LABELS[kind]})
     if warnings and _single_stereoisomer(probe, len(warnings)):
         return []
-    return warnings
+    fixed = _cage_fixed_elements(probe)
+    return [w for w in warnings if _element_key(probe, w) not in fixed]
 
 
 # Obergrenze der Käfigprobe: 2**12 = 4096 Kombinationen (gemessen: Cuban mit
@@ -546,7 +547,7 @@ def find_unspecified_stereo(mol: Chem.Mol) -> list[dict]:
 _MAX_CAGE_PROBE_ELEMENTS = 12
 
 
-def _open_stereoisomers(mol: Chem.Mol):
+def _open_stereoisomers(mol: Chem.Mol, unique: bool = True):
     """Stereoisomere der offenen Elemente von `mol`, festgelegte bleiben.
 
     Faul: der Aufrufer darf nach dem zweiten Isomer abbrechen. Die Eingabe
@@ -561,7 +562,7 @@ def _open_stereoisomers(mol: Chem.Mol):
     # useRingSystemFilter (Vorgabe, hier ausgeschrieben, weil Tests daran hängen):
     # Kombinationen, die ein Brückenring nicht zulässt, entfallen (Campher 2 statt 4).
     options = StereoEnumerationOptions(
-        onlyUnassigned=True, unique=True, useRingSystemFilter=True
+        onlyUnassigned=True, unique=unique, useRingSystemFilter=True
     )
     return StereoisomerEnumerator(Chem.Mol(mol), options=options)
 
@@ -573,9 +574,9 @@ def _single_stereoisomer(mol: Chem.Mol, open_count: int) -> bool:
     und Adamantan (4), obwohl der Käfig ihre Konfiguration festlegt; die
     Aufzählung liefert je genau ein eindeutiges Isomer. Sie bricht beim zweiten
     eindeutigen Isomer ab, kostet bei gewöhnlichen Molekülen also zwei Schritte.
-    Grenze: ein Käfig NEBEN einem echten Zentrum (1-Adamantylethanol) wird
-    weiter mit den Brückenköpfen gezählt (5 statt 1): die Probe entscheidet nur
-    „alles offen“ oder „nichts offen“, nicht je Element.
+    Die Probe entscheidet nur „alles offen“ oder „nichts offen“; den Käfig
+    NEBEN einem echten Zentrum (1-Adamantylethanol) klärt danach
+    _cage_fixed_elements je Element.
     """
     if open_count > _MAX_CAGE_PROBE_ELEMENTS:
         return False
@@ -585,6 +586,109 @@ def _single_stereoisomer(mol: Chem.Mol, open_count: int) -> bool:
         if len(seen) > 1:
             return False
     return len(seen) == 1
+
+
+# Obergrenze der Einzelprüfung: sie zählt ohne Dedup auf, bei n unabhängigen
+# offenen Elementen also 2**n Zeilen (8 → 256). Darüber bleibt die volle Liste.
+_MAX_ELEMENT_PROBE = 8
+
+_OPEN_STEREO_STATES = (Chem.StereoSpecified.Unspecified, Chem.StereoSpecified.Unknown)
+
+
+def _open_elements(mol: Chem.Mol) -> list[tuple]:
+    """Offene Zentren und Doppelbindungen in der Reihenfolge von FindPotentialStereo.
+
+    Je Element ("atom", Atomindex, None) oder ("double_bond", Bindungsindex,
+    Bezugsatome); die Bezugsatome machen cis/trans zwischen Isomeren vergleichbar.
+    """
+    elements = []
+    for info in Chem.FindPotentialStereo(mol):
+        if info.specified not in _OPEN_STEREO_STATES:
+            continue
+        if info.type == Chem.StereoType.Atom_Tetrahedral:
+            elements.append(("atom", info.centeredOn, None))
+        elif info.type == Chem.StereoType.Bond_Double:
+            reference = (info.controllingAtoms[0], info.controllingAtoms[2])
+            elements.append(("double_bond", info.centeredOn, reference))
+    return elements
+
+
+_CIS_LIKE = (Chem.BondStereo.STEREOCIS, Chem.BondStereo.STEREOZ)
+_BOND_SET = _CIS_LIKE + (Chem.BondStereo.STEREOTRANS, Chem.BondStereo.STEREOE)
+
+
+def _element_state(isomer: Chem.Mol, element: tuple):
+    """1/0 für die Konfiguration von `element` in `isomer`, None wenn dort keine steht.
+
+    Zentrum: 1 = CHI_TETRAHEDRAL_CW. Doppelbindung: 1 = cis bezogen auf die
+    Bezugsatome von FindPotentialStereo.
+    """
+    kind, index, reference = element
+    if kind == "atom":
+        tag = isomer.GetAtomWithIdx(index).GetChiralTag()
+        if tag == Chem.ChiralType.CHI_TETRAHEDRAL_CW:
+            return 1
+        return 0 if tag == Chem.ChiralType.CHI_TETRAHEDRAL_CCW else None
+    bond = isomer.GetBondWithIdx(index)
+    if bond.GetStereo() not in _BOND_SET:
+        return None
+    cis = bond.GetStereo() in _CIS_LIKE
+    # Ein anderes Bezugsatom am selben Ende kehrt cis/trans um.
+    for ours, theirs in zip(reference, bond.GetStereoAtoms()):
+        if ours != theirs:
+            cis = not cis
+    return int(cis)
+
+
+def _element_key(mol: Chem.Mol, warning: dict) -> tuple:
+    """Schlüssel („atom“, Atomindex) bzw. („double_bond“, Bindungsindex) eines Hinweises."""
+    if warning["kind"] == "atom":
+        return ("atom", warning["atoms"][0])
+    return ("double_bond", mol.GetBondBetweenAtoms(*warning["atoms"]).GetIdx())
+
+
+def _cage_fixed_elements(mol: Chem.Mol) -> frozenset:
+    """Offene Elemente, deren Konfiguration ein Käfig festlegt — je Element.
+
+    Folgepunkt 10.12.2026: in 1-Adamantylethanol ist nur das Carbinol-C offen,
+    FindPotentialStereo nennt dazu die vier Brückenköpfe. Aufgezählt wird hier
+    ohne Dedup, der Ringfilter lässt nur baubare Kombinationen übrig. Ein
+    Element gilt als frei, wenn zwei baubare Kombinationen sich NUR in ihm
+    unterscheiden und verschiedene Moleküle sind. Die übrigen gelten nur dann
+    als festgelegt, wenn die freien allein jedes Isomer bestimmen — sonst hängen
+    Elemente aneinander (Campher: zwei Brückenköpfe, zwei Enantiomere; Tropan-
+    Ester: endo/exo) und es bleibt bei der vollen Liste.
+
+    Geprüft wird nur an verbrückten Ringsystemen (_is_bridged); gewöhnliche
+    Moleküle, auch anellierte wie Steroide, kosten also nichts zusätzlich.
+    """
+    elements = _open_elements(mol)
+    if not 1 < len(elements) <= _MAX_ELEMENT_PROBE:
+        return frozenset()
+    if not _is_bridged(mol):
+        return frozenset()
+    rows = {}
+    for isomer in _open_stereoisomers(mol, unique=False):
+        states = tuple(_element_state(isomer, element) for element in elements)
+        rows[states] = Chem.MolToSmiles(isomer)
+    free = set()
+    for states, smiles in rows.items():
+        for position, state in enumerate(states):
+            if state is None or position in free:
+                continue
+            flipped = states[:position] + (1 - state,) + states[position + 1 :]
+            if rows.get(flipped, smiles) != smiles:
+                free.add(position)
+    by_free = {}
+    for states, smiles in rows.items():
+        key = tuple(states[position] for position in sorted(free))
+        if by_free.setdefault(key, smiles) != smiles:
+            return frozenset()
+    return frozenset(
+        (kind, index)
+        for position, (kind, index, _) in enumerate(elements)
+        if position not in free
+    )
 
 
 def stereo_note(warnings: list) -> str:
@@ -617,11 +721,12 @@ MAX_OPEN_STEREO = 3
 MAX_STEREO_VARIANTS = 2**MAX_OPEN_STEREO
 
 
-def _cip_descriptor(mol: Chem.Mol) -> str:
+def _cip_descriptor(mol: Chem.Mol, skip: frozenset = frozenset()) -> str:
     """„(R)“, „(R,S)“, „(E)“ — CIP-Codes in Atom-/Bindungsreihenfolge.
 
     Ohne Lokanten (Atomindizes sind keine IUPAC-Ziffern); welches Zentrum
-    welches ist, zeigt das annotierte Vorschaubild.
+    welches ist, zeigt das annotierte Vorschaubild. `skip` nimmt Elemente aus
+    (Schlüssel wie _cage_fixed_elements), die keine Wahl sind.
     """
     from rdkit.Chem import rdCIPLabeler
 
@@ -629,12 +734,12 @@ def _cip_descriptor(mol: Chem.Mol) -> str:
     codes = []
     for info in Chem.FindPotentialStereo(mol):
         if info.type == Chem.StereoType.Atom_Tetrahedral:
-            item = mol.GetAtomWithIdx(info.centeredOn)
+            item, key = mol.GetAtomWithIdx(info.centeredOn), ("atom", info.centeredOn)
         elif info.type == Chem.StereoType.Bond_Double:
-            item = mol.GetBondWithIdx(info.centeredOn)
+            item, key = mol.GetBondWithIdx(info.centeredOn), ("double_bond", info.centeredOn)
         else:
             continue
-        if item.HasProp("_CIPCode"):
+        if key not in skip and item.HasProp("_CIPCode"):
             codes.append(item.GetProp("_CIPCode"))
     return f"({','.join(codes)})" if codes else ""
 
@@ -648,32 +753,12 @@ def _counting_rank(mol: Chem.Mol):
     bezogen auf die Bezugsatome von FindPotentialStereo. Das erste Element
     wechselt also am schnellsten: (S,S), (R,S), (S,R), (R,R).
     """
-    open_states = (Chem.StereoSpecified.Unspecified, Chem.StereoSpecified.Unknown)
-    centers, bonds = [], []
-    for bit, info in enumerate(Chem.FindPotentialStereo(mol)):
-        if info.specified not in open_states:
-            continue
-        if info.type == Chem.StereoType.Atom_Tetrahedral:
-            centers.append((bit, info.centeredOn))
-        elif info.type == Chem.StereoType.Bond_Double:
-            reference = (info.controllingAtoms[0], info.controllingAtoms[2])
-            bonds.append((bit, info.centeredOn, reference))
-    cis_like = (Chem.BondStereo.STEREOCIS, Chem.BondStereo.STEREOZ)
+    elements = _open_elements(mol)
 
     def rank(isomer: Chem.Mol) -> int:
         value = 0
-        for bit, index in centers:
-            tag = isomer.GetAtomWithIdx(index).GetChiralTag()
-            if tag == Chem.ChiralType.CHI_TETRAHEDRAL_CW:
-                value |= 1 << bit
-        for bit, index, reference in bonds:
-            bond = isomer.GetBondWithIdx(index)
-            cis = bond.GetStereo() in cis_like
-            # Ein anderes Bezugsatom am selben Ende kehrt cis/trans um.
-            for ours, theirs in zip(reference, bond.GetStereoAtoms()):
-                if ours != theirs:
-                    cis = not cis
-            if cis:
+        for bit, element in enumerate(elements):
+            if _element_state(isomer, element):
                 value |= 1 << bit
         return value
 
@@ -690,12 +775,18 @@ def stereo_variants(mol: Chem.Mol) -> list[dict]:
     open_count = len(find_unspecified_stereo(mol))
     if not 0 < open_count <= MAX_OPEN_STEREO:
         return []
+    # Vom Käfig festgelegte Brückenköpfe tragen CIP-Codes, sind aber keine Wahl.
+    # Ihre Indizes gelten nur im Isomer selbst, nicht im neu gelesenen SMILES.
+    fixed = _cage_fixed_elements(mol)
     variants, seen = [], set()
     for isomer in sorted(_open_stereoisomers(mol), key=_counting_rank(mol)):
         smiles = Chem.MolToSmiles(isomer)
         if smiles in seen:
             continue
         seen.add(smiles)
-        probe = Chem.MolFromSmiles(smiles)
-        variants.append({"smiles": smiles, "descriptor": _cip_descriptor(probe)})
+        if fixed:
+            descriptor = _cip_descriptor(Chem.Mol(isomer), skip=fixed)
+        else:
+            descriptor = _cip_descriptor(Chem.MolFromSmiles(smiles))
+        variants.append({"smiles": smiles, "descriptor": descriptor})
     return variants

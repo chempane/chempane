@@ -16,6 +16,9 @@ Output fixes. No tool, schema or panel change.
 - Stereo variants of bridged rings list only the forms that can exist: camphor shows 2 variants instead
   of 4, and a bridged ring with a single possible form (varenicline) no longer reports unspecified
   stereocentres. Fused rings such as decalin keep cis and trans. The order of the variant list is unchanged.
+- A cage next to a real stereocentre no longer adds its bridgeheads to the count: 1-adamantylethanol and
+  rimantadine report 1 unspecified stereocentre instead of 5 and offer their (R) and (S) variants. Bridged rings
+  whose bridgeheads are a real choice (camphor, tropane esters, norbornanol) are reported as before.
 
 ## [Unreleased]
 
