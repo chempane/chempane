@@ -13,14 +13,14 @@ Output fixes. No tool, schema or panel change.
 - Calibration curve: negative slopes and intercepts use a proper minus sign ("y = −0.8 · x + 3.8", "y = 0.8 · x − 0.6") instead of ASCII "-" or "+ -0.6", in the figure, the answer, the read-back line (negative divisor in parentheses) and the LOD/LOQ values.
 - Cubane, adamantane and other cages with only one possible stereoisomer no longer report unspecified stereocentres (cubane showed 8, adamantane 4). Carvone, menthol and other molecules with real open centres are reported as before.
 - Metformin as PubChem writes it (`CN(C)C(=N)N=C(N)N`) no longer reports an open E/Z double bond: the carbon carries two identical NH₂ groups.
+- Stereo variants of bridged rings list only the forms that can exist: camphor shows 2 variants instead
+  of 4, and a bridged ring with a single possible form (varenicline) no longer reports unspecified
+  stereocentres. Fused rings such as decalin keep cis and trans. The order of the variant list is unchanged.
 
 ## [Unreleased]
 
 ### Fixed
 
-- Stereo variants of bridged rings list only the forms that can exist: camphor shows 2 variants instead
-  of 4, and a bridged ring with a single possible form (varenicline) no longer reports unspecified
-  stereocentres. Fused rings such as decalin keep cis and trans. The order of the variant list is unchanged.
 - Hosted connector: the server log no longer contains compound names or structures. Failed tool calls
   and name lookups used to quote the input; the log now keeps the tool name and the kind of error only,
   as the privacy policy states.

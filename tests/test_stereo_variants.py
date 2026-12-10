@@ -96,6 +96,16 @@ VARIANT_ORDER = {
         "(S,S,R)", "(R,S,R)", "(S,R,R)", "(R,R,R)",
     ],
     "C[C@H](O)C(N)C=CC": ["(R,S,E)", "(S,S,E)", "(R,S,Z)", "(S,S,Z)"],
+    # Bezugsatom der Doppelbindung ist nicht der ranghöchste Substituent:
+    "CC=C(C)Cl": ["(E)", "(Z)"],
+    "CC(O)C=C(C)Cl": ["(S,E)", "(R,E)", "(S,Z)", "(R,Z)"],
+    "CC(=NO)N": ["(E)", "(Z)"],
+    # RDKit legt im Isomer andere Bezugsatome an die Bindung als in der Eingabe:
+    "ClC(C)=CC(F)=CC": ["(Z,E)", "(Z,Z)", "(E,E)", "(E,Z)"],
+    "CCN(CC)CCOC1=CC=C(C=C1)C(=C(C2=CC=CC=C2)Cl)C3=CC=CC=C3": ["(Z)", "(E)"],
+    # Zentren, an denen CW/CCW und R/S auseinanderlaufen:
+    "CCC1(CC(=O)NC1=O)C": ["(S)", "(R)"],
+    "CNC1(CCCCC1=O)C2=CC=CC=C2Cl": ["(R)", "(S)"],
 }
 
 
@@ -104,19 +114,21 @@ def test_variants_keep_their_counting_order(smiles):
     assert _labels(smiles) == VARIANT_ORDER[smiles]
 
 
-def test_enumeration_raises_no_deprecation_warning():
+def test_enumeration_does_not_import_the_deprecated_module():
     """rdkit.Chem.EnumerateStereoisomers ist seit RDKit 2026.9.3 veraltet.
 
-    Eigener Prozess: die Warnung fällt nur beim ersten Import des Moduls."""
+    Eigener Prozess: andere Tests dürfen das Modul geladen haben."""
     code = (
+        "import sys\n"
         "from rdkit import Chem\n"
         "from chempane import generator\n"
         f"assert len(generator.stereo_variants(Chem.MolFromSmiles({IBUPROFEN!r}))) == 2\n"
         "cubane = Chem.MolFromSmiles('C12C3C4C1C5C2C3C45')\n"
         "assert generator._single_stereoisomer(cubane, 8) is True\n"
+        "assert 'rdkit.Chem.EnumerateStereoisomers' not in sys.modules, 'deprecated module imported'\n"
     )
     result = subprocess.run(
-        [sys.executable, "-W", "error::DeprecationWarning", "-c", code],
+        [sys.executable, "-c", code],
         capture_output=True,
         text=True,
         timeout=120,
