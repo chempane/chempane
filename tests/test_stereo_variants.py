@@ -223,3 +223,17 @@ def test_cage_beside_a_center_gives_two_variants_with_one_descriptor_each():
 def test_cage_beside_a_double_bond_gives_e_and_z():
     found = stereo_variants(Chem.MolFromSmiles("CC=CC12CC3CC(CC(C3)C1)C2"))
     assert sorted(v["descriptor"] for v in found) == ["(E)", "(Z)"]
+
+
+def test_cage_variants_carry_no_tags_on_the_fixed_bridgeheads():
+    """Sonst zeichnet die gewählte Variante vier Keile mit H an den Käfig,
+    neben dem Hinweis „1 stereocenter“ (Bild angesehen 10.12.2026)."""
+    from chempane.generator import find_unspecified_stereo
+
+    for v in stereo_variants(Chem.MolFromSmiles("CC(O)C12CC3CC(CC(C3)C1)C2")):
+        mol = Chem.MolFromSmiles(v["smiles"])
+        tagged = [a.GetIdx() for a in mol.GetAtoms() if a.GetChiralTag() != Chem.ChiralType.CHI_UNSPECIFIED]
+        assert len(tagged) == 1 and mol.GetAtomWithIdx(tagged[0]).GetDegree() == 3
+        assert find_unspecified_stereo(mol) == []
+    for v in stereo_variants(Chem.MolFromSmiles("CC=CC12CC3CC(CC(C3)C1)C2")):
+        assert "@" not in v["smiles"] and ("/" in v["smiles"] or "\\" in v["smiles"])

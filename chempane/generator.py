@@ -786,6 +786,13 @@ def stereo_variants(mol: Chem.Mol) -> list[dict]:
         seen.add(smiles)
         if fixed:
             descriptor = _cip_descriptor(Chem.Mol(isomer), skip=fixed)
+            # Ohne die Tags der festgelegten Brückenköpfe ausgeben: mit ihnen
+            # bekäme der Käfig in der Zeichnung vier Keile mit H.
+            bare = Chem.Mol(isomer)
+            for kind, index in fixed:
+                if kind == "atom":
+                    bare.GetAtomWithIdx(index).SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
+            smiles = Chem.MolToSmiles(bare)
         else:
             descriptor = _cip_descriptor(Chem.MolFromSmiles(smiles))
         variants.append({"smiles": smiles, "descriptor": descriptor})
