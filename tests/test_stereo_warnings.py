@@ -267,14 +267,12 @@ def test_cage_probe_is_skipped_above_its_limit(monkeypatch):
     """Die Aufzählung ist gedeckelt: ein großer Käfig (Dodecahedran, 20 Zentren,
     2**20 Kombinationen) würde sonst Minuten kosten. Über der Grenze wird wie
     vor dem Fix gemeldet, ohne aufzuzählen."""
-    import rdkit.Chem.EnumerateStereoisomers as enum
-
     from chempane import generator
 
     def boom(*args, **kwargs):
         raise AssertionError("enumerated above the limit")
 
-    monkeypatch.setattr(enum, "EnumerateStereoisomers", boom)
+    monkeypatch.setattr(generator, "_open_stereoisomers", boom)
     # 13 offene Elemente = 8192 Kombinationen: schon das wird nicht aufgezählt.
     assert generator._single_stereoisomer(Chem.MolFromSmiles(CUBANE), 13) is False
 

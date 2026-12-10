@@ -6,6 +6,8 @@ Vorschaubilder mit R/S- bzw. E/Z-Label, ein Klick zeichnet das gewählte mit
 Keilen. Höchstens 3 offene Elemente = 8 Bilder.
 """
 
+import subprocess
+import sys
 from unittest.mock import patch
 
 import pytest
@@ -77,6 +79,79 @@ def test_input_molecule_stays_untouched():
 def test_variant_smiles_are_fully_specified():
     for v in stereo_variants(Chem.MolFromSmiles(TARTARIC)):
         assert "@" in v["smiles"]
+
+
+# --- Reihenfolge und RDKit-Schnittstelle ---------------------------------------
+
+# Die Auswahlliste im Panel zeigt die Varianten in dieser Reihenfolge. Sie ist
+# die Zählreihenfolge der offenen Elemente (erstes Element wechselt am
+# schnellsten) und darf sich mit einem RDKit-Update nicht still ändern: die neue
+# Aufzählung (rdEnumerateStereoisomers) liefert dieselben Isomere gemischt.
+VARIANT_ORDER = {
+    TARTARIC: ["(S,R)", "(S,S)", "(R,R)"],
+    "CC=CC(C)O": ["(S,E)", "(R,E)", "(S,Z)", "(R,Z)"],
+    "CC(O)C(N)C(=O)O": ["(S,S)", "(R,S)", "(S,R)", "(R,R)"],
+    "CC(C)C1CCC(C)CC1O": [
+        "(S,S,S)", "(R,S,S)", "(S,R,S)", "(R,R,S)",
+        "(S,S,R)", "(R,S,R)", "(S,R,R)", "(R,R,R)",
+    ],
+    "C[C@H](O)C(N)C=CC": ["(R,S,E)", "(S,S,E)", "(R,S,Z)", "(S,S,Z)"],
+}
+
+
+@pytest.mark.parametrize("smiles", list(VARIANT_ORDER))
+def test_variants_keep_their_counting_order(smiles):
+    assert _labels(smiles) == VARIANT_ORDER[smiles]
+
+
+def test_enumeration_raises_no_deprecation_warning():
+    """rdkit.Chem.EnumerateStereoisomers ist seit RDKit 2026.9.3 veraltet.
+
+    Eigener Prozess: die Warnung fällt nur beim ersten Import des Moduls."""
+    code = (
+        "from rdkit import Chem\n"
+        "from chempane import generator\n"
+        f"assert len(generator.stereo_variants(Chem.MolFromSmiles({IBUPROFEN!r}))) == 2\n"
+        "cubane = Chem.MolFromSmiles('C12C3C4C1C5C2C3C45')\n"
+        "assert generator._single_stereoisomer(cubane, 8) is True\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-W", "error::DeprecationWarning", "-c", code],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stderr[-2000:]
+
+
+# Brückenringe: die Brücke legt die Brückenköpfe gegeneinander fest. Die
+# frühere Aufzählung bot auch die Kombinationen an, die sich nicht bauen lassen
+# (Campher: vier statt zwei). Gegenprobe 10.12.2026: 3D-Einbettung liefert für
+# diese Fälle dieselben Isomere wie der Ringfilter der Aufzählung.
+CAMPHOR = "CC1(C)C2CCC1(C)C(=O)C2"
+TROPANE_ESTER = "COC(=O)[C@@H]1C2CCC(C[C@@H]1OC(=O)c1ccccc1)N2C"
+VARENICLINE = "C1C2CNCC1C3=CC4=NC=CN=C4C=C23"
+
+
+def test_camphor_has_two_variants_not_four():
+    assert sorted(_labels(CAMPHOR)) == ["(R,R)", "(S,S)"]
+
+
+def test_bridged_ester_keeps_only_buildable_variants():
+    assert len(_labels(TROPANE_ESTER)) == 2
+
+
+def test_bridge_with_one_possible_form_reports_no_open_stereo():
+    from chempane.generator import find_unspecified_stereo
+
+    mol = Chem.MolFromSmiles(VARENICLINE)
+    assert find_unspecified_stereo(mol) == []
+    assert stereo_variants(mol) == []
+
+
+def test_fused_rings_keep_cis_and_trans():
+    # Decalin: cis und trans gibt es beide — der Ringfilter darf sie nicht werfen.
+    assert len(_labels("C1CCC2CCCCC2C1")) == 2
 
 
 # --- Tool: generate_molecule(stereo_variants=True) ----------------------------

@@ -18,6 +18,9 @@ Output fixes. No tool, schema or panel change.
 
 ### Fixed
 
+- Stereo variants of bridged rings list only the forms that can exist: camphor shows 2 variants instead
+  of 4, and a bridged ring with a single possible form (varenicline) no longer reports unspecified
+  stereocentres. Fused rings such as decalin keep cis and trans. The order of the variant list is unchanged.
 - Hosted connector: the server log no longer contains compound names or structures. Failed tool calls
   and name lookups used to quote the input; the log now keeps the tool name and the kind of error only,
   as the privacy policy states.

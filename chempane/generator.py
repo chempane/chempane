@@ -546,6 +546,26 @@ def find_unspecified_stereo(mol: Chem.Mol) -> list[dict]:
 _MAX_CAGE_PROBE_ELEMENTS = 12
 
 
+def _open_stereoisomers(mol: Chem.Mol):
+    """Stereoisomere der offenen Elemente von `mol`, festgelegte bleiben.
+
+    Faul: der Aufrufer darf nach dem zweiten Isomer abbrechen. Die Eingabe
+    bleibt unberührt. Schnittstelle seit RDKit 2026.9.3; das frühere
+    rdkit.Chem.EnumerateStereoisomers ist dort als veraltet markiert.
+    """
+    from rdkit.Chem.rdEnumerateStereoisomers import (
+        StereoEnumerationOptions,
+        StereoisomerEnumerator,
+    )
+
+    # useRingSystemFilter (Vorgabe, hier ausgeschrieben, weil Tests daran hängen):
+    # Kombinationen, die ein Brückenring nicht zulässt, entfallen (Campher 2 statt 4).
+    options = StereoEnumerationOptions(
+        onlyUnassigned=True, unique=True, useRingSystemFilter=True
+    )
+    return StereoisomerEnumerator(Chem.Mol(mol), options=options)
+
+
 def _single_stereoisomer(mol: Chem.Mol, open_count: int) -> bool:
     """True, wenn alle offenen Elemente zusammen nur EIN Stereoisomer ergeben.
 
@@ -554,19 +574,13 @@ def _single_stereoisomer(mol: Chem.Mol, open_count: int) -> bool:
     Aufzählung liefert je genau ein eindeutiges Isomer. Sie bricht beim zweiten
     eindeutigen Isomer ab, kostet bei gewöhnlichen Molekülen also zwei Schritte.
     Grenze: ein Käfig NEBEN einem echten Zentrum (1-Adamantylethanol) wird
-    weiter mit den Brückenköpfen gezählt, weil die Aufzählung ohne 3D-Einbettung
-    unmögliche Käfigkonfigurationen nicht verwirft (Einbettung: Sekunden).
+    weiter mit den Brückenköpfen gezählt (5 statt 1): die Probe entscheidet nur
+    „alles offen“ oder „nichts offen“, nicht je Element.
     """
     if open_count > _MAX_CAGE_PROBE_ELEMENTS:
         return False
-    from rdkit.Chem.EnumerateStereoisomers import (
-        EnumerateStereoisomers,
-        StereoEnumerationOptions,
-    )
-
-    options = StereoEnumerationOptions(onlyUnassigned=True, unique=True)
     seen = set()
-    for isomer in EnumerateStereoisomers(Chem.Mol(mol), options=options):
+    for isomer in _open_stereoisomers(mol):
         seen.add(Chem.MolToSmiles(isomer))
         if len(seen) > 1:
             return False
@@ -625,6 +639,47 @@ def _cip_descriptor(mol: Chem.Mol) -> str:
     return f"({','.join(codes)})" if codes else ""
 
 
+def _counting_rank(mol: Chem.Mol):
+    """Sortierschlüssel: Zählreihenfolge der offenen Elemente von `mol`.
+
+    Die Aufzählung liefert die Isomere gemischt. Die Auswahlliste zählt sie
+    stattdessen durch: Element i (Reihenfolge von FindPotentialStereo) ist
+    Bit i; 0 heißt am Zentrum CHI_TETRAHEDRAL_CCW, an der Doppelbindung trans
+    bezogen auf die Bezugsatome von FindPotentialStereo. Das erste Element
+    wechselt also am schnellsten: (S,S), (R,S), (S,R), (R,R).
+    """
+    open_states = (Chem.StereoSpecified.Unspecified, Chem.StereoSpecified.Unknown)
+    centers, bonds = [], []
+    for bit, info in enumerate(Chem.FindPotentialStereo(mol)):
+        if info.specified not in open_states:
+            continue
+        if info.type == Chem.StereoType.Atom_Tetrahedral:
+            centers.append((bit, info.centeredOn))
+        elif info.type == Chem.StereoType.Bond_Double:
+            reference = (info.controllingAtoms[0], info.controllingAtoms[2])
+            bonds.append((bit, info.centeredOn, reference))
+    cis_like = (Chem.BondStereo.STEREOCIS, Chem.BondStereo.STEREOZ)
+
+    def rank(isomer: Chem.Mol) -> int:
+        value = 0
+        for bit, index in centers:
+            tag = isomer.GetAtomWithIdx(index).GetChiralTag()
+            if tag == Chem.ChiralType.CHI_TETRAHEDRAL_CW:
+                value |= 1 << bit
+        for bit, index, reference in bonds:
+            bond = isomer.GetBondWithIdx(index)
+            cis = bond.GetStereo() in cis_like
+            # Ein anderes Bezugsatom am selben Ende kehrt cis/trans um.
+            for ours, theirs in zip(reference, bond.GetStereoAtoms()):
+                if ours != theirs:
+                    cis = not cis
+            if cis:
+                value |= 1 << bit
+        return value
+
+    return rank
+
+
 def stereo_variants(mol: Chem.Mol) -> list[dict]:
     """Alle Stereoisomere der unbestimmten Elemente von `mol`.
 
@@ -632,17 +687,11 @@ def stereo_variants(mol: Chem.Mol) -> list[dict]:
     nichts offen ist oder mehr als MAX_OPEN_STEREO Elemente offen sind.
     Meso-Formen zählen einmal (kanonisches SMILES entscheidet).
     """
-    from rdkit.Chem.EnumerateStereoisomers import (
-        EnumerateStereoisomers,
-        StereoEnumerationOptions,
-    )
-
     open_count = len(find_unspecified_stereo(mol))
     if not 0 < open_count <= MAX_OPEN_STEREO:
         return []
-    options = StereoEnumerationOptions(onlyUnassigned=True, unique=True)
     variants, seen = [], set()
-    for isomer in EnumerateStereoisomers(Chem.Mol(mol), options=options):
+    for isomer in sorted(_open_stereoisomers(mol), key=_counting_rank(mol)):
         smiles = Chem.MolToSmiles(isomer)
         if smiles in seen:
             continue
