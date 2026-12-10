@@ -1,16 +1,14 @@
 name: Publish to PyPI
 
 # Trusted Publishing (OIDC) — no API token stored anywhere.
-# One-time setup on pypi.org: Account → Publishing → Add (pending) publisher, je Projekt
-#   PyPI project names: chempane (neu, Pending Publisher) und chemdraw-mcp (Hülle, besteht)
-#   Owner: jurimaxam-dotcom   Repository: chemdraw-mcp
+# Publisher auf pypi.org (Projekt → Publishing), je einer für beide Projekte
+# chempane und chemdraw-mcp (Hülle):
+#   Owner: chempane   Repository: chempane
 #   Workflow name: publish.yml   Environment: pypi
-# Nach dem Umzug nach chempane/chempane braucht jedes der beiden Projekte einen
-# zusätzlichen Publisher auf das neue Repo (Umbenennung, Etappe 0, Befund 4).
-# Der publish-Job laeuft im GitHub-Environment "pypi" (legt GitHub beim ersten
-# Lauf selbst an). Solange der Publisher auf PyPI kein Environment nennt, nimmt
-# PyPI jedes an — erst mit "pypi" dort und einem Required Reviewer in
-# Settings → Environments wird daraus eine Sperre (Sicherheitsscan B2/F1).
+# Der publish-Job läuft im GitHub-Environment "pypi". Die Sperre besteht aus
+# zwei Hälften: der Publisher auf PyPI nennt das Environment "pypi" (ohne diese
+# Angabe nimmt PyPI jedes an), und das Environment verlangt in
+# Settings → Environments einen Required Reviewer (Sicherheitsscan B2/F1).
 on:
   release:
     types: [published]
