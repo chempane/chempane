@@ -1,5 +1,5 @@
 {
- "geprueft": "2026-12-09",
+ "geprueft": "2026-12-10",
  "hinweis": "Fingerabdrücke und Titel — die Texte liegen lokal in .cache/anthropic/ und gehören Anthropic.",
  "seiten": {
   "https://claude.com/docs/build/overview.md": {
@@ -36,7 +36,7 @@
    "titel": "Enterprise Managed Auth for connectors",
    "beschreibung": "Let organizations connect their users to your connector automatically. Accept identity assertions from their identity provider or Claude to skip OAuth consent.",
    "quelle": "claude-docs",
-   "hash": "463e2ce9ee2e73fa"
+   "hash": "a22ff05e79d767c1"
   },
   "https://claude.com/docs/connectors/building/files.md": {
    "titel": "Support file uploads and downloads",
@@ -222,7 +222,7 @@
    "titel": "Changelog",
    "beschreibung": "Release notes for Claude Desktop",
    "quelle": "claude-docs",
-   "hash": "93f66cbb25ba1ceb"
+   "hash": "cdad18d4b382a42e"
   },
   "https://claude.com/docs/directory/publish.md": {
    "titel": "Publish to the directory",
@@ -432,13 +432,25 @@
    "titel": "Models overview",
    "beschreibung": "",
    "quelle": "claude-plattform",
-   "hash": "881da21b58721cef"
+   "hash": "44b4d5859bf85e91"
   },
   "https://platform.claude.com/docs/en/release-notes/overview.md": {
    "titel": "Overview",
    "beschreibung": "Claude Platform release notes",
    "quelle": "claude-plattform",
-   "hash": "04d27c9746472ea3"
+   "hash": "74694e8f3c96591b"
+  },
+  "https://support.claude.com/en/articles/13145338-anthropic-software-directory-terms": {
+   "titel": "Anthropic Software Directory Terms",
+   "beschreibung": "",
+   "quelle": "einzelseite",
+   "hash": "e36b34ec12bc7464"
+  },
+  "https://support.claude.com/en/articles/13145358-anthropic-software-directory-policy": {
+   "titel": "Anthropic Software Directory Policy",
+   "beschreibung": "",
+   "quelle": "einzelseite",
+   "hash": "21510c5a9d01752c"
   }
  }
 }

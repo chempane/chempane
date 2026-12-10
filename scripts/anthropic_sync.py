@@ -26,6 +26,7 @@ import argparse
 import datetime as dt
 import difflib
 import hashlib
+import html
 import json
 import re
 import sys
@@ -37,7 +38,7 @@ QUELLEN = ROOT / "docs" / "anthropic" / "quellen.json"
 STAND = ROOT / "docs" / "anthropic" / "stand.json"
 CACHE = ROOT / ".cache" / "anthropic"
 TAGE_BIS_VERALTET = 7
-USER_AGENT = "chemdraw-mcp-doc-watch (+https://github.com/jurimaxam-dotcom/chemdraw-mcp)"
+USER_AGENT = "chempane-doc-watch (+https://github.com/chempane/chempane)"
 
 _LINK = re.compile(r"^- \[(?P<titel>[^\]]+)\]\((?P<url>https?://[^)\s]+)\)(?:(?::| -)\s*(?P<beschreibung>.*))?$")
 
@@ -68,6 +69,23 @@ def normalisiere(text: str) -> str:
 
 def fingerabdruck(text: str) -> str:
     return hashlib.sha256(normalisiere(text).encode("utf-8")).hexdigest()[:16]
+
+
+def lesbar(text: str) -> str:
+    """HTML-Seite → Text ihres <article> (ohne Skripte, Navigation, Fußzeile); Markdown bleibt unverändert.
+
+    Seiten außerhalb der `llms.txt`-Indizes kommen als HTML, und dort ändern sich Nonces und
+    Zeitangaben bei jedem Abruf — der Fingerabdruck soll nur dem Inhalt folgen.
+    """
+    if not re.match(r"\s*<(!doctype|html)\b", text, re.I):
+        return text
+    artikel = re.search(r"<article\b.*?</article>", text, re.S | re.I)
+    t = artikel.group(0) if artikel else text
+    t = re.sub(r"<(script|style|noscript|svg)\b.*?</\1>", " ", t, flags=re.S | re.I)
+    t = re.sub(r"</(p|div|li|h[1-6]|tr|section)>|<br\s*/?>", "\n", t, flags=re.I)
+    t = html.unescape(re.sub(r"<[^>]+>", " ", t))
+    zeilen = (re.sub(r"\s+", " ", z).strip() for z in t.split("\n"))
+    return "\n".join(z for z in zeilen if z) + "\n"
 
 
 def slug(url: str) -> str:
@@ -159,16 +177,22 @@ def hole(url: str) -> str:
 def sammle(quellen: dict, abruf=hole, fehler: list | None = None) -> dict[str, dict]:
     """url → {titel, beschreibung, hash, text} für alle gewählten Seiten. Nicht abrufbare URLs landen in `fehler`."""
     seiten = {}
-    for index in quellen["indizes"]:
-        for e in waehle(parse_index(abruf(index["url"])), index["einschliessen"]):
-            try:
-                text = abruf(e["url"])
-            except Exception as fehler_:  # noqa: BLE001 — eine tote Seite darf den Rest nicht stoppen
-                print(f"  ! {e['url']}: {fehler_}", file=sys.stderr)
-                if fehler is not None:
-                    fehler.append(e["url"])
-                continue
-            seiten[e["url"]] = {**e, "quelle": index["name"], "hash": fingerabdruck(text), "text": text}
+    gewaehlt = [
+        (index["name"], e)
+        for index in quellen["indizes"]
+        for e in waehle(parse_index(abruf(index["url"])), index["einschliessen"])
+    ]
+    # Einzelseiten stehen in keinem Index (Richtlinie und Bedingungen des Verzeichnisses, support.claude.com).
+    gewaehlt += [("einzelseite", {"beschreibung": "", **e}) for e in quellen.get("einzelseiten", [])]
+    for quelle, e in gewaehlt:
+        try:
+            text = lesbar(abruf(e["url"]))
+        except Exception as fehler_:  # noqa: BLE001 — eine tote Seite darf den Rest nicht stoppen
+            print(f"  ! {e['url']}: {fehler_}", file=sys.stderr)
+            if fehler is not None:
+                fehler.append(e["url"])
+            continue
+        seiten[e["url"]] = {**e, "quelle": quelle, "hash": fingerabdruck(text), "text": text}
     return seiten
 
 

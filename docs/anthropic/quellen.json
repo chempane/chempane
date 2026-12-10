@@ -1,5 +1,5 @@
 {
-  "hinweis": "Welche Seiten für dieses Projekt zählen. `einschliessen` sind Muster auf die URL, gematcht gegen die Einträge der Indizes. Neue Seiten, die passen, erscheinen von selbst als NEU.",
+  "hinweis": "Welche Seiten für dieses Projekt zählen. `einschliessen` sind Muster auf die URL, gematcht gegen die Einträge der Indizes. Neue Seiten, die passen, erscheinen von selbst als NEU. `einzelseiten` sind feste Adressen außerhalb der Indizes; von HTML zählt nur der Text des Artikels.",
   "indizes": [
     {
       "name": "claude-docs",
@@ -33,6 +33,16 @@
         "/docs/en/about-claude/model-deprecations\\.md$",
         "/docs/en/release-notes/overview\\.md$"
       ]
+    }
+  ],
+  "einzelseiten": [
+    {
+      "titel": "Anthropic Software Directory Policy",
+      "url": "https://support.claude.com/en/articles/13145358-anthropic-software-directory-policy"
+    },
+    {
+      "titel": "Anthropic Software Directory Terms",
+      "url": "https://support.claude.com/en/articles/13145338-anthropic-software-directory-terms"
     }
   ]
 }

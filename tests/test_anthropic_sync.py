@@ -188,3 +188,44 @@ def test_quellen_decken_desktop_changelog_und_modellseiten_ab():
         "https://platform.claude.com/docs/en/release-notes/overview.md",
     ):
         assert any(re.search(m, url) for m in muster), url
+
+
+# --- Einzelseiten außerhalb der Indizes (Directory-Richtlinie auf support.claude.com) --------------
+
+HTML_A = """<!DOCTYPE html><html><head><script nonce="abc1">var t=1;</script><style>p{}</style></head>
+<body><nav>Menü 17</nav><article><h1>Policy</h1><p>Rule one &amp; two.</p><script>x=2</script></article>
+<footer>Updated 3 minutes ago</footer></body></html>"""
+
+
+def test_html_wird_auf_den_artikeltext_reduziert():
+    text = sync.lesbar(HTML_A)
+    assert "Rule one & two." in text and "Policy" in text
+    for fremd in ("nonce", "var t", "x=2", "Menü", "minutes ago", "<"):
+        assert fremd not in text, fremd
+    # Markdown und reiner Text bleiben, wie sie sind
+    assert sync.lesbar("# Titel\n\nText mit <b>fett</b>") == "# Titel\n\nText mit <b>fett</b>"
+
+
+def test_einzelseite_meldet_nur_inhaltsaenderung(tmp_path):
+    url = "https://support.example/policy"
+    seiten = {url: HTML_A}
+    quellen = {"indizes": [], "einzelseiten": [{"titel": "Policy", "url": url}]}
+    stand_datei, cache = tmp_path / "stand.json", tmp_path / "cache"
+
+    erster = sync.pruefe(quellen, stand_datei, cache, abruf=seiten.__getitem__, aktualisieren=True)
+    assert erster["neu"] == [url]
+    assert json.loads(stand_datei.read_text())["seiten"][url]["quelle"] == "einzelseite"
+
+    # anderes Drumherum (Nonce, Fußzeile), gleicher Artikel: keine Meldung
+    seiten[url] = HTML_A.replace("abc1", "zzz9").replace("3 minutes", "9 hours")
+    assert sync.pruefe(quellen, stand_datei, cache, abruf=seiten.__getitem__)["geaendert"] == []
+
+    seiten[url] = HTML_A.replace("Rule one", "Rule zero")
+    assert sync.pruefe(quellen, stand_datei, cache, abruf=seiten.__getitem__)["geaendert"] == [url]
+
+
+def test_quellen_nennen_richtlinie_und_bedingungen_des_verzeichnisses():
+    quellen = json.loads((SKRIPT.parent.parent / "docs" / "anthropic" / "quellen.json").read_text())
+    urls = " ".join(e["url"] for e in quellen.get("einzelseiten", []))
+    assert "anthropic-software-directory-policy" in urls
+    assert "anthropic-software-directory-terms" in urls
