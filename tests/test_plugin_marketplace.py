@@ -88,8 +88,6 @@ def test_chempane_plugin_erfuellt_directory_anforderungen():
         "https://mcp.chempane.com/privacy",
         "pubchem.ncbi.nlm.nih.gov",
         "cactus.nci.nih.gov",
-        "claude plugin marketplace add chempane/chempane",
-        "claude plugin install chempane@chempane",
     ):
         assert eintrag in readme, eintrag
     assert "uvx chempane==" not in readme
@@ -171,3 +169,36 @@ def test_plugin_readme_nennt_die_speicherdauer_wie_die_datenschutzseite():
     assert f"(up to {resolver._ROUTE_CACHE_MAX})" in text
     # Codex-Prüfung 08.12.: abgelaufene Einträge fallen erst mit der nächsten Anfrage weg — wie /privacy sagen.
     assert "for at most 24 hours; older entries are removed with the next request" in text
+
+
+def test_plugin_readme_ohne_installationsschritte_und_befehle():
+    # Directory-Prüfung 09.12.2026 (v0.12.1, 3464fa2): „Commands or web addresses in the plugin's
+    # text", Datei README.md (install). Die Prüfung vergleicht Wörter: Installationsschritte, auch in
+    # Prosa, Shell-Befehle, Paketmanager, Variablen und Namen von Einstellungsdateien dürfen in keiner
+    # Datei des Plugin-Ordners stehen. Webadressen bleiben im README erlaubt. Die Befehle zum
+    # Hinzufügen stehen im README des Repos, nicht im Plugin.
+    readme = (CHEMPANE_PLUGIN / "README.md").read_text(encoding="utf-8")
+    manifest = (CHEMPANE_PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
+    assert "```" not in readme
+    wortliste = (
+        r"install|download|setup|set up|marketplace|claude plugin|/plugin|"
+        r"\b(?:npm|npx|pip|pipx|uv|uvx|bun|bunx|pnpm|yarn|brew|curl|wget|bash|sudo|terminal|shell)\b|"
+        r"settings\.json|\.mcp\.json|plugin\.json|CLAUDE\.md|SessionStart|--[a-z]|\$[A-Za-z{(]|&#"
+    )
+    for name, text in (("README.md", readme), ("plugin.json", manifest)):
+        treffer = re.findall(wortliste, text, flags=re.I)
+        assert not treffer, (name, treffer)
+
+
+def test_plugin_readme_hat_nur_schlichte_links():
+    # Ein SMILES mit Stereozentrum wie C[C@@H](O)… ist in Markdown ein Link („C@@H" nach „O"):
+    # GitHub und das Listing zeigten das Beispiel bis 3464fa2 als kaputten Link. Die Prüfung meldet
+    # außerdem Links, die nicht die Form [Text](Ziel) haben.
+    readme = (CHEMPANE_PLUGIN / "README.md").read_text(encoding="utf-8")
+    links = re.findall(r"\[([^\]]*)\]\(([^)]*)\)", readme)
+    assert links, "das README verlinkt Datenschutz, Anleitung, Support und Bedingungen"
+    for text, ziel in links:
+        assert ziel.startswith("https://"), (text, ziel)
+        assert " " not in ziel, (text, ziel)
+    assert "](" not in re.sub(r"\[[^\]]*\]\(https://[^)\s]*\)", "", readme)
+    assert "this SMILES string" in readme

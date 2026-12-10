@@ -2,29 +2,15 @@
 
 chempane draws publication-style 2D chemical structures directly inside Claude. The plugin connects to the hosted read-only MCP server at `https://mcp.chempane.com/mcp`, backed by RDKit, and renders interactive skeletal structures with highlighted functional groups, molecular formula, molar mass, projection views (all-H, Fischer, Haworth, chair) and a Study mode.
 
-## Installation
+## Use it
 
-Add the plugin in Claude from **Customize → Plugins** in the sidebar (or **Plugins**, if the sidebar shows that instead), or install it from the marketplace in Claude Code:
-
-```bash
-claude plugin marketplace add chempane/chempane
-claude plugin install chempane@chempane
-```
-
-Or inside a Claude Code session:
-
-```text
-/plugin marketplace add chempane/chempane
-/plugin install chempane@chempane
-```
-
-No local Python setup, no sign-in and no API key required.
+Ask Claude to draw a compound by its English or IUPAC name, or paste a SMILES string. The structure appears in the conversation as an interactive panel: select a functional group to see where it sits in the molecule, ask for a Fischer, Haworth or chair view where the compound has one, or open Study mode to test yourself on the name and the groups. The plugin needs no account, no sign-in and no key.
 
 ## Example prompts
 
 1. *"Draw caffeine as a skeletal formula."*
 2. *"Draw aspirin and highlight its ester group."*
-3. *"Draw lactic acid from this SMILES string: C[C@@H](O)C(=O)O"*
+3. *"Draw the molecule from this SMILES string: CC(=O)Nc1ccc(O)cc1"*
 4. *"Show beta-D-glucose as a Haworth projection."*
 
 ## Data flow & privacy
@@ -41,4 +27,4 @@ Apache-2.0. Unofficial open-source project, not affiliated with Revvity (ChemDra
 
 ## Support and service terms
 
-See the [connector guide](https://github.com/chempane/chempane/blob/main/docs/remote-connector.md) for setup and examples. Report issues through [project support](https://github.com/chempane/chempane/issues). The [terms of use](https://github.com/chempane/chempane/blob/main/docs/remote-terms.md) apply to the hosted service.
+The [connector guide](https://github.com/chempane/chempane/blob/main/docs/remote-connector.md) has more examples, the limits of the hosted service and what it does not draw. Report issues through [project support](https://github.com/chempane/chempane/issues). The [terms of use](https://github.com/chempane/chempane/blob/main/docs/remote-terms.md) apply to the hosted service.
