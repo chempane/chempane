@@ -361,6 +361,9 @@ in `tests/__snapshots__/remote/tools.json`; the switch (list or `all`) adds tool
 (`ui/src/utils/remoteTools.js`). A new hosted tool needs its own description in `remote.py`, per-call limits whose
 largest case stays under 120,000 characters (refused above, never cut), a builder in `server.py` that writes no
 files, and the re-blessed `all` snapshot — `tests/test_remote_tools.py` checks each (`docs/remote-deployment.md`).
+The hosted `generate_molecule` (both modes) goes through `chempane/remote_budget.py`: compact SVG and text block,
+then visible steps (2D on click, no atom lists, skeletal instead of view, refusal), each under 110,000 characters;
+`tests/test_remote_size.py` measures the real HTTP body over a molecule series up to the input limits.
 
 A component test for an async panel path is worthless outside `act()`: the
 follow-up render never flushes and the test passes while the bug is live.

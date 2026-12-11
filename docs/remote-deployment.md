@@ -69,7 +69,7 @@ not set in `fly.toml`; setting it is a deliberate operator step.
 
 | Tool | Limits per call (on top of the 500/120-character input limits) |
 |---|---|
-| `generate_molecule` | as without the switch (200 heavy atoms); `stereo_variants` sends its preview pictures only when the whole list fits in 110,000 characters, otherwise the isomers go out as descriptor and SMILES without pictures (this applies without the switch too) |
+| `generate_molecule` | 200 heavy atoms; one result of at most 110,000 characters in both modes, see [Result size](#result-size-of-generate_molecule) |
 | `generate_3d` | 80 heavy atoms; embedding stops after 10 s plus a 5 s fallback |
 | `generate_reaction` | 6 species, 60 heavy atoms in total, conditions 200 characters each, no file formats |
 | `generate_energy_profile` | 9 points (also for the catalyzed path), labels and unit 40 characters, title 120 |
@@ -82,7 +82,8 @@ What changes with the switch:
 
 - Every panel result is one compact JSON block under 110,000 characters, measured like
   `tests/test_result_size.py`. A result above that is refused with a message, never shortened;
-  `load_panel_part` does not exist here. `generate_molecule` keeps its own limits (see the table).
+  `load_panel_part` does not exist here. `generate_molecule` first shrinks its result step by step
+  (see below).
 - Panel results carry `remote: true` and `remoteTools` (the active list). The panel shows a button
   that calls a tool only when that tool is in the list (3D, Apply coefficients, follow-up buttons);
   the data tab, Anki and "save as file" stay off. Without the switch the field does not exist.
@@ -102,6 +103,32 @@ A new hosted tool needs its own description in `chempane/remote.py` (through `_t
 no reference to local files), per-call limits whose largest case stays under 120,000 characters,
 a payload builder in `chempane/server.py` that writes no files, and a re-blessed `all` snapshot
 (`UPDATE_REMOTESNAP_ALL=1 uv run pytest tests/test_remote_tools.py`).
+
+## Result size of `generate_molecule`
+
+Claude Desktop shows no panel once a tool result passes about 150,000 characters, and the result
+travels twice (`structuredContent` plus the same JSON in the text block, which stays as a fallback
+for hosts that drop `structuredContent`). With or without the switch, every `generate_molecule`
+result is one piece of at most 110,000 characters, measured like `tests/test_result_size.py`
+(`chempane/remote_budget.py`, `tests/test_remote_size.py`). The server takes the first step that fits:
+
+1. **Full, in fewer characters.** The text block is compact JSON. The SVG drops line breaks and the
+   unused `bond-N atom-N` classes, writes path data in relative coordinates (computed in decimal, so
+   every point stays the same) and lets consecutive paths of the same style share one group. Atom
+   coordinates are rounded to 0.1, the precision of the drawing.
+2. **Skeletal formula on click.** If a view was requested (`view="all_h"` …), the skeletal drawing
+   behind it is left out; the panel's 2D button fetches it through `viewRequest`.
+3. **Without atom lists.** The picture is complete, but hovering atoms and marking functional groups
+   in it are off; `message` says so to the panel and the model.
+4. **Skeletal formula instead of the view.** A view that does not fit even without its atom list is
+   replaced by the skeletal formula, with the reason in `message` (then again without atom list).
+5. **Refusal** with the size and what helps: a smaller molecule, another view, or the local server.
+
+Stereo and isomer pick lists keep their preview pictures when all of them fit, otherwise none
+(the isomers themselves always go out). Measured on 11.12.2026: aspirin 23,581 → 10,266 characters,
+atorvastatin with All H 157,172 → 57,152, vancomycin 206,184 → 75,642 (all full); a 200-atom alkane
+with All H shows the skeletal formula instead; 200 heavy atoms with a heteroatom at every other
+position is refused (272,592 characters even when compact).
 
 ## Data flow (privacy summary)
 

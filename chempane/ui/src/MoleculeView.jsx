@@ -22,7 +22,7 @@ import { moleculeContext, moleculeSummary, studyItems } from "./utils/modelConte
 import { useAppBridge, useHostContext } from "./AppContext";
 import { canRequestFullscreen } from "./utils/useHostLayout";
 import { panelBackground, serializeLiveSvg } from "./utils/serializeSvg";
-import { loadToolData } from "./utils/toolData";
+import { extractToolError, loadToolData, TOOL_ERROR_FALLBACK } from "./utils/toolData";
 import { canUseTool } from "./utils/remoteTools.js";
 
 // Ein ruhiger Satz statt eines Stacktrace: der Klick muss sichtbar landen,
@@ -76,7 +76,7 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
   // im Payload: das Panel startet dort und lädt sie nicht noch einmal.
   const [drawing, setDrawing] = useState(() => (data.initialView && data.viewSvg ? data.initialView : "skeletal"));
   const [drawingCache, setDrawingCache] = useState(() => (data.initialView && data.viewSvg
-    ? { [data.initialView]: { svg: data.viewSvg, atoms: data.viewAtoms || [], newman: data.newman } } : {}));
+    ? { [data.initialView]: { svg: data.viewSvg, atoms: data.viewAtoms || [], newman: data.newman, message: data.message || "" } } : {}));
   // Newman: drawingCache.newman ist die gezeigte Zeichnung; dieser Cache hält jede
   // geholte Bindung × Winkel ("C2-C3|180", "C2-C3|default" für den Standardwinkel).
   const [newmanCache, setNewmanCache] = useState(() => (data.initialView === "newman" && data.viewSvg && data.newman
@@ -85,7 +85,11 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
   const newmanInFlight = useRef(new Set());
   const wantedNewman = useRef("");
   const [drawingBusy, setDrawingBusy] = useState("");
+  // false, true (Laden gescheitert: erneut klicken) oder der Satz des Servers, warum es die
+  // Zeichnung nicht gibt (gehostet: zu groß für eine Antwort) — dann hilft kein zweiter Klick.
   const [drawingFailed, setDrawingFailed] = useState(false);
+  // Ansichten, die der Server mit Begründung verweigert hat: ein weiterer Klick fragt nicht neu.
+  const refusedDrawing = useRef({});
   // Je Ansicht ein eigener Flug: ein zweiter Klick auf eine andere Ansicht,
   // während die erste lädt, holt seine Zeichnung selbst — der zuletzt gewählte
   // Zustand gewinnt (Fund d, 09.11.). Nur derselbe Knopf doppelt wird geblockt.
@@ -150,12 +154,20 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
   const views = data.viewRequest ? data.views || [] : [];
   const shown = drawingCache[drawing] ? drawing : "skeletal";
   const { svg, atoms } = drawingCache[shown] || { svg: data.svg, atoms: data.atoms };
+  // Gehostet und groß (chempane/remote_budget.py): hinter einer angeforderten Ansicht kann die
+  // Skelettformel fehlen — der 2D-Knopf holt sie dann über viewRequest nach.
+  const skeletal = drawingCache.skeletal || { svg: data.svg, atoms: data.atoms };
+  const skeletalMissing = !skeletal.svg && Boolean(data.viewRequest);
+  // Der Hinweis des Servers zur gezeigten Zeichnung (gehostet: verkleinert, Ansicht zu groß).
+  const shownMessage = drawingCache[shown] ? drawingCache[shown].message || ""
+    : (data.initialView && data.viewSvg ? "" : data.message || "");
   // Export PNG nimmt die bestellte Markierung mit, solange die Vorschau sie zeigt (Skelettformel,
   // nicht gelöst): Vorschau und Datei bleiben gleich. Ein Chip, den der Nutzer selbst drückt, bleibt
   // eine Lesehilfe im Panel und geht nicht in die Datei.
   const exportSvg = orderedActive && shown === "skeletal" ? markedSvg(svg, atoms, ordered) : svg;
 
-  // „2D“: zurück zur Skelettformel — sie steckt im Payload, nichts zu laden.
+  // „2D“: zurück zur Skelettformel — sie steckt im Payload, nichts zu laden. Fehlt sie
+  // (gehostet, großes Molekül mit angeforderter Ansicht), holt der Klick sie einmal nach.
   function showSkeletal() {
     wanted3d.current = false;
     setShow3d(false);
@@ -164,6 +176,27 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
     // Der Hinweis galt dem fehlgeschlagenen Laden, nicht der Skelettformel.
     setDrawingFailed(false);
     setConformerFailed(false);
+    if (skeletalMissing) loadSkeletal();
+  }
+
+  async function loadSkeletal() {
+    if (drawingInFlight.current.has("skeletal")) return;
+    drawingInFlight.current.add("skeletal");
+    setDrawingBusy("skeletal");
+    try {
+      if (!app?.callServerTool) throw new Error("keine App-Bruecke");
+      const result = await app.callServerTool({ name: "generate_molecule", arguments: { ...data.viewRequest } });
+      const reason = hostedRefusal(data, result);
+      const payload = reason ? null : await loadToolData(app, result);
+      if (!payload?.svg) throw Object.assign(new Error("keine Zeichnung"), { reason: reason || (data.remote ? payload?.message : "") });
+      setDrawingCache((c) => ({ ...c, skeletal: { svg: payload.svg, atoms: payload.atoms || [], message: payload.message || "" } }));
+    } catch (err) {
+      if (wantedDrawing.current === "skeletal") setDrawingFailed(err?.reason || true);
+    } finally {
+      drawingInFlight.current.delete("skeletal");
+      const still = wantedDrawing.current;
+      setDrawingBusy(drawingInFlight.current.has(still) ? still : "");
+    }
   }
 
   async function toggleDrawing(next) {
@@ -183,6 +216,10 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
       setDrawingFailed(false);
       return;
     }
+    if (refusedDrawing.current[next]) {
+      setDrawingFailed(refusedDrawing.current[next]);
+      return;
+    }
     if (drawingInFlight.current.has(next)) return;
     drawingInFlight.current.add(next);
     setDrawingBusy(next);
@@ -193,17 +230,24 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
         name: "generate_molecule",
         arguments: { ...data.viewRequest, view: next },
       });
-      const payload = await loadToolData(app, result);
-      if (!payload?.viewSvg) throw new Error("keine Zeichnung");
-      const entry = { svg: payload.viewSvg, atoms: payload.viewAtoms || [], newman: payload.newman };
+      // Gehostet sagt der Server, warum es eine Ansicht nicht gibt (zu groß): als Ablehnung
+      // oder als Antwort ohne viewSvg mit Begründung in `message`. Das Panel zeigt diesen Satz.
+      const reason = hostedRefusal(data, result);
+      const payload = reason ? null : await loadToolData(app, result);
+      if (!payload?.viewSvg) {
+        const why = reason || (data.remote ? payload?.message || "" : "");
+        if (why) refusedDrawing.current[next] = why;
+        throw Object.assign(new Error("keine Zeichnung"), { reason: why });
+      }
+      const entry = { svg: payload.viewSvg, atoms: payload.viewAtoms || [], newman: payload.newman, message: payload.message || "" };
       setDrawingCache((c) => ({ ...c, [next]: entry }));
       // Der Knopf fragt ohne Bindung und Winkel: das ist der Standardwinkel dieser Bindung.
       if (payload.newman) setNewmanCache((c) => ({ ...c, ...newmanEntries(entry, true) }));
       // Wer inzwischen anderswohin geklickt hat, behält seine Ansicht.
       if (wantedDrawing.current === next) setDrawing(next);
-    } catch {
+    } catch (err) {
       // Der Hinweis gilt nur der Ansicht, die der Nutzer noch will.
-      if (wantedDrawing.current === next) setDrawingFailed(true);
+      if (wantedDrawing.current === next) setDrawingFailed(err?.reason || true);
     } finally {
       drawingInFlight.current.delete(next);
       const still = wantedDrawing.current;
@@ -281,6 +325,8 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
       // Struktur und Lernmodus sind lokal — kein Toolaufruf.
       if (next === "structure" || next === "study") {
         setView(next);
+        // Der Lernmodus zeigt die Skelettformel; gehostet kann sie nachzuladen sein.
+        if (next === "study" && skeletalMissing) loadSkeletal();
         return;
       }
       if (sheet) {
@@ -314,7 +360,8 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
         if (wanted.current === "data") setView("data");
       }
     },
-    [app, query, sheet]
+    // skeletalMissing: der Lernmodus holt die fehlende Skelettformel nach (loadSkeletal).
+    [app, query, sheet, skeletalMissing]
   );
 
   const is3d = show3d && Boolean(conformer);
@@ -422,7 +469,7 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
     { key: "cas", label: "CAS", value: props.cas, copy: props.cas || undefined },
   ];
   const axis = (views.length > 0 || (can3d && query)) && <div className="seg view-axis" data-view-axis="" role="group" aria-label="Drawing">
-    <AxisButton pressed={!show3d && shown === "skeletal"} onClick={showSkeletal}
+    <AxisButton pressed={!show3d && shown === "skeletal"} busy={drawingBusy === "skeletal"} onClick={showSkeletal}
       title="Skeletal formula">2D</AxisButton>
     {/* Newman nur lokal: der gehostete Server zeichnet ihn nicht. */}
     {DRAWING_TOGGLES.filter((t) => views.includes(t.key) && !(remote && t.key === "newman")).map((t) =>
@@ -452,7 +499,7 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
         expand={expandable && canRequestFullscreen(hostContext) && app?.requestDisplayMode && <ExpandButton app={app} hostContext={hostContext} />}
       />
       {study ? (
-        <StudyPanel uid={uid} svg={data.svg} atoms={data.atoms} groups={groups} revealed={revealed}
+        <StudyPanel uid={uid} svg={skeletal.svg} atoms={skeletal.atoms} groups={groups} revealed={revealed}
           focusGroup={studyFocus} onReveal={reveal} onFocusGroup={setStudyFocus}
           facts={facts.filter((f) => f.value).map(({ key, label, value }) => ({ key, label, value }))}
           onRevealAll={() => setRevealed(items.map((i) => i.key))}
@@ -483,7 +530,9 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
               variantsBusy={variantsLoading} />}
           </div>
           {!is3d && orderedActive && <HighlightNote highlight={ordered} onClear={clearPin} />}
-          {drawingFailed && <Note>{VIEW_LOAD_ERROR}</Note>}
+          {!is3d && !svg && drawingBusy === "skeletal" && <Note>Loading the skeletal formula…</Note>}
+          {drawingFailed && <Note>{drawingFailed === true ? VIEW_LOAD_ERROR : drawingFailed}</Note>}
+          {!is3d && !drawingFailed && shownMessage && <Note>{shownMessage}</Note>}
           {conformerFailed && <Note>{CONFORMER_LOAD_ERROR}</Note>}
           {/* Stereo, Gruppen und der Projektionssatz beziehen sich auf die 2D-Zeichnung — in 3D aus.
               Der Satz steht dort, wo er etwas erklärt: mit Fischer-Knopf unter Fischer (offene
@@ -533,6 +582,14 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
       </PanelFoot>
     </Panel>
   );
+}
+
+// Gehostet begründet der Server eine Absage (zu groß für eine Antwort, chempane/remote_budget.py):
+// diesen Satz zeigt das Panel statt „erneut klicken“. Lokal bleibt ein Fehlschlag wiederholbar.
+function hostedRefusal(data, result) {
+  if (!data.remote) return "";
+  const text = extractToolError(result);
+  return text && text !== TOOL_ERROR_FALLBACK ? text : "";
 }
 
 // Expand liegt seit Etappe 3 in components/ExpandButton.jsx (alle Views); Re-Export für BatchView.

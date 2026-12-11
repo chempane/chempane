@@ -38,6 +38,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Route
 
+from chempane import remote_budget
 from chempane.generator import generate_2d
 from chempane.payloads import (
     FunctionalGroup,
@@ -306,34 +307,6 @@ def _local_rdkit_properties(mol, smiles: str) -> dict[str, str]:
     }
 
 
-# Stereo-Varianten: bis zu 8 Vorschaubilder je rund 20.000 Zeichen schon bei 30 Schweratomen
-# (Ezetimib ohne Stereoangaben: 337.917 Zeichen, gemessen 11.12.2026). Gehostet gibt es kein
-# load_panel_part, also passt die Auswahl in ein Stück: Bilder nur, wenn alle hineinpassen,
-# sonst keine — die Isomere selbst (Deskriptor + SMILES) gehen immer vollständig mit.
-MAX_VARIANT_PREVIEW_CHARS = 110_000
-VARIANTS_WITHOUT_PREVIEWS = (
-    " Previews are left out because {count} pictures would be too large for one answer; "
-    "the panel lists the isomers by descriptor and SMILES."
-)
-
-
-def _wire_estimate(payload) -> int:
-    """Obergrenze der Leitungslänge beider Kopien: strukturiert (ASCII-maskiert) plus die
-    Textkopie als JSON-String — eingerückt, wie das SDK sie ohne Schalter selbst schreibt."""
-    data = payload.model_dump(mode="json", by_alias=True)
-    return len(json.dumps(data)) + len(json.dumps(json.dumps(data, indent=2)))
-
-
-def _variants_within_budget(payload: RemoteMoleculePayload) -> RemoteMoleculePayload:
-    if _wire_estimate(payload) <= MAX_VARIANT_PREVIEW_CHARS:
-        return payload
-    count = len(payload.candidates)
-    return payload.model_copy(update={
-        "candidates": [c.model_copy(update={"svg": ""}) for c in payload.candidates],
-        "message": payload.message + VARIANTS_WITHOUT_PREVIEWS.format(count=count),
-    })
-
-
 def remote_generate_molecule(
     name_or_smiles: str,
     label: str = "",
@@ -387,7 +360,7 @@ def remote_generate_molecule(
     found_as = _found_as(resolved)
     if stereo_variants:
         variants = _stereo_variants_payload(cleaned, clean_label, smiles, mol)
-        return _variants_within_budget(RemoteMoleculePayload(**_core_fields(variants), remote=True))
+        return RemoteMoleculePayload(**_core_fields(variants), remote=True)
     if view and view not in _REMOTE_VIEWS:
         raise ValueError(_REMOTE_UNKNOWN_VIEW.format(view=view))
 
@@ -462,7 +435,8 @@ MAX_CONDITION_LENGTH = 200
 MAX_ENERGY_POINTS = 9
 # Ergebnisdeckel je Aufruf (ganzes CallToolResult, ASCII-maskiertes JSON wie tests/test_result_size.py):
 # Desktop zeigt ab rund 150.000 Zeichen kein Panel, und ohne Plattencache gibt es kein Nachladen.
-# Was darüber läge, wird abgelehnt, nie gekürzt. generate_molecule bleibt ohne Deckel (wie heute).
+# Was darüber läge, wird abgelehnt, nie gekürzt. generate_molecule verkleinert vorher stufenweise
+# und sichtbar (remote_budget.py), in beiden Betriebsarten.
 MAX_RESULT_CHARS = 110_000
 MAX_PKA_VALUES = 6  # EDTA hat sechs; lokal ohne Obergrenze
 
@@ -862,6 +836,33 @@ def _panel_result(fn, tools: tuple[str, ...], cls=None, max_chars: int | None = 
     return wrapper
 
 
+def _molecule_result(fn, tools: tuple[str, ...] | None, cls=None):
+    """generate_molecule in einem Stück unter MAX_RESULT_CHARS, in beiden Betriebsarten.
+
+    Kompakter Textblock statt der eingerückten SDK-Fassung, dann die Stufen aus remote_budget
+    (verlustfrei, Skelettformel per Klick, ohne Atomlisten, Skelettformel statt Ansicht,
+    Ablehnung). Ohne Schalter (`tools=None`) trägt das Payload keine Werkzeugliste; die
+    Rückgabe-Annotation und damit das Ausgabeschema bleiben die der Funktion.
+    """
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        payload = fn(*args, **kwargs)
+        if cls is not None:
+            payload = cls(**payload.model_dump())
+        if tools is not None:
+            payload.remoteTools = list(tools)
+        data = payload.model_dump(mode="json", by_alias=True)
+        try:
+            return remote_budget.to_result(remote_budget.fit_molecule(data, MAX_RESULT_CHARS))
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+
+    if cls is not None:
+        wrapper.__signature__ = inspect.signature(fn, eval_str=True).replace(return_annotation=cls)
+    return wrapper
+
+
 _AREA_LINES = (
     (
         ("generate_molecule", "generate_3d"),
@@ -957,7 +958,9 @@ def create_remote_server(tools: tuple[str, ...] | None = None) -> MCPServer:
     )
     tool_fn = _user_facing_errors(remote_generate_molecule)
     if extended:
-        tool_fn = _panel_result(tool_fn, active, RemoteMoleculeToolsPayload)
+        tool_fn = _molecule_result(tool_fn, active, RemoteMoleculeToolsPayload)
+    else:
+        tool_fn = _molecule_result(tool_fn, None)
     instance.tool(
         name="generate_molecule",
         title="Draw a structure",

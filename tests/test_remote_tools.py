@@ -479,7 +479,7 @@ def test_reaktion_passt_oder_wird_abgelehnt(alle, fall):
 
 # Stereo-Varianten (generate_molecule stereo_variants=True): bis zu 8 Isomere. Mit je einem
 # Vorschaubild kam schon Ezetimib ohne Stereoangaben (30 Schweratome) auf 337.917 Zeichen
-# (gemessen 11.12.2026). Gilt für beide Betriebsarten — der Server ohne Schalter ist der
+# (gemessen 11.12.2026), kompakt (remote_budget) noch auf 113.500 — über dem Deckel von 110.000. Gilt für beide Betriebsarten — der Server ohne Schalter ist der
 # ausgelieferte und serialisiert seine Textkopie selbst.
 _DREI_OFFENE = "OC(Cl)C(Br)C(I)"
 STEREO_GROESSTE = {
@@ -511,6 +511,20 @@ def test_stereo_varianten_passen_in_ein_stueck(modus, fall):
 
 
 @pytest.mark.parametrize("modus", ["ohne Schalter", "all"])
+def test_pentose_behaelt_alle_acht_vorschaubilder(modus):
+    """Seit der kompakten Zeichnung (remote_budget.compact_svg) passen 8 Bilder einer Aldopentose
+    in ein Stück (88.644 Zeichen, gemessen 11.12.2026); vorher fielen alle weg."""
+    server = create_remote_server() if modus == "ohne Schalter" else create_remote_server(("all",))
+    result = asyncio.run(server.call_tool(
+        "generate_molecule", {"name_or_smiles": "OCC(O)C(O)C(O)C=O", "stereo_variants": True}))
+    data = result.structured_content
+    assert len(data["candidates"]) == 8
+    assert all("<svg" in c["svg"] for c in data["candidates"])
+    assert "Previews are left out" not in data["message"]
+    assert _leitung(result) <= GESAMT_MAX
+
+
+@pytest.mark.parametrize("modus", ["ohne Schalter", "all"])
 def test_kleine_stereo_auswahl_behaelt_ihre_vorschaubilder(modus):
     server = create_remote_server() if modus == "ohne Schalter" else create_remote_server(("all",))
     data = asyncio.run(server.call_tool(
@@ -525,8 +539,10 @@ def test_groessendeckel_lehnt_ab_statt_zu_kuerzen(alle, monkeypatch):
     server = create_remote_server(("all",))
     with pytest.raises(ToolError, match=r"too large to show here \([\d,]+ characters; the limit is 1,000\)"):
         asyncio.run(server.call_tool("generate_energy_profile", {"energies": [0, 85, -40]}))
-    # generate_molecule bleibt ohne Deckel, wie ohne Schalter.
-    assert not asyncio.run(server.call_tool("generate_molecule", {"name_or_smiles": "CCO"})).is_error
+    # Auch generate_molecule hat seit 11.12.2026 einen Deckel (vorher stand hier „bleibt ohne
+    # Deckel“): erst verkleinert es stufenweise, dann lehnt es ab (tests/test_remote_size.py).
+    with pytest.raises(ToolError, match=r"too large to draw here \([\d,]+ characters; the limit is 1,000\)"):
+        asyncio.run(server.call_tool("generate_molecule", {"name_or_smiles": "CCO"}))
 
 
 # --- Log: nur registrierte Werkzeugnamen im Klartext --------------------------------------------
