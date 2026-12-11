@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_serializer
 
 
 class AtomData(BaseModel):
@@ -177,6 +177,18 @@ class HybridizationGroup(BaseModel):
     note: str = ""  # was das Etikett bedeutet bzw. warum der Hinweis dasteht
 
 
+class MoleculeHighlight(BaseModel):
+    """Part of the structure marked on request (generate_molecule highlight)."""
+
+    # Docstring steht im Ausgabeschema (Modell liest es) → Englisch.
+    kind: str  # "group" | "keyword" | "smarts"
+    label: str  # was markiert ist, englisch ("Ester", "Stereocenters", "SMARTS C(=O)O")
+    group: str = ""  # Servername der funktionellen Gruppe (Chip im Panel), sonst ""
+    atomIndices: list[int] = []  # Indizes in `atoms` desselben Payloads
+    count: int = 0  # Zahl der Treffer (Gruppen, Ringe, Zentren, Atome)
+    color: str = "#999999"  # Panelfarbe; die Dateien mischen sie wie der Glow mit Weiß
+
+
 class MoleculePayload(MoleculeCore):
     # Lokaler Server: Kern plus Felder, die der gehostete Server nicht kennt.
     # Nur bei generate_molecule(view="newman") gefüllt.
@@ -187,6 +199,16 @@ class MoleculePayload(MoleculeCore):
     # Ohne Netz aus der Struktur gerechnet (chempane.descriptors): rotatableBonds
     # (Veber), fractionSp3 (None ohne C), rings, aromaticRings, stereocenters.
     descriptors: dict[str, Any] = {}
+    # Nur bei generate_molecule(highlight=…). Ohne Bestellung fehlt der Schlüssel
+    # ganz (Serializer unten): das Ergebnis bleibt feldgleich zu vorher.
+    highlight: MoleculeHighlight | None = None
+
+    @model_serializer(mode="wrap")
+    def _ohne_leeres_highlight(self, handler):
+        data = handler(self)
+        if isinstance(data, dict) and data.get("highlight", 0) is None:
+            del data["highlight"]
+        return data
 
 
 class ProteinPayload(MoleculePayload):

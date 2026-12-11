@@ -864,3 +864,22 @@ cases:
       Gegenrichtung: eine stark exotherme Reaktion als Nettogleichung — das
       Energieprofil ist erst gefragt, wenn Energie gegen Reaktionskoordinate
       verlangt ist.
+
+  # --- Markierung einer Teilstruktur (11.12.2026) ---------------------------
+  - id: highlight-group-de
+    prompt: "Zeichne Aspirin und markiere die Estergruppe"
+    expect: generate_molecule
+    forbidden: [compare_molecules, lookup, generate_reaction]
+    why: >
+      Eine Gruppe in EINER Struktur markieren ist generate_molecule mit
+      highlight — kein Vergleich (der markiert Unterschiede zwischen Stoffen)
+      und kein Nachschlagen der Gruppe.
+
+  - id: highlight-stereocenter-de
+    prompt: "Zeig mir Ibuprofen und markiere das Stereozentrum"
+    expect: generate_molecule
+    forbidden: [generate_3d, lookup, compare_molecules]
+    why: >
+      „Stereozentrum“ zieht zur räumlichen Gestalt (generate_3d) oder zur
+      Stereo-Auskunft; gemeint ist die Markierung in der Zeichnung
+      (highlight="stereocenters").

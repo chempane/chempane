@@ -194,6 +194,11 @@
 .group-note > :is(.group-formula, .group-note-clear) { flex-shrink: 0; }
 .group-note .group-note-clear { height: 28px; min-height: 28px; padding: 0 var(--space-2); }
 .group-formula { padding: 0 6px; border-radius: var(--radius-s); background: color-mix(in srgb, var(--group-color) 14%, transparent); color: var(--text); font-size: var(--text-meta); line-height: 20px; }
+/* Bestellte Markierung (generate_molecule highlight): eine getönte Zeile wie die angeheftete Gruppe. */
+.highlight-note { display: flex; align-items: center; gap: var(--space-1) var(--space-2); min-height: 32px; padding: 0 var(--space-1) 0 var(--space-3); border-radius: var(--radius-m); background: color-mix(in srgb, var(--group-color) 10%, var(--bg)); font-size: var(--text-body); line-height: var(--lh-body); }
+.highlight-note > span:not(.group-dot) { min-width: 0; flex: 1 1 auto; }
+.highlight-note strong { font-weight: var(--weight-strong); }
+.highlight-note .group-note-clear { flex-shrink: 0; height: 28px; min-height: 28px; padding: 0 var(--space-2); }
 
 /* Kernwerte + Stereo-Satz in einer Zeile; der Satz sitzt auf der Grundlinie der Werte. */
 /* Newman-Ansicht: Bindungs-Chips und Drehen; Chips ohne Gruppenpunkt (keine Gruppenfarbe). */

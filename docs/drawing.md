@@ -64,6 +64,26 @@ the label. The answer in the chat carries the same assignment.
 
 Local server only; the hosted connector does not report hybridization.
 
+## Marking a part of the structure
+
+*"Draw aspirin and mark the ester group"*, *"mark the stereocentre of
+ibuprofen"*: `highlight` marks one part of the drawing, in the PNG and SVG
+files and in the panel. It accepts, in this order:
+
+- the name of a functional group the panel shows for this molecule
+  (`"ester"`, `"carboxylic acid"`, `"aromatic ring"`; case does not matter);
+- a keyword: `"stereocenters"` (assigned or open), `"sp3"`, `"sp2"`, `"sp"`,
+  `"heteroatoms"` or `"rings"`;
+- a SMARTS pattern (`"C(=O)O"` marks both C(=O)O units of aspirin).
+
+The panel opens with the mark pinned: a functional group's chip is pressed, a
+line names what is marked, and **Clear** releases it. Hovering or clicking
+other chips works as usual. A group, keyword or pattern without a hit is an
+error that lists the groups found and the keywords, so nothing is drawn
+unmarked. The mark refers to the skeletal formula, so `highlight` is refused
+together with `view`, `stereo_variants` and `abbreviate_groups`. Local
+server only.
+
 ## Stereochemistry
 
 - **Open stereocentres are flagged, not guessed.** Thalidomide from its name

@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
 import AtomHighlights from "./AtomHighlights";
 import AtomTooltip from "./AtomTooltip";
 import { Stage } from "./Panel";
@@ -33,6 +33,20 @@ export default function StructureCanvas({
   const [hoveredAtom, setHoveredAtom] = useState(null);
   const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
   const svgContainerRef = useRef(null);
+  // AtomHighlights misst die Bühne über den Ref, den es erst nach dem ersten Rendern gibt, und
+  // rechnet nur beim Rendern. Eine Markierung, die ohne Hover steht (bestellte Markierung,
+  // generate_molecule highlight=…), braucht deshalb einen Durchgang nach dem Einhängen und einen
+  // nach jeder Größenänderung der Bühne — sonst säße der Glow dort, wo die Atome vor dem
+  // Einpassen des Panels waren (Host-Test 11.12.2026: Glow neben dem Stereozentrum).
+  const [, setLayoutTick] = useState(0);
+  useLayoutEffect(() => {
+    setLayoutTick((n) => n + 1);
+    const el = svgContainerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(() => setLayoutTick((n) => n + 1));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   // Nächstes Atom unter dem Zeiger (15 px Fangradius) — Hover und Klick teilen
   // dieselbe Rechnung; der Klick trifft per eigener Koordinate, nicht über den Hover-Zustand.

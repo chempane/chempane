@@ -47,9 +47,12 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
   const uid = useId();
   // Hover = Vorschau, pinned = festgehaltene Auswahl (U4): getrennt, damit das
   // Verlassen eines Atoms oder Chips die Auswahl nie löscht. Angezeigt wird der
-  // Hover, sonst die Auswahl. pinned: {kind:"group",name} | {kind:"atom",idx,el} | null.
+  // Hover, sonst die Auswahl. pinned: {kind:"group",name} | {kind:"atom",idx,el} | {kind:"ordered"} | null.
+  // Hat das Modell eine Markierung bestellt (generate_molecule highlight=…), startet das Panel mit ihr:
+  // eine Gruppe als festgehaltener Chip, alles andere als {kind:"ordered"} — derselbe eine Pin,
+  // also ersetzen andere Chips sie und Clear löst sie wie jede Auswahl.
   const [hoveredGroup, setHoveredGroup] = useState(null);
-  const [pinned, setPinned] = useState(null);
+  const [pinned, setPinned] = useState(() => orderedPin(data));
   // Hybridisierung: eigene Vorschau, aber derselbe eine Pin — eine Gruppe oder ein Atom
   // festzuhalten löst das Etikett und umgekehrt (nie zwei Festlegungen zugleich).
   const [hybHover, setHybHover] = useState(null);
@@ -128,6 +131,13 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
   // Die Indizes gelten für die Atomliste der Skelettformel; ohne sie (abgekürzte Gruppen) keine Chips.
   const hybGroups = data.atoms?.length ? data.hybridization || [] : [];
   const canHyb = hybGroups.length > 0 && !(show3d && conformer) && (drawingCache[drawing] ? drawing : "skeletal") === "skeletal";
+  // Die bestellte Markierung gilt der Skelettformel (Atomindizes wie dort); eine Gruppe folgt dem Chip.
+  const ordered = data.highlight?.atomIndices?.length ? data.highlight : null;
+  const orderedActive = Boolean(ordered) && (pinned?.kind === "ordered"
+    || (pinned?.kind === "group" && Boolean(ordered.group) && pinned.name === ordered.group));
+  const orderedOverlay = pinned?.kind === "ordered" && ordered && !(show3d && conformer)
+    && (drawingCache[drawing] ? drawing : "skeletal") === "skeletal"
+    ? { atomIndices: ordered.atomIndices, color: ordered.color } : undefined;
   const stereo = useStereoHighlight(data.stereoWarnings || []);
   const formula = data.formula ?? props.formula;
   const smiles = data.smiles ?? props.smiles;
@@ -455,7 +465,7 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
               </Stage>
             : <StructureCanvas svg={svg} atoms={atoms} groups={groups}
                 hoveredGroup={hybHover ? null : hoveredGroup || (pinned?.kind === "group" ? pinned.name : null)}
-                overlay={canHyb && hybOpen ? hybGroups.find((g) => g.name === (hybHover || hybPinned)) : undefined}
+                overlay={(canHyb && hybOpen ? hybGroups.find((g) => g.name === (hybHover || hybPinned)) : undefined) || orderedOverlay}
                 pinnedAtom={pinned?.kind === "atom" ? pinned.idx : undefined}
                 onHoverGroup={setHoveredGroup} onPickAtom={pickAtom} highlightAtoms={stereo.highlightAtoms} />}
           {!is3d && shown === "newman" && drawingCache.newman?.newman
@@ -467,6 +477,7 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
             {!is3d && <StereoNote {...stereo.noteProps} onShowVariants={canShowVariants ? openVariants : undefined}
               variantsBusy={variantsLoading} />}
           </div>
+          {!is3d && orderedActive && <HighlightNote highlight={ordered} onClear={clearPin} />}
           {drawingFailed && <Note>{VIEW_LOAD_ERROR}</Note>}
           {conformerFailed && <Note>{CONFORMER_LOAD_ERROR}</Note>}
           {/* Stereo, Gruppen und der Projektionssatz beziehen sich auf die 2D-Zeichnung — in 3D aus.
@@ -577,6 +588,23 @@ function AxisButton({ pressed, busy = false, onClick, title, children }) {
     onClick={onClick} title={title}>
     {busy && <span className="seg-spinner" aria-hidden="true" />}{children}
   </button>;
+}
+
+// Anfangs-Pin aus der bestellten Markierung: eine erkannte Gruppe hält ihren Chip fest, sonst "ordered".
+function orderedPin(data) {
+  const h = data.highlight;
+  if (!h?.atomIndices?.length || !data.atoms?.length) return null;
+  if (h.group && (data.functionalGroups || []).some((g) => g.name === h.group)) return { kind: "group", name: h.group };
+  return { kind: "ordered" };
+}
+
+// Eine Zeile, was auf Bestellung markiert ist, mit „Clear“ — wie die Gruppen-Notiz, nur mit Herkunft.
+function HighlightNote({ highlight, onClear }) {
+  return <div className="highlight-note" role="status" style={{ "--group-color": highlight.color }}>
+    <span className="group-dot" aria-hidden="true" />
+    <span>Marked as requested: <strong>{highlight.label}</strong>{highlight.count > 1 ? ` ×${highlight.count}` : ""}</span>
+    <Button className="group-note-clear" onClick={onClear}>Clear</Button>
+  </div>;
 }
 
 // Hinweis unter der Bühne (§4 Hint): ruhig, höchstens zwei Zeilen; role=status, damit er angesagt wird.

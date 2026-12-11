@@ -69,14 +69,21 @@ function stereoLine(warnings) {
   return parts.length ? `Stereochemistry: ${parts.join(", ")} (the input leaves the configuration open)` : "";
 }
 
-function pinnedLine(pinned, groups) {
+function pinnedLine(pinned, groups, highlight) {
   if (!pinned) return "";
   if (pinned.kind === "group") {
     const group = (groups || []).find((g) => g.name === pinned.name);
     const info = groupInfo(pinned.name);
     const where = group?.atomIndices?.length ? `, atom indices ${group.atomIndices.join(", ")}` : "";
-    return `Pinned selection: the ${info.label} group${info.formula ? ` (${info.formula})` : ""}${where}. `
+    const ordered = highlight?.group && highlight.group === pinned.name ? " It was marked on request (highlight)." : "";
+    return `Pinned selection: the ${info.label} group${info.formula ? ` (${info.formula})` : ""}${where}.${ordered} `
       + "When the user says \"this\" or \"this group\", they mean this selection.";
+  }
+  // Bestellte Markierung ohne Gruppen-Chip (Schlüsselwort, SMARTS): generate_molecule highlight=….
+  if (pinned.kind === "ordered" && highlight?.atomIndices?.length) {
+    const atoms = highlight.atomIndices.slice(0, 40).join(", ") + (highlight.atomIndices.length > 40 ? ", …" : "");
+    return `Marked on request: ${highlight.label} (${highlight.count}), atom indices ${atoms}. `
+      + "When the user says \"this\" or \"these\", they mean this marking.";
   }
   if (pinned.kind === "atom") {
     return `Pinned selection: a single ${elementName(pinned.el)} atom (${pinned.el}, atom index ${pinned.idx}), `
@@ -137,7 +144,7 @@ function hybridizationLines(data, pinnedName) {
 
 /**
  * MoleculeView. `state`: { view: "structure"|"data"|"study", drawing, is3d, newman (Newman-Objekt),
- * pinned: {kind:"group",name} | {kind:"atom",idx,el} | null, revealed: [keys] }.
+ * pinned: {kind:"group",name} | {kind:"atom",idx,el} | {kind:"ordered"} (data.highlight) | null, revealed: [keys] }.
  */
 export function moleculeContext(data, state = {}) {
   const props = data.properties || {};
@@ -162,7 +169,7 @@ export function moleculeContext(data, state = {}) {
   const groups = data.functionalGroups || [];
   for (const line of [groupsLine(groups), stereoLine(data.stereoWarnings)]) if (line) lines.push(line);
   if (state.view !== "study") {
-    const pin = pinnedLine(state.pinned, groups);
+    const pin = pinnedLine(state.pinned, groups, data.highlight);
     if (pin) lines.push(pin);
     lines.push(...hybridizationLines(data, state.hybridization));
   }

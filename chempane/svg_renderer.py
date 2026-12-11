@@ -276,6 +276,32 @@ _FUNCTIONAL_GROUPS: list[tuple[str, str, str]] = [
     ("Phosphat", "P(=O)([OH])([OH])", "#e67e22"),
 ]
 
+# Englische Anzeigenamen der Gruppen, wie die Chips des Panels sie zeigen
+# (ui/src/utils/groupInfo.js; tests/test_highlight.py hält beide gleich).
+# generate_molecule(highlight=…) nimmt diese Namen an.
+GROUP_NAMES_EN: dict[str, str] = {
+    "Carbonsäure": "Carboxylic acid",
+    "Ester": "Ester",
+    "Keton": "Ketone",
+    "Aldehyd": "Aldehyde",
+    "Nitro": "Nitro group",
+    "Carbamat": "Carbamate",
+    "Halbacetal": "Hemiacetal",
+    "Acetal": "Acetal",
+    "Ether": "Ether",
+    "Amid": "Amide",
+    "Sulfonamid": "Sulfonamide",
+    "Prim. Amin": "Primary amine",
+    "Sek. Amin": "Secondary amine",
+    "Tert. Amin": "Tertiary amine",
+    "Hydroxyl": "Alcohol",
+    "Phenol": "Phenol",
+    "Thiol": "Thiol",
+    "Halogenid": "Halide",
+    "Phosphat": "Phosphate",
+    "Aromat": "Aromatic ring",
+}
+
 _COMPILED_GROUPS = [
     (name, Chem.MolFromSmarts(smarts), color)
     for name, smarts, color in _FUNCTIONAL_GROUPS

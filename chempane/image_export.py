@@ -162,6 +162,7 @@ def _draw_molecule(
     annotate_stereo: bool = False,
     style: str = "",
     transparent: bool = False,
+    highlight: tuple[list[int], str] | None = None,
 ) -> None:
     # Gleiche Strichstärke wie die UI-Vorschau (gemeinsame Konstante) — die Datei
     # darf nicht anders aussehen als das, was der Nutzer im Chat gesehen hat.
@@ -179,8 +180,36 @@ def _draw_molecule(
     apply_style(drawer.drawOptions(), style)
     # Gleiches Zeichen-Mol wie svg_renderer.render_svg (Metall-Tetrapyrrole).
     mol = coordination_drawing(mol)
-    rdMolDraw2D.PrepareAndDrawMolecule(drawer, mol, legend=legend)
+    if highlight is None:
+        # Eigener Zweig ohne Markierungsargumente: die Standardausgabe bleibt bytegleich.
+        rdMolDraw2D.PrepareAndDrawMolecule(drawer, mol, legend=legend)
+    else:
+        # Elementfarben bleiben (rotes O unter der Markierung) — wie im Panel, wo der Glow darunter liegt.
+        drawer.drawOptions().standardColoursForHighlightedAtoms = True
+        rdMolDraw2D.PrepareAndDrawMolecule(drawer, mol, legend=legend, **_highlight_kwargs(mol, *highlight))
     drawer.FinishDrawing()
+
+
+def _highlight_kwargs(mol, atom_indices: list[int], hex_color: str) -> dict:
+    """RDKit-Argumente für eine bestellte Markierung: Atome plus die Bindungen zwischen ihnen.
+
+    Die Bindungen kommen aus dem Zeichen-Mol (nach coordination_drawing), damit ihre
+    Indizes zu dem passen, was RDKit zeichnet.
+    """
+    rgb = tuple(int(hex_color[i : i + 2], 16) / 255 for i in (1, 3, 5))
+    atoms = sorted(set(atom_indices))
+    wanted = set(atoms)
+    bonds = [
+        b.GetIdx()
+        for b in mol.GetBonds()
+        if b.GetBeginAtomIdx() in wanted and b.GetEndAtomIdx() in wanted
+    ]
+    return {
+        "highlightAtoms": atoms,
+        "highlightBonds": bonds,
+        "highlightAtomColors": {i: rgb for i in atoms},
+        "highlightBondColors": {i: rgb for i in bonds},
+    }
 
 
 # --- Legenden mit Nicht-ASCII-Zeichen ---------------------------------------
@@ -283,14 +312,18 @@ def render_molecule_png(
     annotate_stereo: bool = False,
     style: str = "",
     transparent: bool = False,
+    highlight: tuple[list[int], str] | None = None,
 ) -> bytes:
+    """highlight: (Atomindizes, Farbe "#rrggbb") einer bestellten Markierung; None = wie immer."""
     drawer = rdMolDraw2D.MolDraw2DCairo(*size)
-    _draw_molecule(drawer, mol, _rdkit_legend(legend), annotate_stereo, style, transparent)
+    _draw_molecule(drawer, mol, _rdkit_legend(legend), annotate_stereo, style, transparent, highlight)
     png = drawer.GetDrawingText()
     if legend.isascii():
         return png
     slots = _legend_slots(
-        lambda probe, legends: _draw_molecule(probe, mol, legends[0], annotate_stereo, style),
+        lambda probe, legends: _draw_molecule(
+            probe, mol, legends[0], annotate_stereo, style, highlight=highlight
+        ),
         size,
         size,
         1,
@@ -304,14 +337,18 @@ def render_molecule_svg(
     size: tuple[int, int] = MOL_SVG_SIZE,
     annotate_stereo: bool = False,
     style: str = "",
+    highlight: tuple[list[int], str] | None = None,
 ) -> str:
+    """highlight: (Atomindizes, Farbe "#rrggbb") einer bestellten Markierung; None = wie immer."""
     drawer = rdMolDraw2D.MolDraw2DSVG(*size)
-    _draw_molecule(drawer, mol, _rdkit_legend(legend), annotate_stereo, style)
+    _draw_molecule(drawer, mol, _rdkit_legend(legend), annotate_stereo, style, highlight=highlight)
     svg = drawer.GetDrawingText()
     if legend.isascii():
         return svg
     slots = _legend_slots(
-        lambda probe, legends: _draw_molecule(probe, mol, legends[0], annotate_stereo, style),
+        lambda probe, legends: _draw_molecule(
+            probe, mol, legends[0], annotate_stereo, style, highlight=highlight
+        ),
         size,
         size,
         1,

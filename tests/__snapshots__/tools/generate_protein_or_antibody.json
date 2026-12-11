@@ -241,6 +241,48 @@
         "title": "LipinskiData",
         "type": "object"
       },
+      "MoleculeHighlight": {
+        "description": "Part of the structure marked on request (generate_molecule highlight).",
+        "properties": {
+          "atomIndices": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Atomindices",
+            "type": "array"
+          },
+          "color": {
+            "default": "#999999",
+            "title": "Color",
+            "type": "string"
+          },
+          "count": {
+            "default": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "group": {
+            "default": "",
+            "title": "Group",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "label"
+        ],
+        "title": "MoleculeHighlight",
+        "type": "object"
+      },
       "NewmanAtom": {
         "description": "Front or rear atom of a Newman projection.",
         "properties": {
@@ -516,6 +558,17 @@
         },
         "title": "Functionalgroups",
         "type": "array"
+      },
+      "highlight": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/MoleculeHighlight"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
       },
       "hybridization": {
         "default": [],

@@ -319,6 +319,10 @@ The molecule panel's **Add to Anki** button adds a single structure card.
   Empty means the default look.
 - **`annotate_stereo=True`** — prints CIP descriptors (R/S, E/Z) on the drawing
   (`generate_molecule`, `batch_generate`).
+- **`highlight`** — marks one part of the structure in the files and the panel
+  (`generate_molecule` only): a functional group (`"ester"`), `"stereocenters"`,
+  `"sp3"`/`"sp2"`/`"sp"`, `"heteroatoms"`, `"rings"` or a SMARTS pattern. See
+  [Drawing](drawing.md#marking-a-part-of-the-structure).
 
 ## Profiles
 

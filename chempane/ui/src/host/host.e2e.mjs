@@ -2081,6 +2081,61 @@ try {
     await p.close();
   }
 
+  // 3i. Bestellte Markierung (11.12.2026): generate_molecule(highlight=…) über den echten Server —
+  // das Panel startet mit der Gruppe festgehalten, nennt sie in einer Zeile, Clear löst sie.
+  for (const [input, chipText, label] of [
+    [{ name_or_smiles: "CC(=O)Oc1ccccc1C(=O)O", label: "Aspirin", highlight: "ester" }, "Ester", "Ester"],
+    [{ name_or_smiles: "CC(C)Cc1ccc(cc1)C(C)C(=O)O", label: "Ibuprofen", highlight: "stereocenters" }, null, "Stereocenters"],
+  ]) {
+    const result = await client.callTool({ name: "generate_molecule", arguments: input });
+    if (result.isError) throw new Error("generate_molecule highlight: " + JSON.stringify(result.content).slice(0, 300));
+    prüfe(result.structuredContent?.highlight?.label === label, `Markierung: Ergebnis trägt highlight (${label})`);
+    const p = await browser.newPage({ viewport: { width: 1000, height: 900 } });
+    await p.exposeFunction("__callTool", (req) => client.callTool(req));
+    await p.setContent("<body></body>");
+    await p.addScriptTag({ path: out });
+    await p.evaluate((a) => window.__startHost(a), { html, toolInput: input, toolResult: result });
+    await p.locator("iframe").evaluate((el) => { el.style.width = "960px"; el.style.height = "860px"; });
+    const f = p.frames().find((x) => x !== p.mainFrame());
+    const line = f.locator(".highlight-note");
+    await line.waitFor({ timeout: 10000 });
+    prüfe((await line.innerText()).includes(label), `Markierung: Zeile nennt ${label}`);
+    prüfe(await f.locator(".group-glow").count() === 1, `Markierung: ${label} leuchtet ohne Klick`);
+    // Der Glow sitzt auf den markierten Atomen, auch nachdem das Panel eingepasst wurde: jeder Glow-Punkt
+    // (Linienende, Fleck) liegt höchstens 3 px neben einem markierten Atom — Referenz ist die eigene
+    // Bildschirmabbildung des SVG (getScreenCTM), nicht die Rechnung des Panels.
+    await p.waitForTimeout(300);
+    const abstand = await f.evaluate((ziel) => {
+      const svg = document.querySelector(".structure-drawing svg");
+      const glow = document.querySelector(".group-glow");
+      const ctm = svg.getScreenCTM();
+      const atome = ziel.idx.map((i) => ziel.atoms.find((a) => a.idx === i)).map((a) => {
+        const pt = new DOMPoint(a.x, a.y).matrixTransform(ctm);
+        return [pt.x, pt.y];
+      });
+      const g = glow.getBoundingClientRect();
+      const punkte = [...glow.querySelectorAll("circle")].map((c) => [g.left + +c.getAttribute("cx"), g.top + +c.getAttribute("cy")]);
+      for (const l of glow.querySelectorAll("line")) {
+        punkte.push([g.left + +l.getAttribute("x1"), g.top + +l.getAttribute("y1")], [g.left + +l.getAttribute("x2"), g.top + +l.getAttribute("y2")]);
+      }
+      return Math.max(...punkte.map(([x, y]) => Math.min(...atome.map(([ax, ay]) => Math.hypot(ax - x, ay - y)))));
+    }, { idx: result.structuredContent.highlight.atomIndices, atoms: result.structuredContent.atoms });
+    prüfe(abstand <= 3, `Markierung: ${label}-Glow sitzt auf den Atomen (größter Abstand ${abstand.toFixed(1)} px)`);
+    if (chipText) {
+      const chip = f.locator("button.functional-group", { hasText: chipText });
+      prüfe(await chip.getAttribute("aria-pressed") === "true", `Markierung: Chip ${chipText} ist festgehalten`);
+    }
+    await p.screenshot({ path: join(tmpdir(), `panel-host-highlight-${label.toLowerCase()}.png`) });
+    await line.getByRole("button", { name: "Clear" }).click();
+    await line.waitFor({ state: "detached", timeout: 5000 });
+    prüfe(await f.locator(".group-glow").count() === 0, `Markierung: Clear löst ${label}`);
+    if (chipText) {
+      const chip = f.locator("button.functional-group", { hasText: chipText });
+      prüfe(await chip.getAttribute("aria-pressed") === "false", `Markierung: Chip ${chipText} nach Clear gelöst`);
+    }
+    await p.close();
+  }
+
   // 4. Spalten-Ansicht (Vergleich → PlotView): Die Überschrift darf nicht in die Höhe wachsen,
   // sonst schrumpft das Bild auf einen Streifen (Regression aus adccc04, gefunden per Demo-Aufnahme)
   const cmpInput = { structures: ["ibuprofen", "naproxen", "ketoprofen"] };

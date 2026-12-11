@@ -196,6 +196,7 @@ def _write_structure_files(
     annotate_stereo: bool = False,
     render_mol=None,
     style: str = "",
+    highlight: tuple[list[int], str] | None = None,
 ) -> tuple[dict[str, str], str]:
     """Schreibt die angeforderten Dateiformate für ein Einzelmolekül.
 
@@ -215,11 +216,13 @@ def _write_structure_files(
     artifacts: dict[str, bytes | str] = {}
     if "png" in formats:
         artifacts["png"] = render_molecule_png(
-            drawn, legend=display_name, annotate_stereo=annotate_stereo, style=style
+            drawn, legend=display_name, annotate_stereo=annotate_stereo, style=style,
+            highlight=highlight,
         )
     if "svg" in formats:
         artifacts["svg"] = render_molecule_svg(
-            drawn, legend=display_name, annotate_stereo=annotate_stereo, style=style
+            drawn, legend=display_name, annotate_stereo=annotate_stereo, style=style,
+            highlight=highlight,
         )
     files = write_files(OUTPUT_DIR / slug, artifacts)
 
@@ -394,16 +397,16 @@ load_panel_part, they belong to the panel.
 _MVP_SUMMARIES = {
     "generate_molecule": """Draw one compound as a 2D structure — the default for a single substance.
 
-Writes PNG/SVG files and an interactive panel (properties, functional
-groups, hybridization of each atom). A bare compound name ("caffeine") also
-means this tool, and so does a question about why one compound behaves as it
-does (acidity, solubility) — the answer is in its structure.
-A Fischer or Haworth projection of a sugar or amino acid, a chair
-conformation of a cyclohexane or pyranose ring, a Newman projection
-(staggered, eclipsed, anti/gauche), or a drawing with all H atoms, is this
-tool too: set view to "fischer", "haworth", "chair", "newman" or "all_h".
+Writes PNG/SVG files and a panel (properties, groups, hybridization).
+A bare compound name ("caffeine") also means this tool, and so does a
+question about why one compound behaves as it does (acidity, solubility) —
+the answer is in its structure.
+A Fischer or Haworth projection, a chair conformation, a Newman projection
+(staggered, eclipsed, anti/gauche) or a drawing with all H atoms is this
+tool too: set view.
 All stereoisomers of one compound are this tool too: set stereo_variants=True
-(meso forms counted once).
+(meso forms once). To mark one part ("mark the ester", "the stereocentre"),
+set highlight.
 
 Not this tool for: several individual structures (use batch_generate),
 structural differences (use compare_molecules), a reaction scheme (use
@@ -1339,6 +1342,7 @@ def generate_molecule(
     view: str = "",
     newman_bond: str = "",
     newman_dihedral: int | None = None,
+    highlight: str = "",
 ) -> MoleculePayload:
     """Draw one compound as a 2D structure — the default for a single substance.
 
@@ -1350,6 +1354,7 @@ def generate_molecule(
     structures or chemical drawings — "draw aspirin", "structure of caffeine".
     A bare compound name with no further request ("caffeine", "aspirin")
     also means this tool: show the substance, and the panel carries its data.
+    To mark one part ("mark the ester", "the stereocentre"), set highlight.
 
     Not this tool for: several products of one reaction with yields (use
     generate_scope_table); several unrelated structures at once (use
@@ -1364,16 +1369,18 @@ def generate_molecule(
 
     Args:
         name_or_smiles: English/IUPAC name or SMILES. Peptides:
-            "Ala-Gly-Ser" (D-Ala, Ac-, -NH2, cyclo(…)), "peptide:AGS" (a = D-Ala).
+            "Ala-Gly-Ser" (D-Ala, Ac-, cyclo(…)) or "peptide:AGS".
         label: Display name (any language).
         formats: "png", "svg", "cdxml" (default png + svg).
         annotate_stereo: True prints CIP descriptors (R/S, E/Z).
         abbreviate_groups: True writes Ph, OAc, Boc as labels.
         render_style: "", "compact", "presentation" or "grayscale".
-        stereo_variants: True lists all stereoisomers; on request only.
+        stereo_variants: True lists all stereoisomers.
         view: "fischer"/"haworth"/"chair"/"newman"/"all_h", only if named.
-        newman_bond: chain locants, e.g. "2-3"; "" = default.
+        newman_bond: chain locants, e.g. "2-3".
         newman_dihedral: degrees, reference groups (180 = anti).
+        highlight: group ("ester"), "stereocenters", "sp3", "sp2", "sp",
+            "heteroatoms", "rings" or SMARTS; skeletal formula only.
     """
     from chempane.svg_renderer import (
         extract_atom_data,
@@ -1383,11 +1390,17 @@ def generate_molecule(
 
     fmts = _normalize_formats(formats)
     get_style(render_style)  # unbekannter Stil: scheitern, bevor Dateien entstehen
+    highlight = (highlight or "").strip()
+    if highlight:
+        # Vor dem Auflösen: die Atomindizes gelten nur für die Skelettformel aus Dateien und Panel.
+        _check_highlight_options(view, newman_bond, newman_dihedral, stereo_variants, abbreviate_groups)
 
     try:
         resolved = resolve(name_or_smiles)
     except NameResolutionError as exc:
         if exc.kind == "protein" and exc.protein is not None:
+            if highlight:
+                raise ValueError(_HIGHLIGHT_PROTEIN) from None
             return _protein_payload(name_or_smiles, label, exc, ProteinPayload)
         if exc.kind != "ambiguous":
             raise
@@ -1402,6 +1415,8 @@ def generate_molecule(
     ):
         too_large = _too_large_error(name_or_smiles, mol)
         if as_protein := _protein_for_too_large(name_or_smiles, too_large):
+            if highlight:
+                raise ValueError(_HIGHLIGHT_PROTEIN)
             return _protein_payload(name_or_smiles, label, as_protein, ProteinPayload)
         raise too_large
     found_as = _found_as(resolved)
@@ -1419,6 +1434,9 @@ def generate_molecule(
     for issue in input_issues:
         if issue.severity == Severity.ERROR:
             raise ValueError(f"Input validation failed: {issue.message}")
+
+    # Vor den Dateien: ein Wort ohne Treffer darf keine Dateien hinterlassen.
+    marked = _find_highlight(mol, highlight) if highlight else None
 
     display_name = label or _shown_name(name_or_smiles)
     slug = _molecule_slug(display_name, smiles)
@@ -1456,6 +1474,7 @@ def generate_molecule(
             annotate_stereo=annotate_stereo,
             render_mol=drawn,
             style=render_style,
+            highlight=_file_highlight(marked),
         )
         properties = _enrich_properties(smiles)
     fg_raw = extract_functional_groups(mol)
@@ -1499,7 +1518,43 @@ def generate_molecule(
         viewSvg=view_svg,
         viewAtoms=view_atoms,
         newman=newman,
+        highlight=marked,
     )
+
+
+_HIGHLIGHT_PROTEIN = "highlight marks part of a small-molecule structure; it is not available for proteins."
+
+
+def _check_highlight_options(view, newman_bond, newman_dihedral, stereo_variants, abbreviate_groups) -> None:
+    """highlight nur mit der Skelettformel: sonst passen die Atomindizes nicht zur Zeichnung."""
+    if view or newman_bond or newman_dihedral is not None:
+        raise ValueError(
+            "highlight works on the skeletal formula only, not together with view "
+            "(fischer, haworth, chair, newman, all_h). Draw without view to mark a part."
+        )
+    if stereo_variants:
+        raise ValueError("highlight cannot be combined with stereo_variants: each isomer is its own drawing.")
+    if abbreviate_groups:
+        raise ValueError(
+            "highlight cannot be combined with abbreviate_groups: the abbreviated drawing "
+            "hides the atoms the mark refers to."
+        )
+
+
+def _find_highlight(mol, text: str):
+    from chempane.highlight import find_highlight
+    from chempane.payloads import MoleculeHighlight
+
+    return MoleculeHighlight(**find_highlight(mol, text))
+
+
+def _file_highlight(marked) -> tuple[list[int], str] | None:
+    """Markierung für PNG/SVG: dieselben Atome, die Farbe wie der Glow des Panels auf Weiß."""
+    if marked is None:
+        return None
+    from chempane.highlight import file_color
+
+    return marked.atomIndices, file_color(marked.color)
 
 
 @_tool(structured_output=True, meta=_UI_META)

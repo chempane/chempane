@@ -24,6 +24,13 @@ Output fixes. No tool, schema or panel change.
 
 ### Added
 
+- `generate_molecule` marks one part of the structure on request (`highlight`, local server only): a functional
+  group by the name the panel shows (`"ester"`, `"carboxylic acid"`, `"aromatic ring"`), a keyword
+  (`"stereocenters"`, `"sp3"`, `"sp2"`, `"sp"`, `"heteroatoms"`, `"rings"`) or a SMARTS pattern. PNG and SVG carry
+  the mark in the colour of the panel's glow; the panel opens with it pinned (a group's chip is pressed), names it
+  in a line and releases it with **Clear**. A name or pattern without a hit in the molecule is an error that lists
+  the groups found and the keywords. `highlight` is refused together with `view`, `stereo_variants` or
+  `abbreviate_groups`, whose drawings do not match the atoms. Without `highlight` files and answer are unchanged.
 - Newman projection as a view of `generate_molecule` (`view="newman"`, local server only): the view along a C–C
   single bond of the main chain, chosen by locants (`newman_bond="2-3"`) and turned to any dihedral angle
   (`newman_dihedral`, default 180° anti, 60° when an atom has no reference group). Substituents and their clockwise
