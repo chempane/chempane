@@ -170,6 +170,24 @@ test("Mechanismus: aktueller Schritt bzw. Übersicht, dazu Quiz", () => {
   assert.equal(overview[0].label, "Explain this mechanism");
 });
 
+// Energieprofil (11.12.2026): nur für die Familien, für die generate_energy_profile
+// eine Vorlage hat (sn1_e1, sn2_e2) — Fischer-Veresterung hat keine.
+test("Mechanismus: Knopf „Energy profile“ nur für SN1 und SN2", () => {
+  const steps = [{ label: "Start" }, { label: "Carbocation" }, { label: "Product" }];
+  const sn1 = mechanismFollowUps({ name: "SN1: tert-butyl bromide + water", reaction_type: "sn1", steps }, { mode: "overview", step: 0 });
+  const e1 = sn1.find((a) => a.id === "energy");
+  assert.equal(e1?.label, "Energy profile");
+  assert.match(e1.text, /energy profile/);
+  assert.match(e1.text, /SN1: tert-butyl bromide \+ water/);
+  assert.match(e1.text, /two steps via a carbocation/);
+  const sn2 = mechanismFollowUps({ name: "SN2: 2-bromobutane + cyanide", reaction_type: "sn2", steps }, { mode: "step", step: 1 });
+  const e2 = sn2.find((a) => a.id === "energy");
+  assert.match(e2?.text ?? "", /one concerted step/);
+  const fischer = mechanismFollowUps({ name: "Fischer esterification", reaction_type: "fischer_ester", steps }, { mode: "overview", step: 0 });
+  assert.equal(fischer.find((a) => a.id === "energy"), undefined);
+  assert.equal(mechanismFollowUps({ name: "x", steps }, { mode: "overview", step: 0 }).find((a) => a.id === "energy"), undefined);
+});
+
 test("Spektrum, DC, Diagramm, Protein: je ein schlichter Knopf", () => {
   assert.match(spectrumFollowUps({ spectrum_type: "IR", name: "Aspirin" })[0].text, /IR spectrum of Aspirin/);
   assert.match(tlcFollowUps({ name: "Reaction control", lanes: [{ name: "SM" }, { name: "P" }] })[0].text, /TLC/);

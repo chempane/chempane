@@ -656,6 +656,26 @@ try {
           await page.close();
         }
       }
+      // Energieprofil (11.12.2026): seine Notizzeilen machen die Figur flacher (PlotView
+      // --plot-notes) — die PLOTS-Regel „Figur ≥ 60 % der Kartenbreite“ gilt für Figuren ohne
+      // Notizen. Hier: Panel in 700 px, Figur mindestens 240 px hoch, Zahlen als Text sichtbar.
+      for (const [w, h, mode] of [[1000, 1300, "chat"], [320, 700, "full"]]) {
+        const input = { energies: [0, 60, 20, 45, -30], catalyzed_energies: [0, 40, 10, 35, -30], quantity: "G", title: "Two-step reaction" };
+        const [page, f] = await open("generate_energy_profile", input, mode === "chat" ? chat(w) : full(w, h), { viewport: { width: w, height: h } });
+        await f.locator(".plot-svg svg").waitFor();
+        if (mode === "chat") await fitChat(page);
+        await page.waitForTimeout(300);
+        const p = await plotFigure(f);
+        const text = await f.evaluate(() => document.querySelector(".plot-panel").innerText);
+        messwerte[`e1-energy-${mode}${w}`] = JSON.stringify(p);
+        await page.screenshot({ path: join(layoutShots, `e1-energy-${mode}${w}.png`), fullPage: true });
+        const passt = mode === "chat" ? p.panel <= 700 : p.sh <= p.ih;
+        check(p.h >= (w === 320 ? 150 : 240) && passt && p.sw <= p.iw,
+          `E1 energy ${mode} ${w}: Figur ${p.w}×${p.h}, Panel ${p.panel}, kein seitliches Rollen`);
+        check(/ΔG‡ step 1[\s\S]{0,12}60 kJ\/mol/.test(text) && /Rate-determining: step 1/.test(text) && /Catalyzed path/.test(text),
+          `E1 energy ${mode} ${w}: Barrieren, bestimmender Schritt und Katalysator als Text`);
+        await page.close();
+      }
     }
     // Isomer-Auswahl (Glucose): das gewählte Molekül füllt die Höhe wie die direkte Ansicht.
     {

@@ -755,3 +755,43 @@ cases:
       Einbuchstabencode geht nur über das Präfix "peptide:" — ohne es wäre
       "YGGFM" ein Name. Der Fall prüft die Toolwahl; ob das Modell das Präfix
       setzt, zeigt erst der bewertete Lauf (Argumente).
+
+  # --- Energieprofil (11.12.2026) --------------------------------------------
+  - id: energy-profile-exothermic-numbers
+    prompt: "Zeichne das Energiediagramm einer exothermen Reaktion mit Eₐ = 80 kJ/mol und ΔH = −50 kJ/mol"
+    expect: generate_energy_profile
+    forbidden: [generate_reaction, generate_mechanism, generate_titration_curve]
+    why: >
+      Energie gegen Reaktionskoordinate mit Zahlen. Ohne eigenes Tool zieht
+      „Reaktion“ zu generate_reaction und „Diagramm/Kurve“ zur Titrationskurve.
+
+  - id: energy-profile-sn1-no-numbers
+    prompt: "Energieprofil einer SN1-Reaktion"
+    expect: generate_energy_profile
+    forbidden: [generate_mechanism, generate_reaction]
+    why: >
+      Nennt einen Mechanismus aus der Galerie, verlangt aber den Energieverlauf
+      (Vorlage sn1_e1), nicht die Elektronenpfeile.
+
+  - id: energy-profile-catalyst-en
+    prompt: "Show how a catalyst lowers the activation energy, as an energy diagram"
+    expect: generate_energy_profile
+    forbidden: [generate_reaction, generate_mechanism]
+    why: Englischer, andersartiger Fall — Katalysatorvergleich ohne Zahlen.
+
+  - id: mechanism-not-energy-profile
+    prompt: "Wie verläuft die SN1-Reaktion Schritt für Schritt?"
+    expect: generate_mechanism
+    forbidden: [generate_energy_profile]
+    why: >
+      Gegenrichtung: „Schritt für Schritt“ meint die Pfeile, nicht das
+      Energieprofil, obwohl beide Tools SN1 kennen.
+
+  - id: reaction-not-energy-profile
+    prompt: "Zeichne die Reaktion von Methan mit Sauerstoff zu Kohlendioxid und Wasser"
+    expect: generate_reaction
+    forbidden: [generate_energy_profile, generate_mechanism]
+    why: >
+      Gegenrichtung: eine stark exotherme Reaktion als Nettogleichung — das
+      Energieprofil ist erst gefragt, wenn Energie gegen Reaktionskoordinate
+      verlangt ist.

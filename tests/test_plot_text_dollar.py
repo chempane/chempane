@@ -10,6 +10,7 @@ import pytest
 from chempane import (
     calibration,
     calibration_plot,
+    energy_profile,
     ph_plots,
     pk_plots,
     spectrum,
@@ -58,6 +59,9 @@ FAELLE = {
     "species-labels": lambda: ph_plots.render_species_png([4.76], [BAD, "A-"], ""),
     "pk-drug": lambda: pk_plots.render_pk_png(dose=500, vd=40, ke=0.15, drug=BAD),
     "dose-response": lambda: pk_plots.render_dose_response_png(ec50=10, unit=BAD, drug=BAD),
+    "energy-profile": lambda: energy_profile.render_png(
+        energies=[0, 85, -40], labels=[BAD, BAD, BAD], unit=BAD, title=BAD
+    ),
     "calibration": lambda: calibration_plot.render_png(
         regression=calibration.linear_regression([1, 2, 3, 4], [0.1, 0.2, 0.31, 0.4]),
         title=BAD, x_label=BAD, y_label=BAD,

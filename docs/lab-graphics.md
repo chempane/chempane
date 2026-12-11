@@ -1,7 +1,7 @@
 # Lab graphics
 
-Schematic spectra, TLC plates, titration curves, species distributions and pH
-calculations from the default profile, and what the connector
+Schematic spectra, TLC plates, titration curves, species distributions, energy
+profiles and pH calculations from the default profile, and what the connector
 `chempane-pharma` (profile `pharma`, also part of `full`) adds.
 These tools draw the numbers they are given. For a named compound Claude
 supplies typical literature values from memory: check them before they go
@@ -56,6 +56,35 @@ front 6.0 cm"), Claude has to convert them, so check the numbers on the plate.
 - You supply the pKa values (Claude does from memory if you don't). They must
   be in ascending order.
 
+## Energy profiles
+
+*"Draw the energy diagram of an exothermic reaction with Ea = 85 kJ/mol and
+ΔH = −40 kJ/mol"*, *"Energy profile of an SN1 reaction"*, *"Show how a catalyst
+lowers the activation energy"*.
+
+- `generate_energy_profile` draws energy against the reaction coordinate: a
+  smooth curve through the stationary points with a horizontal tangent at each,
+  never above a transition state or below a minimum.
+- With numbers (`energies`, in order, reactants first, products last), maxima
+  are transition states (‡) and minima intermediates; the values must
+  alternate, or the error names the point that does not fit. Each step gets
+  its barrier (from the minimum before it) and the whole reaction its change as
+  labelled arrows; the answer repeats the numbers as text.
+- The rate-determining step is the one whose transition state lies highest
+  above the lowest state before it. That reads the diagram for the conditions
+  it is drawn for; the IUPAC Gold Book warns that the highest point alone does
+  not decide it ("Gibbs energy diagram", "rate-controlling step").
+- `quantity` sets the axis and the symbols: `E` (Eₐ, ΔE), `H` (ΔH‡, ΔH,
+  exothermic/endothermic) or `G` (ΔG‡, ΔG, exergonic/endergonic).
+- Without numbers, `template` draws a textbook shape: `exothermic`,
+  `endothermic`, `sn1_e1` (two steps via a carbocation, the first
+  rate-determining), `sn2_e2` (one concerted step) or `catalysis`. The energy
+  axis then carries no numbers and the figure says "schematic, not to scale".
+- `catalyzed_energies` draws a catalyzed path beside the uncatalyzed one; it
+  must start and end at the same values.
+- The SN1 and SN2 mechanism panels have an **Energy profile** button that asks
+  for the matching template.
+
 ## pH as a number
 
 *"What is the pH of 0.1 M acetic acid, pKa 4.76?"* and
@@ -107,5 +136,7 @@ Details and pictures: [tools.md](tools.md#profiles).
   by side with thin leader lines to their bands; very crowded spectra stay
   hard to read.
 - Titration curves cover acids titrated with a strong base.
+- Energy profiles draw the levels they are given; the curve between two
+  stationary points is a smooth connection, not a computed path.
 - `calculate_ph` works with concentrations, not activities; at high
   concentrations it says so.

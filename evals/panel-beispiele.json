@@ -141,5 +141,18 @@
   },
   "export_anki_deck": {
     "auslassen": "Ändert Notizen in einem laufenden Anki (destruktiv, _TOOL_LABELS); der Knopfweg ist in test:host mit umgeschriebenem deliver abgedeckt."
+  },
+  "generate_energy_profile": {
+    "prompt": "Zeichne das Energiediagramm einer exothermen Reaktion mit Eₐ = 85 kJ/mol und ΔH = −40 kJ/mol.",
+    "args": {
+      "energies": [
+        0,
+        85,
+        -40
+      ],
+      "quantity": "H",
+      "title": "Exothermic reaction"
+    },
+    "bereit": "svg"
   }
 }

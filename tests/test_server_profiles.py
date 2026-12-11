@@ -33,6 +33,8 @@ MVP = {
     "calculate_ph",
     # 10.11.2026: Desktop routet vor der Tool-Suche nur über Toolnamen.
     "generate_protein_or_antibody",
+    # 11.12.2026: Energieprofil — Energie gegen Reaktionskoordinate.
+    "generate_energy_profile",
 }
 FULL = {p.stem for p in (ROOT / "tests/__snapshots__/tools").glob("*.json")}
 
@@ -182,6 +184,15 @@ def _summary(tool):
     ("generate_species_distribution", "calculate_ph"),
     ("calculate_ph", "generate_titration_curve"),
     ("calculate_ph", "generate_species_distribution"),
+    # Energieprofil (11.12.2026): „Energiediagramm der SN1“ nennt einen Mechanismus,
+    # „Energiediagramm einer exothermen Reaktion“ eine Reaktion — beide Nachbarn zeigen
+    # auf das neue Tool, und es zurück. Die Titrationskurve ist die andere Kurve.
+    ("generate_mechanism", "generate_energy_profile"),
+    ("generate_reaction", "generate_energy_profile"),
+    ("generate_titration_curve", "generate_energy_profile"),
+    ("generate_energy_profile", "generate_mechanism"),
+    ("generate_energy_profile", "generate_reaction"),
+    ("generate_energy_profile", "generate_titration_curve"),
 ])
 def test_mvp_neighbours_fence_towards_newly_enabled_tools(neighbour, target):
     # Wortgrenze: „lookup" steckt sonst schon in „lookup_molecule_data".
@@ -192,7 +203,7 @@ def test_mvp_neighbours_fence_towards_newly_enabled_tools(neighbour, target):
     "generate_mechanism", "generate_3d", "lookup",
     "predict_spectrum", "generate_spectrum", "generate_tlc",
     "generate_titration_curve", "generate_species_distribution", "calculate_ph",
-    "generate_protein_or_antibody",
+    "generate_protein_or_antibody", "generate_energy_profile",
 ])
 def test_mvp_instructions_route_newly_enabled_tools(tool):
     assert tool in _data()["instructions"]

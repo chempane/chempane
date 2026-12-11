@@ -1,0 +1,146 @@
+{
+  "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false
+  },
+  "description": "Draw a reaction's energy profile: energy against the reaction coordinate.\n\nReactants, transition states (‡) and intermediates joined by a smooth\ncurve, with each step's activation energy and the overall change as\nlabelled arrows; names the rate-determining step. Optionally a catalyzed\npath next to the uncatalyzed one.\n\nTwo ways in:\n- energies: the stationary points in order, reactants first, products\n  last. Maxima are transition states, minima intermediates; the points\n  must alternate. YOU supply the numbers, e.g. [0, 85, -40].\n- template, without numbers: \"exothermic\", \"endothermic\", \"sn1_e1\" (two\n  steps via a carbocation), \"sn2_e2\" (one concerted step) or \"catalysis\"\n  (uncatalyzed vs. catalyzed). Drawn schematic, not to scale.\n\nNot this tool for: curved electron-flow arrows step by step (use\ngenerate_mechanism), the net equation reactants → products (use\ngenerate_reaction), or pH against titrant volume (use\ngenerate_titration_curve).\n\nArgs:\n    energies: Relative energy of each stationary point, in order.\n    labels: One name per point; default Reactants, TS1, I1, …, Products.\n    template: Textbook shape without numbers, instead of energies.\n    catalyzed_energies: A catalyzed path with the same first and last value.\n    quantity: \"E\" potential energy (barrier Eₐ), \"H\" enthalpy (ΔH‡) or\n        \"G\" Gibbs energy (ΔG‡).\n    unit: Energy unit of the values.\n    title: Display name (localizable).",
+  "inputSchema": {
+    "properties": {
+      "catalyzed_energies": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Catalyzed Energies"
+      },
+      "energies": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Energies"
+      },
+      "labels": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Labels"
+      },
+      "quantity": {
+        "default": "E",
+        "enum": [
+          "E",
+          "H",
+          "G"
+        ],
+        "title": "Quantity",
+        "type": "string"
+      },
+      "template": {
+        "anyOf": [
+          {
+            "enum": [
+              "exothermic",
+              "endothermic",
+              "sn1_e1",
+              "sn2_e2",
+              "catalysis"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Template"
+      },
+      "title": {
+        "default": "",
+        "title": "Title",
+        "type": "string"
+      },
+      "unit": {
+        "default": "kJ/mol",
+        "title": "Unit",
+        "type": "string"
+      }
+    },
+    "title": "generate_energy_profileArguments",
+    "type": "object"
+  },
+  "name": "generate_energy_profile",
+  "outputSchema": {
+    "description": "Generic rendered diagram (titration curve, species distribution, …).",
+    "properties": {
+      "files": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "default": {},
+        "title": "Files",
+        "type": "object"
+      },
+      "name": {
+        "title": "Name",
+        "type": "string"
+      },
+      "notes": {
+        "default": [],
+        "items": {
+          "type": "string"
+        },
+        "title": "Notes",
+        "type": "array"
+      },
+      "subtitle": {
+        "default": "",
+        "title": "Subtitle",
+        "type": "string"
+      },
+      "svg": {
+        "default": "",
+        "title": "Svg",
+        "type": "string"
+      },
+      "type": {
+        "default": "plot",
+        "title": "Type",
+        "type": "string"
+      }
+    },
+    "required": [
+      "name"
+    ],
+    "title": "PlotPayload",
+    "type": "object"
+  },
+  "title": "Draw an energy profile"
+}

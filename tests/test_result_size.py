@@ -78,6 +78,8 @@ FAELLE = {
         "concentrations": [1, 2, 4, 8], "signals": [0.11, 0.21, 0.42, 0.8]}),
     "generate_pk_curve": ("generate_pk_curve", {"dose_mg": 500, "vd_l": 40, "half_life_h": 6}),
     "generate_dose_response": ("generate_dose_response", {"ec50": 1.5}),
+    "generate_energy_profile": ("generate_energy_profile", {
+        "energies": [0, 60, 20, 45, -30], "catalyzed_energies": [0, 40, 10, 35, -30]}),
     # Grenzfälle: groß, viele, lang
     "Vancomycin": ("generate_molecule", {"name_or_smiles": VANCOMYCIN}),
     "Paclitaxel": ("generate_molecule", {"name_or_smiles": PACLITAXEL}),

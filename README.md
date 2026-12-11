@@ -26,7 +26,7 @@ curves.
 <p align="center"><sub>Prompt: <i>"Draw thalidomide"</i>. Left: skeletal formula, all hydrogens, the (S) isomer, the data sheet. Right: the same molecule in 3D, turned by dragging.</sub></p>
 <p align="center"><sub>If chempane saves you time, a ⭐ on GitHub helps other students and chemists find it.</sub></p>
 
-- **Interactive, not a picture.** 13 of the 18 tools open a panel in the chat: switch views, pin a functional group, step through a mechanism, rotate a protein.
+- **Interactive, not a picture.** 14 of the 19 tools open a panel in the chat: switch views, pin a functional group, step through a mechanism, rotate a protein.
 - **Drawn on your machine.** RDKit draws every molecule locally. By default a SMILES you type stays there; only its InChIKey, a hash, is looked up.
 - **Made for studying.** A Study tab that covers name and groups, follow-up buttons that ask Claude about what you see, and Anki cards with the structure on the front.
 - **Checked before it ships.** About 10,000 tests, 67 inputs pinned to their InChIKey, and browser host checks. The real Claude Desktop release probe for 0.12.0 is pending.
@@ -199,7 +199,7 @@ together they offer every tool, none of them twice.
 
 | Connector | Profile | Tools | Contents |
 |---|---|---|---|
-| `chempane` | `mvp` (default) | 18, 13 with a panel | the five areas in the [tool table](#tools) |
+| `chempane` | `mvp` (default) | 19, 14 with a panel | the five areas in the [tool table](#tools) |
 | `chempane-pharma` | `pharma` | 9, 4 with a panel | substrate-scope figure, calibration curve, pharmacology curves, and calculators for solutions, content determination and pharmacokinetics (seven tools), plus the panel's two internal helpers |
 
 The extension route ships them as two bundles (`chemdraw-mcp-<version>.mcpb`,
@@ -214,7 +214,7 @@ update an existing entry. Details:
 
 ## Tools
 
-The default profile registers 18 tools, 13 of them with an interactive panel.
+The default profile registers 19 tools, 14 of them with an interactive panel.
 Files go to `~/chempane-output/`; an existing `~/ChemDraw-Output/` stays in use. See [upgrading](https://github.com/chempane/chempane/blob/main/docs/configuration.md#upgrading-from-chemdraw-mcp) for old commands, environment variables and connector permissions.
 
 | Area | Tool | Example prompt |
@@ -230,6 +230,7 @@ Files go to `~/chempane-output/`; an existing `~/ChemDraw-Output/` stays in use.
 | | `generate_tlc` | *"TLC: educt Rf 0.3, product Rf 0.65, co-spot shows both"* |
 | | `generate_titration_curve` | *"Titrate phosphoric acid with NaOH and show the curve"* |
 | | `generate_species_distribution` | *"Species distribution of phosphoric acid over pH"* |
+| | `generate_energy_profile` | *"Energy diagram of an exothermic reaction, Ea 80 kJ/mol, ΔH −50 kJ/mol"* |
 | **Look up** | `lookup` | *"What is the CAS number of paracetamol?"* |
 | | `lookup_molecule_data` | *"Give me a data sheet for capsaicin"* |
 | | `predict_spectrum` | *"Which IR bands should capsaicin show?"* |

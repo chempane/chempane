@@ -238,6 +238,17 @@ species across pH 0–14:
   <img src="../assets/wave2-species-phosphoric.png" alt="Species distribution of phosphoric acid over pH with pKa crossovers" width="420">
 </p>
 
+**Energy profiles.** `generate_energy_profile` draws energy against the
+reaction coordinate. With `energies` (the stationary points in order:
+reactants, transition state, intermediate … products) it labels each step's
+barrier and the overall change with arrows and numbers, and names the
+rate-determining step; `quantity` picks potential energy (Eₐ, ΔE), enthalpy
+(ΔH‡, ΔH) or Gibbs energy (ΔG‡, ΔG). Without numbers, `template` draws a
+textbook shape (`exothermic`, `endothermic`, `sn1_e1`, `sn2_e2`, `catalysis`)
+with an unlabelled energy axis, marked "schematic, not to scale".
+`catalyzed_energies` adds a second path, which must start and end at the
+same levels.
+
 ## Look up
 
 - **`lookup`** answers one question as text, picked by `topic`: `properties`
@@ -305,9 +316,9 @@ The molecule panel's **Add to Anki** button adds a single structure card.
 
 | Profile | Tools | Contents |
 |---|---|---|
-| `mvp` (default) | 18, 13 with a panel | the five areas above |
+| `mvp` (default) | 19, 14 with a panel | the five areas above |
 | `pharma` | 9, 4 with a panel | only what `full` adds to `mvp`, plus the panel's two internal helpers (`save_png`, `load_panel_part`) |
-| `full` | 25, 17 with a panel | adds a substrate-scope figure, a calibration curve, pharmacology curves and three more calculators |
+| `full` | 26, 18 with a panel | adds a substrate-scope figure, a calibration curve, pharmacology curves and three more calculators |
 
 The `full` profile adds, and the `pharma` profile holds:
 
@@ -335,7 +346,7 @@ To switch, set `CHEMPANE_PROFILE` and restart the server:
 ```bash
 uv run chempane                         # mvp, the default
 CHEMPANE_PROFILE=pharma uv run chempane # only the seven extra tools
-CHEMPANE_PROFILE=full uv run chempane   # all 25 tools
+CHEMPANE_PROFILE=full uv run chempane   # all 26 tools
 ```
 
 In Claude Desktop two connectors come from one installation: `chempane`

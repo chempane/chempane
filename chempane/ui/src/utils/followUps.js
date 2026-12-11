@@ -218,12 +218,22 @@ export function mechanismFollowUps(data, { mode, step }) {
         text: `Explain ${item} ${step + 1} of ${steps.length} in the mechanism "${name}": ${steps[step].label}.` }
     : { id: "overview", label: "Explain this mechanism",
         text: concerted ? `Explain the concerted step in "${name}" using the views shown.` : `Explain the mechanism "${name}" step by step.` };
+  const energy = ENERGY_SHAPE[data.reaction_type];
   return [
     first,
+    ...(energy ? [{ id: "energy", label: "Energy profile",
+      text: `Draw the energy profile of "${name}" (${energy}), schematic without numbers.` }] : []),
     { id: "quiz", label: "Quiz me on this mechanism",
       text: `Quiz me on the mechanism "${name}": ask one question at a time and wait for my answer.` },
   ];
 }
+
+// generate_energy_profile hat Vorlagen für SN1/E1 und SN2/E2 (server.py, Vorlagen
+// sn1_e1 und sn2_e2), keine für die Fischer-Veresterung: dort kein Knopf.
+const ENERGY_SHAPE = {
+  sn1: "SN1: two steps via a carbocation",
+  sn2: "SN2: one concerted step",
+};
 
 // --- Laborgrafiken und Protein -----------------------------------------------------
 

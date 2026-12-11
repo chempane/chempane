@@ -7,9 +7,9 @@ the Claude Desktop extension, and where the server keeps files.
 
 | Profile | Connector in Claude Desktop | Tools | Contents |
 |---|---|---|---|
-| `mvp` (default) | `chempane` | 18, 13 with a panel | drawing, lab graphics, lookup, `calculate_ph`, Anki |
+| `mvp` (default) | `chempane` | 19, 14 with a panel | drawing, lab graphics, lookup, `calculate_ph`, Anki |
 | `pharma` | `chempane-pharma` | 9, 4 with a panel | the substrate-scope figure, calibration curve, pharmacokinetic and dose-response curves, and calculators for solutions, content determination and pharmacokinetics — only what `full` adds to `mvp` — plus the panel's two internal helpers |
-| `full` | none (by hand) | 25, 17 with a panel | everything: `mvp` and `pharma` in one server |
+| `full` | none (by hand) | 26, 18 with a panel | everything: `mvp` and `pharma` in one server |
 
 Both connectors come from one installation: the extension route ships two
 bundles (`chemdraw-mcp-<version>.mcpb` and `chemdraw-mcp-pharma-<version>.mcpb`),
@@ -28,7 +28,7 @@ environment variable `CHEMPANE_PROFILE`:
 ```bash
 uv run chempane                         # mvp, the default
 CHEMPANE_PROFILE=pharma uv run chempane # the seven extra tools
-CHEMPANE_PROFILE=full uv run chempane   # all 25 tools
+CHEMPANE_PROFILE=full uv run chempane   # all 26 tools
 ```
 
 An unknown profile name stops the server at start-up with an error.

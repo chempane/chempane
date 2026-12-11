@@ -31,6 +31,14 @@ Output fixes. No tool, schema or panel change.
   names front and rear atom, the dihedral, the Klyne–Prelog conformation name and the other selectable bonds. The
   panel gets a **Newman** button, bond chips and a control that turns the rear carbon in 60° steps.
 - The hosted connector keeps its own list of four views and is unaffected.
+- `generate_energy_profile` (lab graphics, default profile): energy against the reaction coordinate. With
+  `energies` (stationary points in order) it draws the transition states (‡) and intermediates on a smooth
+  curve, each step's barrier and the overall change as labelled arrows, names the rate-determining step and
+  repeats the numbers in the answer; `quantity` switches between potential energy (Eₐ, ΔE), enthalpy (ΔH‡, ΔH)
+  and Gibbs energy (ΔG‡, ΔG). `template` draws a textbook shape without numbers (`exothermic`, `endothermic`,
+  `sn1_e1`, `sn2_e2`, `catalysis`), marked "schematic, not to scale". `catalyzed_energies` adds a catalyzed
+  path that must start and end at the same levels. The SN1 and SN2 mechanism panels get an **Energy profile**
+  button. The default profile now registers 19 tools (14 with a panel), `full` 26.
 
 ### Fixed
 

@@ -55,6 +55,8 @@ LABORGRAFIK = {
     "generate_calibration_curve",
     "generate_pk_curve",
     "generate_dose_response",
+    # 11.12.2026: Energie gegen Reaktionskoordinate (Ea, Zwischenstufen, Katalysator).
+    "generate_energy_profile",
 }
 
 # „Nachschlagen" heisst Fakten zu einem Stoff — aus einer Datenbank (lookup,
@@ -139,8 +141,13 @@ def test_tool_count_stays_reviewable():
     Anfrage, sondern Infrastruktur des Panels wie save_png (visibility app,
     Beschreibung „Internal“) — es laedt die Bilder grosser Ergebnisse nach,
     damit kein Ergebnis Claude Desktops Groessengrenze reisst.
+    Am 11.12.2026 auf 26 fuer `generate_energy_profile`: Claude Desktop waehlt vor
+    der Tool-Suche nur nach Namen, und kein vorhandenes Tool zeichnet Energie
+    gegen Reaktionskoordinate. Ein Parameter an `generate_mechanism` waere fuer
+    „zeichne das Energiediagramm einer exothermen Reaktion“ unauffindbar — dort
+    gibt es weder Substrate noch Mechanismus, nur Energieniveaus.
     """
-    assert len(_registered()) <= 25
+    assert len(_registered()) <= 26
 
 
 # --- Entfernte Tools --------------------------------------------------------
@@ -180,8 +187,11 @@ NEEDS_DELIMITATION = {
     # Deck eine Bilderreihe — die Karten zeichnen die Strukturen selbst.
     "batch_generate": ("generate_molecule", "export_anki_deck"),
     "export_anki_deck": ("batch_generate",),
-    "generate_reaction": ("generate_mechanism",),
-    "generate_mechanism": ("generate_reaction",),
+    "generate_reaction": ("generate_mechanism", "generate_energy_profile"),
+    "generate_mechanism": ("generate_reaction", "generate_energy_profile"),
+    # Energieprofil (11.12.2026): Pfeilmechanismus, Nettogleichung und die andere
+    # Kurve mit x-Achse (Titrantvolumen) — beidseitig.
+    "generate_energy_profile": ("generate_mechanism", "generate_reaction", "generate_titration_curve"),
     # Der Coffein-Fall (15.08.2026): Ein blanker Stoffname ist maximal nah an
     # „what is X" und enthaelt kein Zeichen-Verb. Beide Nachschlage-Tools
     # muessen deshalb auf das Zeichnen zeigen, nicht nur aufeinander.
@@ -192,7 +202,7 @@ NEEDS_DELIMITATION = {
     "calculate_ph": ("generate_titration_curve",),
     # Gegenrichtung: Ohne sie faengt das Zeichen-Tool die Rechenfrage ab —
     # dieselbe Konstellation wie beim Aspirin-Fehlgriff.
-    "generate_titration_curve": ("calculate_ph",),
+    "generate_titration_curve": ("calculate_ph", "generate_energy_profile"),
     "generate_species_distribution": ("calculate_ph", "generate_dose_response"),
     # Beide machen aus einem Signal einen Gehalt — die eine ueber eine
     # gemessene Reihe, die andere ueber die Monographie-Konstante.

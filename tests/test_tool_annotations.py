@@ -29,13 +29,13 @@ WRITING = {
     "generate_protein_or_antibody", "generate_spectrum", "generate_tlc",
     "generate_titration_curve", "generate_species_distribution",
     "generate_calibration_curve", "generate_pk_curve", "generate_dose_response",
-    "export_anki_deck", "save_png",
+    "generate_energy_profile", "export_anki_deck", "save_png",
 }
 # Kein Netz: weder resolve() auf einen Namen noch eine Datenbank-Abfrage.
 OFFLINE = {
     "generate_spectrum", "generate_tlc", "generate_titration_curve",
     "generate_species_distribution", "generate_calibration_curve",
-    "generate_pk_curve", "generate_dose_response",
+    "generate_pk_curve", "generate_dose_response", "generate_energy_profile",
     "calculate_solution", "calculate_content", "calculate_ph",
     "calculate_pharmacokinetics", "save_png",
     # liest nur den Zwischenspeicher des Servers (result_budget.py)

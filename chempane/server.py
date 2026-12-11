@@ -269,7 +269,8 @@ The five areas: Draw (generate_molecule · batch_generate ·
 compare_molecules · generate_reaction · generate_mechanism ·
 generate_scope_table · generate_3d · generate_protein_or_antibody) · Lab graphic (generate_spectrum ·
 generate_tlc · generate_titration_curve · generate_species_distribution ·
-generate_calibration_curve · generate_pk_curve · generate_dose_response) · Look up, for a named fact (lookup ·
+generate_calibration_curve · generate_pk_curve · generate_dose_response ·
+generate_energy_profile) · Look up, for a named fact (lookup ·
 lookup_molecule_data · predict_spectrum) · Calculate, a number with its
 working (calculate_solution · calculate_content · calculate_ph ·
 calculate_pharmacokinetics) · Anki
@@ -310,6 +311,9 @@ MVP_TOOLS = frozenset({
     # 10.11.2026: Desktop routet vor der Tool-Suche nur über Toolnamen — ein
     # Protein braucht ein Tool, das „protein" heißt (0 von 8 ohne).
     "generate_protein_or_antibody",
+    # 11.12.2026: Energie gegen Reaktionskoordinate — kein anderes Tool zeichnet sie,
+    # und Desktop findet einen Parameter an generate_mechanism vor der Tool-Suche nicht.
+    "generate_energy_profile",
 })
 
 _MVP_INSTRUCTIONS = """\
@@ -323,10 +327,9 @@ what a compound does goes with its structure beside the words (generate_molecule
 - A protein, enzyme or antibody name (lysozyme, trastuzumab):
   generate_protein_or_antibody draws its cartoon; do not sketch your own.
 - A pH, buffer recipe or degree of ionisation asked as a number:
-  calculate_ph, also when you could work it out yourself (it solves the
-  exact charge balance).
+  calculate_ph, also when you could work it out yourself.
 - Several individual structures: batch_generate.
-- Structural differences between two to four compounds: compare_molecules.
+- Structural differences between 2–4 compounds: compare_molecules.
 - Reactants, products and conditions: generate_reaction.
 - SN1, SN2 or Fischer esterification step by step with curved arrows:
   generate_mechanism (the user's substrates; other mechanisms are not drawn).
@@ -342,13 +345,13 @@ what a compound does goes with its structure beside the words (generate_molecule
 - A TLC plate sketch from Rf values: generate_tlc.
 - pH against added titrant volume: generate_titration_curve. Fractions of
   each protonation species across pH 0–14: generate_species_distribution.
+- An energy diagram (Ea, intermediates, catalyst): generate_energy_profile.
 - A compound's data sheet: lookup_molecule_data.
 - The user has to learn or revise something → offer export_anki_deck and
   write the cards yourself.
 
 Pass English or IUPAC compound names; SMILES are always safe. Drawing tools
-write their files themselves — never call save_png, that is the panel's
-export button.
+save their own files; never call save_png (the panel's export button).
 """
 
 # Profil `pharma` (16.11.2026): der zweite Konnektor `chempane-pharma` liefert
@@ -431,7 +434,8 @@ Use it when explaining a reaction as well as for explicit drawing requests.
 Pass English or IUPAC compound names, or SMILES.
 
 Not this tool for: the step-by-step SN1, SN2 or Fischer esterification
-mechanism with electron-flow arrows (use generate_mechanism); a TLC plate
+mechanism with electron-flow arrows (use generate_mechanism); its energy
+diagram with activation energy (use generate_energy_profile); a TLC plate
 sketch from Rf values, even of a reaction mixture (use generate_tlc); one compound or
 a property of one compound such as its acidity (use generate_molecule),
 independent structures (use batch_generate), or structural differences (use
@@ -470,6 +474,7 @@ Not this tool for: which species dominates at a given pH, or the degree
 of ionization across the pH range (use generate_species_distribution).
 A single pH value as a number is not drawn — that is calculate_ph, which
 solves the same charge balance and shows the working; this tool only draws.
+Energy against reaction coordinate is generate_energy_profile.
 """,
     "generate_species_distribution": """Draw the species distribution of an acid over pH (Henderson-Hasselbalch).
 
@@ -603,6 +608,7 @@ _TOOL_LABELS: dict[str, tuple[str, ToolAnnotations]] = {
     "generate_calibration_curve": ("Plot a calibration curve", _hints(writes=True, online=False)),
     "generate_pk_curve": ("Plot a concentration-time curve", _hints(writes=True, online=False)),
     "generate_dose_response": ("Plot a dose-response curve", _hints(writes=True, online=False)),
+    "generate_energy_profile": ("Draw an energy profile", _hints(writes=True, online=False)),
     # Nachschlagen
     "lookup": ("Look up compound facts", _hints(writes=False, online=True)),
     "lookup_molecule_data": ("Show a compound data sheet", _hints(writes=False, online=True)),
@@ -1913,7 +1919,8 @@ def generate_titration_curve(
     Not this tool for: a pH VALUE as a number — that is calculate_ph, which
     solves the same charge balance and shows the working. This one only
     draws. Nor for the content from a real titration series
-    (calculate_content).
+    (calculate_content), or energy against reaction coordinate
+    (generate_energy_profile).
 
     Args:
         substance: Display name, e.g. "Acetic acid with NaOH" (localizable).
@@ -2292,6 +2299,183 @@ def generate_dose_response(
     return PlotPayload(
         name=name,
         subtitle="Response over log concentration (Hill equation)",
+        svg=svg,
+        files=files,
+        notes=notes,
+    )
+
+
+# Geschlossene Mengen für das Energieprofil (chempane/energy_profile.py): das Schema
+# selbst grenzt die Auswahl ein, wie bei LookupTopic.
+EnergyQuantity = Literal["E", "H", "G"]
+EnergyTemplate = Literal["exothermic", "endothermic", "sn1_e1", "sn2_e2", "catalysis"]
+
+# Wie die Gesamtänderung heißt: exotherm gilt für H, exergon für G; für die
+# potentielle Energie nur die Lage der Produkte.
+_ENERGY_CHARACTER = {
+    "E": ("products lower", "products higher"),
+    "H": ("exothermic", "endothermic"),
+    "G": ("exergonic", "endergonic"),
+}
+
+
+@_tool(structured_output=True, meta=_UI_META)
+def generate_energy_profile(
+    energies: list[float] | None = None,
+    labels: list[str] | None = None,
+    template: EnergyTemplate | None = None,
+    catalyzed_energies: list[float] | None = None,
+    quantity: EnergyQuantity = "E",
+    unit: str = "kJ/mol",
+    title: str = "",
+) -> PlotPayload:
+    """Draw a reaction's energy profile: energy against the reaction coordinate.
+
+    Reactants, transition states (‡) and intermediates joined by a smooth
+    curve, with each step's activation energy and the overall change as
+    labelled arrows; names the rate-determining step. Optionally a catalyzed
+    path next to the uncatalyzed one.
+
+    Two ways in:
+    - energies: the stationary points in order, reactants first, products
+      last. Maxima are transition states, minima intermediates; the points
+      must alternate. YOU supply the numbers, e.g. [0, 85, -40].
+    - template, without numbers: "exothermic", "endothermic", "sn1_e1" (two
+      steps via a carbocation), "sn2_e2" (one concerted step) or "catalysis"
+      (uncatalyzed vs. catalyzed). Drawn schematic, not to scale.
+
+    Not this tool for: curved electron-flow arrows step by step (use
+    generate_mechanism), the net equation reactants → products (use
+    generate_reaction), or pH against titrant volume (use
+    generate_titration_curve).
+
+    Args:
+        energies: Relative energy of each stationary point, in order.
+        labels: One name per point; default Reactants, TS1, I1, …, Products.
+        template: Textbook shape without numbers, instead of energies.
+        catalyzed_energies: A catalyzed path with the same first and last value.
+        quantity: "E" potential energy (barrier Eₐ), "H" enthalpy (ΔH‡) or
+            "G" Gibbs energy (ΔG‡).
+        unit: Energy unit of the values.
+        title: Display name (localizable).
+    """
+    from chempane import energy_profile as ep
+
+    if energies is None and template is None:
+        raise ValueError(
+            "Give energies or a template: energies are the stationary points in order "
+            '(e.g. [0, 85, -40]), a template draws a textbook shape without numbers '
+            f"({', '.join(ep.TEMPLATES)})."
+        )
+    if energies is not None and template is not None:
+        raise ValueError("Give energies or a template, not both — a template draws its own shape.")
+    _, _, _, barrier_sym, _, delta_sym = ep.QUANTITIES[quantity]
+    character = _ENERGY_CHARACTER[quantity]
+    schematic = template is not None
+
+    if schematic:
+        if catalyzed_energies is not None:
+            raise ValueError(
+                'catalyzed_energies needs energies; for a schematic comparison use template="catalysis".'
+            )
+        kwargs = ep.template_kwargs(template)
+        if labels is not None:
+            if len(labels) != len(kwargs["labels"]):
+                raise ValueError(
+                    f'template "{template}" has {len(kwargs["labels"])} points, so it needs '
+                    f"{len(kwargs['labels'])} labels; got {len(labels)}."
+                )
+            kwargs["labels"] = list(labels)
+    else:
+        ep.check_profile(energies)
+        if labels is not None and len(labels) != len(energies):
+            raise ValueError(
+                f"energies has {len(energies)} points, so it needs {len(energies)} labels; "
+                f"got {len(labels)}."
+            )
+        if catalyzed_energies is not None:
+            ep.check_profile(catalyzed_energies, "catalyzed_energies")
+            if (
+                abs(catalyzed_energies[0] - energies[0]) > ep.TOL
+                or abs(catalyzed_energies[-1] - energies[-1]) > ep.TOL
+            ):
+                raise ValueError(
+                    "A catalyst changes the path, not the end points: catalyzed_energies must "
+                    "start and end at the same reactants and products as energies "
+                    f"({ep.fmt(energies[0])} and {ep.fmt(energies[-1])}); got "
+                    f"{ep.fmt(catalyzed_energies[0])} and {ep.fmt(catalyzed_energies[-1])}."
+                )
+        kwargs = {
+            "energies": list(energies),
+            "labels": list(labels) if labels else ep.default_labels(len(energies)),
+            "catalyzed": list(catalyzed_energies) if catalyzed_energies else None,
+            "schematic": False,
+        }
+    kwargs.update(quantity=quantity, unit=unit, title=title)
+
+    a = ep.analyze(kwargs["energies"])
+    names = kwargs["labels"]
+    # Knapp gehalten: jede Notizzeile macht die Figur im Panel flacher (PlotView,
+    # --plot-notes). Die Zahlen stehen als eine Faktenzeile „Name = Wert · …“.
+    notes: list[str] = []
+    overall = character[0] if a.delta < 0 else character[1]
+    if schematic:
+        info = ep.TEMPLATES[template]
+        notes.append(
+            f"Schematic, not to scale (no numbers on the energy axis). Overall: {overall}. "
+            f"{info['note']}"
+        )
+        subtitle = f"{info['description']} — schematic, not to scale"
+    else:
+        u = f" {unit}" if unit else ""
+        steps = len(a.barriers)
+        facts = [
+            f"{barrier_sym}{f' step {k}' if steps > 1 else ''} = {ep.fmt(b)}{u}"
+            for k, b in enumerate(a.barriers, start=1)
+        ]
+        if abs(a.delta) <= ep.TOL:
+            facts.append(f"{delta_sym} = 0{u}")
+        else:
+            facts.append(f"{delta_sym} = {ep.fmt(a.delta)}{u} ({overall})")
+        notes.append(" · ".join(facts))
+        if steps > 1:
+            which = " and ".join(str(k) for k in a.rate_determining)
+            ts = names[2 * a.rate_determining[0] - 1]
+            notes.append(
+                f"Rate-determining: step {which} — {ts} lies highest above the lowest state "
+                f"before it ({ep.fmt(a.span)}{u}), for the conditions drawn."
+            )
+        if kwargs["catalyzed"]:
+            ca = ep.analyze(kwargs["catalyzed"])
+            per_step = " · ".join(ep.fmt(b) for b in ca.barriers)
+            notes.append(
+                f"Catalyzed path: highest transition state {ep.fmt(ca.span)}{u} above the lowest "
+                f"state before it, uncatalyzed {ep.fmt(a.span)}{u} (step barriers {per_step}), "
+                f"same {delta_sym}."
+            )
+            if ca.span >= a.span - ep.TOL:
+                notes.append(
+                    "⚠ The catalyzed path is not lower than the uncatalyzed one — a catalyst "
+                    "lowers the highest barrier; check the values."
+                )
+        # Mehrstufig ist die Spanne keine Schrittbarriere — der Untertitel nennt den Schritt.
+        lead = (
+            f"rate-determining step {' and '.join(str(k) for k in a.rate_determining)}"
+            if steps > 1 else f"{barrier_sym} {ep.fmt(a.barriers[0])}{u}"
+        )
+        subtitle = f"Energy profile — {lead}, {delta_sym} {ep.fmt(a.delta)}{u}"
+
+    svg = ep.render_svg(**kwargs)
+    stem = _slugify(title) if title else _default_slug(
+        "energy-profile", energies, labels, template, catalyzed_energies, quantity, unit
+    )
+    files = write_files(
+        PLOT_DIR / f"energy-profile-{stem}" if title else PLOT_DIR / stem,
+        {"png": ep.render_png(**kwargs), "svg": svg},
+    )
+    return PlotPayload(
+        name=title or "Energy profile",
+        subtitle=subtitle,
         svg=svg,
         files=files,
         notes=notes,
@@ -4310,7 +4494,8 @@ def generate_reaction(
 
     Not this tool for: the step-by-step course with electron-flow arrows —
     that is generate_mechanism. Also not for many products of one reaction
-    with yields (generate_scope_table).
+    with yields (generate_scope_table), or its energy diagram
+    (generate_energy_profile).
 
     Curved-arrow mechanisms are drawn only for SN1, SN2 and Fischer
     esterification (generate_mechanism). For any other mechanism, such as
@@ -4323,16 +4508,15 @@ def generate_reaction(
     Args:
         reactants: English/IUPAC reactant names or SMILES.
         products: English/IUPAC product names or SMILES.
-        conditions: Text above the arrow (e.g. 'H2SO4, 0-5 °C'); formula
-            digits are subscripted.
+        conditions: Text above the arrow (e.g. 'H2SO4, 0-5 °C').
         conditions_below: Text under the arrow (e.g. 'reflux, 2 h').
         arrow: "forward" (→), "equilibrium" (⇌) or "retro" (⇒, target as
             reactants, precursors as products).
         name: Display name (can be localized).
         formats: Any of "png", "svg", "cdxml" (default png + svg); "cdxml"
-            only for editing in ChemDraw.
+            only on request.
         abbreviate_groups: True draws common substituents as labels (Ph,
-            OAc, tBu …); the CDXML keeps full structures.
+            OAc, tBu …).
         render_style: "" standard · "compact" small print · "presentation"
             slides · "grayscale" b/w palette.
         coefficients: One integer per species, reactants then products
@@ -4783,6 +4967,8 @@ def generate_mechanism(
     Not this tool for: the net equation educt → product without
     intermediates — that is generate_reaction. Only the mechanism types
     listed in reaction_type exist; for anything else use generate_reaction.
+    The energy diagram of a reaction (activation energy, intermediates,
+    energy against reaction coordinate) is generate_energy_profile.
 
     Args:
         reaction_type: "sn2", "sn1" or "fischer_ester".
