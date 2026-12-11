@@ -312,6 +312,7 @@ function ScaledRow({ children, canStack = false }) {
 // Stoffbilanz der gezeichneten Gleichung (Spezifikation §5.6). Ausgeglichen: Text mit Häkchen.
 // Sonst ein Warnhinweis mit Befund und Vorschlag — der Vorschlag ist nicht gezeichnet, die
 // Zeichnung bleibt —, daneben „Apply coefficients“ und nach dem Übernehmen „Undo“.
+// Die Atomökonomie steht nur neben „balanced“: ohne ausgeglichene Gleichung gibt es keine Zahl zum Zeigen.
 function BalanceRow({ balance, onApply, onUndo, applying, failed }) {
   if (!balance) return null;
   const ok = Boolean(balance.balanced);
@@ -336,6 +337,11 @@ function BalanceRow({ balance, onApply, onUndo, applying, failed }) {
             </>
           )}
         </Hint>
+      )}
+      {ok && typeof balance.atomEconomy === "number" && (
+        <span className="balance-economy" data-testid="atom-economy" title={balance.atomEconomyNote || undefined}>
+          {`atom economy ${balance.atomEconomy.toFixed(1)} %`}
+        </span>
       )}
       {!ok && onApply && balance.suggestedCoefficients && (
         <Button onClick={onApply} disabled={applying} aria-busy={applying || undefined}

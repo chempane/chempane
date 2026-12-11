@@ -161,3 +161,21 @@ test("b-graphics.css: nur Tokens — Hex-Farben ausschließlich in SVG-Umfärber
   assert.deepEqual(offenders, [], "Hex-Farbe außerhalb einer SVG-Umfärberegel");
   assert.doesNotMatch(css, /overflow(-y)?\s*:\s*(auto|scroll)/, "Rollbereich im Rollbereich");
 });
+
+test("Reaktion: Atomökonomie steht neben „balanced“, mit dem Rechenweg als Titel — und nur dort", () => {
+  const A = { svg: "<svg></svg>", name: "A" };
+  const balanced = { type: "reaction", reactants: [A], products: [A],
+    balance: { balanced: true, atomEconomy: 83, atomEconomyNote: "Atom economy for A: 88.11 / 106.12 g/mol = 83.0 %." } };
+  const a = render(h(ReactionView, { data: balanced }));
+  const row = a.container.querySelector("[data-testid='atom-economy']");
+  assert.equal(row.textContent, "atom economy 83.0 %");
+  assert.equal(row.getAttribute("title"), balanced.balance.atomEconomyNote);
+  a.unmount();
+  const off = { ...balanced, balance: { balanced: false, summary: "left: +1 O", atomEconomy: 100, atomEconomyNote: "…" } };
+  const b = render(h(ReactionView, { data: off }));
+  assert.equal(Boolean(b.container.querySelector("[data-testid='atom-economy']")), false, "Zahl neben einer unausgeglichenen Gleichung");
+  b.unmount();
+  const none = render(h(ReactionView, { data: { ...balanced, balance: { balanced: true } } }));
+  assert.equal(Boolean(none.container.querySelector("[data-testid='atom-economy']")), false);
+  none.unmount();
+});

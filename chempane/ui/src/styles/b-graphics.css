@@ -108,6 +108,7 @@
 .panel .balance-ok > .icon { color: var(--success); }
 /* Befund und vorgeschlagene Gleichung sind Daten — kein Abschneiden nach zwei Zeilen wie beim übrigen Hinweis. */
 .panel .balance-hint { flex: 0 1 auto; min-width: 0; display: block; -webkit-line-clamp: unset; overflow: visible; }
+.panel .balance-economy { color: var(--text-2); }
 .panel .balance-error { font-size: var(--text-meta); line-height: var(--lh-meta); color: var(--text-2); }
 
 /* --- Mechanismus (§5.7) ------------------------------------------------------------------------------ */

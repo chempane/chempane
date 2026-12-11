@@ -214,6 +214,7 @@ export function reactionContext(data) {
   const lines = [HEAD, `Reaction: ${data.name || "unnamed"}`, `Equation: ${left.join(" + ")} → ${right.join(" + ")}`];
   if (data.conditions || data.conditions_below) lines.push(`Conditions: ${[data.conditions, data.conditions_below].filter(Boolean).join("; ")}`);
   if (data.balance) lines.push(`Balance: ${data.balance.balanced ? "balanced" : "not balanced"}`);
+  if (data.balance?.balanced && typeof data.balance.atomEconomy === "number") lines.push(`Atom economy: ${data.balance.atomEconomy.toFixed(1)} %`);
   return clip(lines.join("\n"));
 }
 

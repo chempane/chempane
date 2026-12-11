@@ -81,6 +81,14 @@ cases:
     forbidden: [generate_mechanism, generate_molecule]
     why: Gleichung mit Pfeil, nicht Mechanismus mit Zwischenstufen.
 
+  - id: atom-economy
+    prompt: "Wie hoch ist die Atomökonomie der Veresterung von Essigsäure mit Ethanol zu Ethylacetat?"
+    expect: generate_reaction
+    forbidden: [calculate_solution, calculate_content, generate_mechanism]
+    why: >
+      Die Atomökonomie hängt an der Bilanz der Reaktionsgleichung (Zahl und
+      Rechenweg im Ergebnis), nicht an einem Rechen-Werkzeug.
+
   - id: draw-equilibrium
     prompt: "Zeichne das Ammoniak-Gleichgewicht N2 + 3 H2 mit Gleichgewichtspfeil"
     expect: generate_reaction

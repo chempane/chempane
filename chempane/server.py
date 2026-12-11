@@ -429,9 +429,10 @@ generate_reaction).
     "generate_reaction": """Draw a reaction scheme from reactants, products and conditions.
 
 Writes PNG/SVG files and returns a panel with conditions above and below the
-arrow. arrow: "forward" (→), "equilibrium" (⇌, reversible) or "retro" (⇒).
-Use it when explaining a reaction as well as for explicit drawing requests.
-Pass English or IUPAC compound names, or SMILES.
+arrow. Use it when explaining a reaction as well as for explicit drawing
+requests. Pass English or IUPAC compound names, or SMILES.
+The result checks atom and charge balance and gives the atom economy for
+the first product.
 
 Not this tool for: the step-by-step SN1, SN2 or Fischer esterification
 mechanism with electron-flow arrows (use generate_mechanism); its energy
@@ -4523,9 +4524,9 @@ def generate_reaction(
 ) -> ReactionPayload:
     """Generate a reaction scheme (educts → products) as image files.
 
-    Writes the scheme as PNG and/or SVG (default both) to the output folder —
-    no ChemDraw required. Conditions appear above the arrow, conditions_below
-    under it.
+    Writes PNG and/or SVG (default both) to the output folder. Conditions
+    appear above the arrow, conditions_below under it. The result checks the
+    balance and gives the atom economy for the first product.
 
     Use this when the user describes a chemical reaction with educts and
     products — including in conversation: "how does the esterification of
@@ -4705,7 +4706,8 @@ def _reaction_scheme(
     # links/rechts — Reagenzien im Pfeiltext zählen nicht. Die Zeichnung
     # bleibt, wie bestellt; ein Vorschlag steht nur im Payload.
     balance = check_balance(
-        reactant_mols, product_mols, arrow=arrow, coefficients=coefficients
+        reactant_mols, product_mols, arrow=arrow, coefficients=coefficients,
+        labels=labels,
     )
     factors = coefficients or [1] * (len(reactants) + len(products))
 

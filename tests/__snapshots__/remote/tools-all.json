@@ -737,7 +737,7 @@
       "readOnlyHint": true,
       "title": "Draw a reaction scheme"
     },
-    "description": "Draw a reaction scheme (reactants → products) in the interactive panel.\n\nDraws each species on the server with RDKit, the arrow with conditions above\nand below it, and checks the atom and charge balance of the equation as drawn.\nRead-only: writes no files.\n\nReactants and products are English or IUPAC names or SMILES strings. At most\n6 species with 60 heavy atoms in total. A drawing too large to display\n(over 110,000 characters) is refused, not shortened.\n\nArgs:\n    reactants: English/IUPAC reactant names or SMILES (max 500 chars each).\n    products: English/IUPAC product names or SMILES (max 500 chars each).\n    conditions: Text above the arrow, e.g. \"H2SO4, 0-5 °C\" (max 200 chars).\n    name: Optional display name (max 120 chars).\n    abbreviate_groups: True draws common substituents as labels (Ph, OAc, tBu).\n    render_style: \"\", \"compact\", \"presentation\" or \"grayscale\".\n    arrow: \"forward\" (→), \"equilibrium\" (⇌) or \"retro\" (⇒).\n    conditions_below: Text under the arrow, e.g. \"reflux, 2 h\" (max 200 chars).\n    coefficients: One whole number per species, reactants then products.\n",
+    "description": "Draw a reaction scheme (reactants → products) in the interactive panel.\n\nDraws each species on the server with RDKit, the arrow with conditions above\nand below it, checks the atom and charge balance of the equation as drawn and\ngives the atom economy for the first product.\nRead-only: writes no files.\n\nReactants and products are English or IUPAC names or SMILES strings. At most\n6 species with 60 heavy atoms in total. A drawing too large to display\n(over 110,000 characters) is refused, not shortened.\n\nArgs:\n    reactants: English/IUPAC reactant names or SMILES (max 500 chars each).\n    products: English/IUPAC product names or SMILES (max 500 chars each).\n    conditions: Text above the arrow, e.g. \"H2SO4, 0-5 °C\" (max 200 chars).\n    name: Optional display name (max 120 chars).\n    abbreviate_groups: True draws common substituents as labels (Ph, OAc, tBu).\n    render_style: \"\", \"compact\", \"presentation\" or \"grayscale\".\n    arrow: \"forward\" (→), \"equilibrium\" (⇌) or \"retro\" (⇒).\n    conditions_below: Text under the arrow, e.g. \"reflux, 2 h\" (max 200 chars).\n    coefficients: One whole number per species, reactants then products.\n",
     "inputSchema": {
       "properties": {
         "abbreviate_groups": {
@@ -839,6 +839,23 @@
         "ReactionBalance": {
           "description": "Atom and charge balance of the equation as drawn (all coefficients 1).",
           "properties": {
+            "atomEconomy": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Atomeconomy"
+            },
+            "atomEconomyNote": {
+              "default": "",
+              "title": "Atomeconomynote",
+              "type": "string"
+            },
             "balanced": {
               "title": "Balanced",
               "type": "boolean"

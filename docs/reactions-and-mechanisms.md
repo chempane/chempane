@@ -33,6 +33,13 @@ The panel counts atoms and charge on both sides of the drawn equation
 - **not balanced** without a suggestion when no coefficients can balance the
   species you drew, typically because a by-product is missing.
 
+**Atom economy.** For a balanced equation the result gives the atom economy
+for the first product: its molar mass times its coefficient, divided by the
+summed molar masses of all reactants times theirs (acetic acid + ethanol →
+ethyl acetate + water: 88.11 / 106.12 = 83.0 %). The panel shows it next to
+**balanced**; the answer carries the working. Reagents in the arrow text are
+not counted, and with a retro arrow the target is the first species on the left.
+
 | Prompt | Panel |
 |---|---|
 | *"Draw H2 + O2 → H2O as a reaction scheme"* | <img src="images/panel-reaction.png" alt="Note 'not balanced: left: +1 O' with the suggestion 2 H2 + O2 → 2 H2O and the Apply coefficients button" width="420"> |

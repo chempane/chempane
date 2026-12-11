@@ -77,6 +77,9 @@ test("Datenblatt, Reaktion, Mechanismus: knappe Fassungen", () => {
   assert.match(db, /Data sheet/);
   assert.match(db, /PubChem, ChEBI/);
   const r = reactionContext({ name: "Fischer esterification", reactants: [{ name: "acetic acid" }, { name: "ethanol" }], products: [{ name: "ethyl acetate" }], conditions: "H2SO4", balance: { balanced: true } });
+  const withEconomy = reactionContext({ reactants: [{ name: "a" }], products: [{ name: "b" }], balance: { balanced: true, atomEconomy: 83 } });
+  assert.match(withEconomy, /Atom economy: 83\.0 %/);
+  assert.doesNotMatch(reactionContext({ reactants: [{ name: "a" }], products: [{ name: "b" }], balance: { balanced: false, atomEconomy: 100 } }), /Atom economy/);
   assert.match(r, /acetic acid \+ ethanol → ethyl acetate/);
   assert.match(r, /H2SO4/);
   assert.match(r, /balanced/);

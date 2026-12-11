@@ -210,6 +210,10 @@ class ReactionBalance(BaseModel):
     summary: str = ""  # Badge-Text fürs Panel, z. B. "right side lacks H₂O"
     suggestedEquation: str = ""  # z. B. "2 H₂ + O₂ → 2 H₂O"
     note: str = ""  # derselbe Befund als Satz fürs Modell
+    # Atomökonomie in Prozent für das Zielprodukt (erstes Produkt, beim
+    # Retropfeil der erste Stoff links); None ohne ausgeglichene Gleichung.
+    atomEconomy: float | None = None
+    atomEconomyNote: str = ""  # Rechenweg bzw. Grund, warum keine Zahl dasteht
 
 
 class ReactionPayload(BaseModel):

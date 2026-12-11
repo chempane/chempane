@@ -31,6 +31,10 @@ Output fixes. No tool, schema or panel change.
   names front and rear atom, the dihedral, the Klyne–Prelog conformation name and the other selectable bonds. The
   panel gets a **Newman** button, bond chips and a control that turns the rear carbon in 60° steps.
 - The hosted connector keeps its own list of four views and is unaffected.
+- Atom economy on the reaction balance: `generate_reaction` reports it for the first product (with a retro arrow,
+  the target on the left) as a percentage with the working, from the drawn coefficients or, when the equation is
+  not balanced as drawn, from the suggested ones. Without a balanced form it says so instead of giving a number.
+  The panel shows it next to **balanced**. Reagents written over the arrow are not counted.
 - Hosted connector, for operators: `CHEMPANE_REMOTE_TOOLS` (a list or `all`) can add `generate_3d`,
   `generate_reaction`, `generate_energy_profile`, `generate_titration_curve`, `generate_species_distribution`,
   `predict_spectrum` and `calculate_ph`, each with its own limits, without files and with results under

@@ -541,7 +541,8 @@ def remote_generate_reaction(
     """Draw a reaction scheme (reactants → products) in the interactive panel.
 
     Draws each species on the server with RDKit, the arrow with conditions above
-    and below it, and checks the atom and charge balance of the equation as drawn.
+    and below it, checks the atom and charge balance of the equation as drawn and
+    gives the atom economy for the first product.
     Read-only: writes no files.
 
     Reactants and products are English or IUPAC names or SMILES strings. At most

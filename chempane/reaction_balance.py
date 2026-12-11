@@ -15,6 +15,12 @@ Pfeiltext sind keine Stoffe der Gleichung und kommen hier nie an.
 Texte sprechen von links/rechts, nie von Edukten/Produkten — beim
 Retropfeil liest man die Gleichung andersherum, die Bilanz bleibt dieselbe.
 Keine Abhängigkeit außer RDKit und der Standardbibliothek.
+
+Die **Atomökonomie** hängt an derselben Bilanz: Molmasse des Zielprodukts
+mal Koeffizient durch die Summe der Molmassen aller Edukte mal Koeffizient
+(B. M. Trost, Science 1991, 254, 1471, doi:10.1126/science.1962206; in
+dieser Prozentform in den Lehrbüchern der grünen Chemie). Sie braucht eine
+ausgeglichene Gleichung; Zielprodukt ist das erstgenannte Produkt.
 """
 
 from __future__ import annotations
@@ -23,6 +29,7 @@ from fractions import Fraction
 from math import gcd, lcm
 
 from rdkit import Chem
+from rdkit.Chem import Descriptors
 
 from chempane.payloads import ReactionBalance
 
@@ -218,11 +225,61 @@ def _scaled(species: Counts, factor: int) -> Counts:
     return {el: n * factor for el, n in elements.items()}, q * factor
 
 
+_NEEDS_BALANCE = (
+    "Atom economy needs a balanced equation: add the missing species or "
+    "coefficients first."
+)
+
+
+def atom_economy(
+    left_mols: list[Chem.Mol],
+    right_mols: list[Chem.Mol],
+    factors: list[int],
+    labels: list[str] | None = None,
+    arrow: str = "forward",
+    suggested: bool = False,
+) -> tuple[float, str]:
+    """Atomökonomie in Prozent und der Rechenweg als Satz.
+
+    `factors` gehören zu einer ausgeglichenen Gleichung (Edukte, dann
+    Produkte). Beim Retropfeil steht das Ziel links und die Vorstufen
+    rechts — gerechnet wird in Syntheserichtung.
+    """
+    n_left = len(left_mols)
+    masses = [Descriptors.MolWt(m) for m in list(left_mols) + list(right_mols)]
+    names = list(labels) if labels else [formula(element_counts(m)) for m in list(left_mols) + list(right_mols)]
+    left = list(zip(masses[:n_left], factors[:n_left], names[:n_left]))
+    right = list(zip(masses[n_left:], factors[n_left:], names[n_left:]))
+    inputs, outputs = (right, left) if arrow == "retro" else (left, right)
+    t_mass, t_factor, t_name = outputs[0]
+    target = t_mass * t_factor
+    total = sum(m * f for m, f, _ in inputs)
+    percent = round(100.0 * target / total, 1)
+
+    def term(mass: float, factor: int) -> str:
+        return f"{factor} × {mass:.2f}" if factor != 1 else f"{mass:.2f}"
+
+    work = f"{term(t_mass, t_factor)} / "
+    work += (
+        f"({' + '.join(term(m, f) for m, f, _ in inputs)})" if len(inputs) > 1
+        else term(inputs[0][0], inputs[0][1])
+    )
+    basis = " with the suggested coefficients" if suggested else ""
+    note = (
+        f"Atom economy for {t_name} as the desired product{basis}: "
+        f"{work} = {target:.2f} / {total:.2f} g/mol = {percent:.1f} %. "
+        "Counts the species of the equation only; reagents written over the "
+        "arrow are not counted."
+    )
+    return percent, note
+
+
 def check_balance(
     left_mols: list[Chem.Mol],
     right_mols: list[Chem.Mol],
     arrow: str = "forward",
     coefficients: list[int] | None = None,
+    labels: list[str] | None = None,
 ) -> ReactionBalance | None:
     """Bilanz links gegen rechts; None, wenn sie sich nicht prüfen lässt
     (eine Seite leer, Platzhalteratome wie R/*).
@@ -252,12 +309,17 @@ def check_balance(
     charge_diff = r_q - l_q
 
     if not difference and charge_diff == 0:
+        economy, economy_note = atom_economy(
+            left_mols, right_mols, factors, labels, arrow
+        )
         return ReactionBalance(
             balanced=True,
             difference={},
             chargeDifference=0,
             formulas=formulas,
             note="Balanced as drawn: atoms and charge agree on both sides.",
+            atomEconomy=economy,
+            atomEconomyNote=economy_note,
         )
 
     # Überschuss je Seite: was links mehr steht, fehlt rechts (und umgekehrt).
@@ -291,9 +353,13 @@ def check_balance(
             f"Not balanced as drawn ({plain_diff}). Suggested coefficients, "
             f"not drawn: {plain_eq}."
         )
+        economy, economy_note = atom_economy(
+            left_mols, right_mols, coeffs, labels, arrow, suggested=True
+        )
     else:
         suggested = ""
         note = f"Not balanced as drawn ({plain_diff}); {reason}."
+        economy, economy_note = None, _NEEDS_BALANCE
 
     return ReactionBalance(
         balanced=False,
@@ -304,4 +370,6 @@ def check_balance(
         summary=summary,
         suggestedEquation=suggested,
         note=note,
+        atomEconomy=economy,
+        atomEconomyNote=economy_note,
     )
