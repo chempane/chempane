@@ -331,8 +331,8 @@ what a compound does goes with its structure beside the words (generate_molecule
 - Several individual structures: batch_generate.
 - Structural differences between 2–4 compounds: compare_molecules.
 - Reactants, products and conditions: generate_reaction.
-- SN1, SN2 or Fischer esterification step by step with curved arrows:
-  generate_mechanism (the user's substrates; other mechanisms are not drawn).
+- Curved arrows for SN1/SN2, E1/E2, HX addition, Fischer esterification or
+  ester hydrolysis: generate_mechanism; other mechanisms are not drawn.
 - Shape in space (geometry, a rotatable model): generate_3d;
   a chair drawing: generate_molecule, view "chair".
 - One named value as text (CAS number, melting point, GHS hazards, biological
@@ -434,17 +434,18 @@ requests. Pass English or IUPAC compound names, or SMILES.
 The result checks atom and charge balance and gives the atom economy for
 the first product.
 
-Not this tool for: the step-by-step SN1, SN2 or Fischer esterification
-mechanism with electron-flow arrows (use generate_mechanism); its energy
+Not this tool for: a step-by-step mechanism with electron-flow arrows
+(use generate_mechanism); its energy
 diagram with activation energy (use generate_energy_profile); a TLC plate
 sketch from Rf values, even of a reaction mixture (use generate_tlc); one compound or
 a property of one compound such as its acidity (use generate_molecule),
 independent structures (use batch_generate), or structural differences (use
 compare_molecules).
 
-Curved-arrow mechanisms are drawn only for SN1, SN2 and Fischer esterification
-(generate_mechanism). For any other mechanism, such as Diels–Alder, draw the
-net scheme here and tell the user that the arrow mechanism is not drawn.
+Curved-arrow mechanisms are drawn only for SN1, SN2, E1, E2, HX addition to
+alkenes, Fischer esterification and basic ester hydrolysis (generate_mechanism).
+For any other mechanism, such as Diels–Alder, draw the net scheme here and say
+the arrow mechanism is not drawn.
 """,
     "lookup_molecule_data": """Show a compound's data sheet: structure, PubChem properties and GHS safety.
 
@@ -4552,9 +4553,8 @@ def generate_reaction(
 ) -> ReactionPayload:
     """Generate a reaction scheme (educts → products) as image files.
 
-    Writes PNG and/or SVG (default both) to the output folder. Conditions
-    appear above the arrow, conditions_below under it. The result checks the
-    balance and gives the atom economy for the first product.
+    Writes PNG/SVG to the output folder. The result checks the balance and
+    gives the atom economy for the first product.
 
     Use this when the user describes a chemical reaction with educts and
     products — including in conversation: "how does the esterification of
@@ -4566,10 +4566,10 @@ def generate_reaction(
     with yields (generate_scope_table), or its energy diagram
     (generate_energy_profile).
 
-    Curved-arrow mechanisms are drawn only for SN1, SN2 and Fischer
-    esterification (generate_mechanism). For any other mechanism, such as
-    Diels–Alder, draw the net scheme here and tell the user that the arrow
-    mechanism is not drawn.
+    Curved-arrow mechanisms are drawn only for SN1, SN2, E1, E2, HX addition
+    to alkenes, Fischer esterification and basic ester hydrolysis
+    (generate_mechanism). For any other mechanism, such as Diels–Alder, draw
+    the net scheme here and say the arrow mechanism is not drawn.
 
     Always pass English or IUPAC names ('Aspirin', not
     'Acetylsalicylsäure'); SMILES are always safe.
@@ -4936,6 +4936,7 @@ _SIMPLE_SPECIES = {
         "[Cl-]": "chloride", "[N-]=[N+]=[N-]": "azide", "[SH-]": "hydrosulfide", "O": "water",
         "C[S-]": "methanethiolate", "CC[S-]": "ethanethiolate", "C[O-]": "methoxide",
         "CC[O-]": "ethoxide", "CC(C)(C)[O-]": "tert-butoxide", "CC(C)[O-]": "isopropoxide",
+        "Cl": "hydrogen chloride", "Br": "hydrogen bromide", "I": "hydrogen iodide",
     }.items()
 }
 # PubChem-Titel je InChIKey, nur Erfolge — ein Fehlschlag (offline) wird nie festgeschrieben.
@@ -5040,20 +5041,24 @@ def _substrate_label(raw: str, mol: Chem.Mol) -> str:
 
 @_tool(structured_output=True, meta=_UI_META)
 def generate_mechanism(
-    reaction_type: Literal["fischer_ester", "sn1", "sn2"],
+    reaction_type: Literal["sn2", "sn1", "e2", "e1", "addition_hx", "fischer_ester", "ester_hydrolysis_base"],
     substrates: list[str],
     current_step: int = 0,
 ) -> MechanismPayload:
     """Show a reaction mechanism step by step with curved arrows, drawn with the user's own substrates.
 
-    Three mechanism families, each with a stated limit:
-    SN2 — a methyl, primary or secondary alkyl chloride, bromide or iodide with
-    one anionic nucleophile (OH⁻, CN⁻, I⁻, Br⁻, RO⁻, N₃⁻, RS⁻/HS⁻); a
-    stereocentre is inverted.
-    SN1 — a tertiary or benzylic alkyl halide with water, an alcohol or one
-    of those anions; an allylic halide is refused (two products).
-    Fischer esterification — one carboxylic acid with one primary or secondary
-    alcohol.
+    Seven mechanism families, each with a stated limit:
+    sn2 — methyl, primary or secondary alkyl Cl/Br/I with one anion (OH⁻,
+    CN⁻, I⁻, Br⁻, RO⁻, N₃⁻, RS⁻/HS⁻); a stereocentre is inverted.
+    sn1 — tertiary or benzylic alkyl halide with water, an alcohol or one of
+    those anions; not allylic.
+    e2 — alkyl halide with a β-H and OH⁻ or RO⁻, one concerted step;
+    Saytzeff alkene (Hofmann with tert-butoxide).
+    e1 — tertiary or secondary benzylic halide in water or an alcohol.
+    addition_hx — alkene + HCl, HBr or HI via the more stable carbocation
+    (Markovnikov); no rearranging cations.
+    fischer_ester — carboxylic acid + primary or secondary alcohol.
+    ester_hydrolysis_base — alkyl ester + OH⁻ (saponification).
     Substrates outside the limit return an error that names the reason. Without
     substrates, or if the drawing fails, the textbook example is shown and the
     result says so (substrates_drawn, fallback_reason).
@@ -5073,8 +5078,8 @@ def generate_mechanism(
     energy against reaction coordinate) is generate_energy_profile.
 
     Args:
-        reaction_type: "sn2", "sn1" or "fischer_ester".
-        substrates: The user's substrates (names or SMILES): halide and nucleophile, or acid and alcohol.
+        reaction_type: One of the seven families above.
+        substrates: The user's substrates (names or SMILES), such as halide and base, or alkene and HBr.
         current_step: 0 = overview (all steps), 1-N = specific step.
     """
     from chempane import mechanism_coords

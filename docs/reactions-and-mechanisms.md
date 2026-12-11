@@ -55,7 +55,7 @@ then there is no button to click.
 
 <img src="images/panel-mechanism-step1.png" alt="Earlier mechanism panel showing cyanide attacking (R)-2-bromobutane from the back" width="420">
 
-The **Overview** shows the whole sequence. **Views** (SN2) or **Step by step**
+The **Overview** shows the whole sequence. **Views** (SN2, E2) or **Step by step**
 shows one drawing at a time with **Back / Next**. The drawings use your substrates:
 
 | Family | What it takes | Drawings |
@@ -63,20 +63,34 @@ shows one drawing at a time with **Back / Next**. The drawings use your substrat
 | SN2 | a methyl, primary or secondary alkyl halide and one anionic nucleophile (OH⁻, CN⁻, I⁻, Br⁻, RO⁻, N₃⁻, RS⁻/HS⁻); a stereocentre is inverted | One concerted step shown as reactants with backside attack, the transition state and the products (here (S)) |
 | SN1 | a tertiary or benzylic halide with water, an alcohol or one of those anions | 6: reactants, leaving group departs, carbocation, nucleophilic attack, deprotonation of the oxonium ion, products |
 | Fischer esterification | one carboxylic acid and one primary or secondary alcohol | 8, joined by ⇌; a second solvent molecule carries the proton instead of a free H⁺ |
+| E2 | an alkyl chloride, bromide or iodide with a β-hydrogen and hydroxide or an alkoxide (RO⁻) | One concerted step in 2 views: the base takes the β-H while the leaving group departs, H and X anti-periplanar; then the products. The more substituted alkene (Saytzeff); with *tert*-butoxide the less substituted one (Hofmann) |
+| E1 | a tertiary or secondary benzylic halide in water or one alcohol (water if no solvent is named) | 3: the leaving group departs, the carbocation loses a β-H to the solvent, products (the more substituted alkene) |
+| HX addition (`addition_hx`) | one alkene with a single, unconjugated C=C and HCl, HBr or HI | 3: the π bond takes the proton, the halide attacks the more stable carbocation, product with Markovnikov orientation |
+| Basic ester hydrolysis (`ester_hydrolysis_base`) | one alkyl ester (not a lactone) and hydroxide | 4: OH⁻ adds to C=O, the tetrahedral intermediate (O⁻) expels the alkoxide, the alkoxide takes the acid's proton, products: carboxylate and alcohol |
 
 When elimination competes, a note under the title says so and only the
 substitution is drawn. For *t*-butyl bromide with water: "E1 elimination
 competes: the carbocation can also lose a β-hydrogen and give an alkene, more
-so on heating."
+so on heating." The eliminations carry the same note the other way round: E2
+names the SN2 competition for primary and secondary halides, E1 always names
+SN1. HX addition names the Markovnikov rule, and for HBr the radical
+(anti-Markovnikov) path with peroxides, which is not drawn. Basic ester
+hydrolysis notes the name saponification, the mechanism symbol B<sub>AC</sub>2,
+and why it runs to completion: the alkoxide deprotonates the acid, and the
+carboxylate no longer reacts with the alcohol.
 
 Outside these limits the tool refuses with the reason. An allylic halide in
 SN1 gets: "the allyl cation is delocalised and the nucleophile attacks at both
-ends (allylic rearrangement, two products); that is not drawn". For any other
-reaction (Diels–Alder, aldol …) Claude draws the net scheme with
-`generate_reaction` and says that the arrow mechanism is not drawn.
+ends (allylic rearrangement, two products); that is not drawn". HX addition
+refuses an alkene whose two ends give equally stable cations but different
+products (a mixture), a cation that would rearrange (3-methylbut-1-ene),
+conjugated dienes and ethene (a primary cation). E2 and E1 refuse a halide
+whose two β-carbons give two different, equally substituted alkenes. For any
+other reaction (Diels–Alder, bromine addition, aldol …) Claude draws the net
+scheme with `generate_reaction` and says that the arrow mechanism is not drawn.
 
 Mechanisms are drawn in the panel only and write no files; **Export PNG**
-saves the current step (for SN2, the current view), or in Overview all of
+saves the current step (for SN2 and E2, the current view), or in Overview all of
 them in one picture.
 
 ## Worked example: benzene to acetanilide
@@ -115,9 +129,12 @@ balanced as drawn:
 - One arrow per scheme. A sequence is one scheme per step.
 - The balance check counts what is drawn. By-products and reagents you leave
   out make a step look unbalanced.
-- Curved-arrow mechanisms: SN1, SN2 and Fischer esterification only, each
-  within the substrate limits above. Only the substitution is drawn when
-  elimination competes.
+- Curved-arrow mechanisms: SN1, SN2, E1, E2, HX addition, Fischer
+  esterification and basic ester hydrolysis only, each within the substrate
+  limits above. Where substitution and elimination compete, only the requested
+  path is drawn and a note names the other. E/Z isomers of an elimination
+  product are not distinguished, and a cyclohexane drawing does not show the
+  trans-diaxial chair that E2 needs.
 - Large species are drawn small in a scheme file; the single-structure
   drawing is easier to read. The panel keeps the normal bond scale and stacks
   the scheme when the row gets too small.

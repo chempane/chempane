@@ -5,6 +5,8 @@ import { test } from "node:test";
 
 import {
   mechanismFor,
+  eliminationFor,
+  mechanismFromReactionName,
   moleculeFollowUps,
   studyFollowUps,
   reactionFollowUps,
@@ -215,4 +217,96 @@ test("batchFollowUps: Vergleich nur für 2–4 Stoffe (compare_molecules), Quiz 
   assert.deepEqual(batchFollowUps([]), []);
   // Ohne Namen trägt der SMILES den Stoff.
   assert.match(batchFollowUps([{ properties: { smiles: "CCO" } }, { name: "x" }])[0].text, /CCO and x/);
+});
+
+// --- Vier neue Familien (11.12.2026): E2, E1, HX-Addition, basische Esterhydrolyse ---------
+
+// Propen C0H3–C1H=C2H2 im Bindungsabstand 10, Hybridisierung wie im Payload
+const PROPENE = [
+  { idx: 0, el: "C", x: 0, y: 0, hCount: 3 },
+  { idx: 1, el: "C", x: 10, y: 0, hCount: 1 },
+  { idx: 2, el: "C", x: 15, y: 8.66, hCount: 2 },
+];
+const PROPENE_HYB = [
+  { name: "sp³", atomIndices: [0], count: 1 },
+  { name: "sp²", atomIndices: [1, 2], count: 2 },
+];
+
+test("Mechanismus: Alken (Kohlenwasserstoff, eine C=C) → HX-Addition", () => {
+  assert.equal(mechanismFor([], PROPENE, PROPENE_HYB)?.type, "addition_hx");
+  // Ethen: ein primäres Kation — der Server lehnt ab, also kein Knopf
+  const ethene = PROPENE.slice(1).map((a) => ({ ...a, hCount: 2 }));
+  assert.equal(mechanismFor([], ethene, [{ name: "sp²", atomIndices: [1, 2], count: 2 }]), null);
+  // Heteroatom im Molekül (Enolether, Allylverbindungen): kein Knopf
+  const ether = [...PROPENE, { idx: 3, el: "O", x: -5, y: 8.66, hCount: 0 }];
+  assert.equal(mechanismFor([], ether, PROPENE_HYB), null);
+  // Zwei C=C (Butadien): konjugiert, kein Knopf
+  const diene = [...PROPENE, { idx: 3, el: "C", x: -5, y: 8.66, hCount: 2 }];
+  assert.equal(mechanismFor([], diene, [{ name: "sp²", atomIndices: [0, 1, 2, 3], count: 4 }]), null);
+  // Ohne Hybridisierung (Datenblatt) nicht prüfbar: kein Knopf
+  assert.equal(mechanismFor([], PROPENE, undefined), null);
+});
+
+test("Mechanismus: Alkylester → basische Esterhydrolyse", () => {
+  // Ethylacetat: C0–C1(=O2)–O3–C4–C5
+  const atoms = [
+    { idx: 0, el: "C", x: 0, y: 0, hCount: 3 },
+    { idx: 1, el: "C", x: 10, y: 0, hCount: 0 },
+    { idx: 2, el: "O", x: 15, y: 8.66, hCount: 0 },
+    { idx: 3, el: "O", x: 15, y: -8.66, hCount: 0 },
+    { idx: 4, el: "C", x: 25, y: -8.66, hCount: 2 },
+    { idx: 5, el: "C", x: 30, y: 0, hCount: 3 },
+  ];
+  const ester = [{ name: "Ester", atomIndices: [0, 1, 2, 3, 4], count: 1 }];
+  assert.equal(mechanismFor(ester, atoms)?.type, "ester_hydrolysis_base");
+  // Zwei Estergruppen: offen, welche — kein Knopf
+  assert.equal(mechanismFor([{ ...ester[0], count: 2 }], atoms), null);
+  // Arylester (Alkoxy-C aromatisch): der Server zeichnet nur Alkylester
+  const aryl = [...ester, { name: "Aromat", atomIndices: [4, 5], count: 1 }];
+  assert.equal(mechanismFor(aryl, atoms), null);
+  // Vinylacetat: das Alkoxy-C ist sp² (drei Partner) — der Server verlangt ein sp³-C
+  const vinyl = atoms.map((a) => (a.idx === 4 ? { ...a, hCount: 1 } : a.idx === 5 ? { ...a, hCount: 2 } : a));
+  assert.equal(mechanismFor(ester, vinyl), null);
+});
+
+test("Mechanismus: Halogenid mit β-H bekommt zusätzlich E2", () => {
+  const halide = [{ name: "Halogenid", atomIndices: [1, 2], count: 1 }];
+  assert.equal(eliminationFor(halide, chain("Br", 2))?.type, "e2");
+  assert.equal(eliminationFor(halide, TERT_BUTYL_CL)?.type, "e2");
+  // Brommethan: kein β-C
+  const methyl = [{ idx: 1, el: "C", x: 10, y: 0, hCount: 3 }, { idx: 2, el: "Br", x: 20, y: 0, hCount: 0 }];
+  assert.equal(eliminationFor(halide, methyl), null);
+  // β-C ohne H (Neopentyl-Typ: das Nachbar-C ist quartär)
+  const neo = chain("Br", 2).map((a) => (a.idx === 0 ? { ...a, hCount: 0 } : a));
+  assert.equal(eliminationFor(halide, neo), null);
+  assert.equal(eliminationFor(halide, chain("F", 2)), null);
+  const actions = moleculeFollowUps({ name: "2-bromopropane", smiles: "CC(C)Br", groups: halide, atoms: chain("Br", 2) });
+  const e2 = actions.find((a) => a.id === "elimination");
+  assert.equal(e2?.label, "E2 mechanism");
+  assert.match(e2.text, /E2 elimination of 2-bromopropane with ethoxide/);
+  assert.equal(actions.find((a) => a.id === "mechanism")?.label, "SN2 mechanism");
+});
+
+test("Mechanismus aus dem Reaktionsnamen: die neuen Familien", () => {
+  assert.equal(mechanismFromReactionName("E2 elimination")?.type, "e2");
+  assert.equal(mechanismFromReactionName("Dehydrohalogenation (E1)")?.type, "e1");
+  assert.equal(mechanismFromReactionName("Markovnikov addition of HBr")?.type, "addition_hx");
+  assert.equal(mechanismFromReactionName("Hydrohalogenation")?.type, "addition_hx");
+  assert.equal(mechanismFromReactionName("Saponification of ethyl acetate")?.type, "ester_hydrolysis_base");
+  assert.equal(mechanismFromReactionName("Basic ester hydrolysis")?.type, "ester_hydrolysis_base");
+  assert.equal(mechanismFromReactionName("(E)-2-butene isomerisation"), null);
+  assert.equal(mechanismFromReactionName("Diels–Alder reaction"), null);
+});
+
+test("Mechanismus: E2 heißt wie SN2 konzertiert; Energieprofil für E1 und E2, nicht für HX-Addition und Verseifung", () => {
+  const steps = [{ label: "Reactants" }, { label: "Products" }];
+  const e2 = mechanismFollowUps({ name: "E2", reaction_type: "e2", steps }, { mode: "step", step: 0 });
+  assert.equal(e2[0].label, "Explain this view");
+  assert.match(e2.find((a) => a.id === "energy")?.text ?? "", /E2: one concerted step/);
+  const e1 = mechanismFollowUps({ name: "E1", reaction_type: "e1", steps }, { mode: "overview", step: 0 });
+  assert.match(e1.find((a) => a.id === "energy")?.text ?? "", /E1: two steps via a carbocation/);
+  for (const rt of ["addition_hx", "ester_hydrolysis_base"]) {
+    const a = mechanismFollowUps({ name: rt, reaction_type: rt, steps }, { mode: "overview", step: 0 });
+    assert.equal(a.find((x) => x.id === "energy"), undefined, rt);
+  }
 });

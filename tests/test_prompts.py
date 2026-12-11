@@ -74,7 +74,20 @@ def test_study_compound_goes_through_the_molecule_panel():
 
 def test_practice_mechanism_refuses_an_unknown_mechanism():
     with pytest.raises(Exception, match="sn1"):
-        _render("mvp", "practice_mechanism", {"reaction_type": "e2", "substrates": ""})
+        _render("mvp", "practice_mechanism", {"reaction_type": "e3", "substrates": ""})
+
+
+def test_practice_mechanism_knows_every_family_of_the_tool():
+    """Jede Familie von generate_mechanism lässt sich üben (11.12.2026: E1, E2, HX-Addition, Verseifung)."""
+    from typing import get_args
+
+    from chempane.prompts import MECHANISMS
+    from chempane.server import generate_mechanism
+
+    families = set(get_args(generate_mechanism.__annotations__["reaction_type"]))
+    assert set(MECHANISMS) == families
+    text = _render("mvp", "practice_mechanism", {"reaction_type": "addition_hx", "substrates": "propene; HBr"})
+    assert 'reaction_type="addition_hx"' in text and '["propene", "HBr"]' in text
 
 
 def test_exam_flashcards_point_at_the_anki_export():

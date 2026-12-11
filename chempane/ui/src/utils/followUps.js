@@ -7,6 +7,7 @@
 // ihn tippen würde. Er steht danach sichtbar im Chat.
 import { groupInfo } from "./groupInfo.js";
 import { canUseTool } from "./remoteTools.js";
+import { concertedKind } from "./mechanismFamilies.js";
 
 // Längere Namen passen nicht in einen Knopf (320 px), der Satz trägt sie trotzdem.
 const MAX_LABEL_NAME = 24;
@@ -17,10 +18,14 @@ function ref({ name, smiles }) {
 }
 
 // --- Mechanismus-Regel ---------------------------------------------------------
-// generate_mechanism kann drei Familien (server.py): fischer_ester (eine
-// Carbonsäure mit einem primären/sekundären Alkohol), sn2 (Methyl-, primäres oder
-// sekundäres Alkylchlorid/-bromid/-iodid), sn1 (tertiäres oder benzylisches
-// Alkylhalogenid). Die Gruppennamen kommen deutsch vom Server
+// generate_mechanism kann sieben Familien (server.py). Knöpfe gibt es für:
+// fischer_ester (eine Carbonsäure oder ein primärer/sekundärer Alkohol), sn2
+// (Methyl-, primäres oder sekundäres Alkylchlorid/-bromid/-iodid), sn1 (tertiäres
+// oder benzylisches Alkylhalogenid), zusätzlich e2 für ein solches Halogenid mit
+// β-H, ester_hydrolysis_base (genau ein Alkylester) und addition_hx (ein
+// Kohlenwasserstoff mit genau einer C=C, kein Ethen). e1 bekommt keinen eigenen
+// Knopf: für tertiäre Halogenide steht schon SN1 da, und beide laufen über
+// dasselbe Kation. Die Gruppennamen kommen deutsch vom Server
 // (svg_renderer._FUNCTIONAL_GROUPS): "Carbonsäure", "Hydroxyl" (nur [OX2H1][CX4],
 // Phenol heißt eigens "Phenol"), "Halogenid" ([#6][F,Cl,Br,I] — auch Aryl und F,
 // beides lehnt der Server ab, deshalb hier gefiltert).
@@ -73,6 +78,82 @@ function halideMechanism(group, atoms, aromatic) {
   return null;
 }
 
+/** Schwere Nachbarn eines Atoms: Atome im Abstand einer Bindung (einheitliche 2D-Bindungslängen). */
+function heavyNeighbours(atom, atoms, bond) {
+  return (atoms || []).filter((a) => a.idx !== atom.idx && a.el !== "H"
+    && Math.hypot(a.x - atom.x, a.y - atom.y) <= bond * 1.25);
+}
+
+/** E2 für ein Alkylhalogenid (Cl/Br/I an sp3-C), dessen Nachbar-C ein H trägt (β-H). */
+export function eliminationFor(groups, atoms) {
+  const list = groups || [];
+  const halide = list.find((g) => g.name === "Halogenid");
+  if (!halide || !atoms?.length) return null;
+  const aromatic = new Set(list.find((g) => g.name === "Aromat")?.atomIndices || []);
+  const map = byIdx(atoms);
+  const members = halide.atomIndices.map((i) => map.get(i)).filter(Boolean);
+  for (const x of members) {
+    if (!LEAVING.has(x.el)) continue;
+    const c = partnerCarbon(x, members);
+    if (!c || aromatic.has(c.idx) || !isSp3Carbon(c, x, atoms)) continue;
+    const bond = Math.hypot(x.x - c.x, x.y - c.y);
+    const beta = heavyNeighbours(c, atoms, bond).filter((b) => b.el === "C" && b.idx !== x.idx
+      && !aromatic.has(b.idx) && (b.hCount ?? 0) >= 1 && isSp3Carbon(b, c, atoms));
+    if (beta.length) return { type: "e2", role: "substrate" };
+  }
+  return null;
+}
+
+/**
+ * HX-Addition: ein reiner Kohlenwasserstoff mit genau zwei nicht-aromatischen
+ * sp²-C, die aneinander gebunden sind (eine isolierte C=C). Ethen fällt weg — sein
+ * Kation wäre primär, das lehnt der Server ab. Alles Weitere (Gemisch, Umlagerung)
+ * begründet der Server selbst.
+ */
+function alkeneMechanism(groups, atoms, hybridization) {
+  if (!atoms?.length || !hybridization?.length) return null;
+  if (atoms.some((a) => a.el !== "C" && a.el !== "H")) return null;
+  const aromatic = new Set((groups || []).find((g) => g.name === "Aromat")?.atomIndices || []);
+  const sp2 = new Set(hybridization.find((h) => h.name === "sp²")?.atomIndices || []);
+  const map = byIdx(atoms);
+  const ends = [...sp2].filter((i) => !aromatic.has(i)).map((i) => map.get(i)).filter(Boolean);
+  if (ends.length !== 2) return null;
+  const [a, b] = ends;
+  const d = Math.hypot(a.x - b.x, a.y - b.y);
+  if (!(d > 0)) return null;
+  // Gebunden: kein anderes Atom liegt näher an a als b
+  const nearest = Math.min(...atoms.filter((o) => o.idx !== a.idx).map((o) => Math.hypot(o.x - a.x, o.y - a.y)));
+  if (d > nearest * 1.25) return null;
+  const subs = (atom, partner) => heavyNeighbours(atom, atoms, d).filter((n) => n.idx !== partner.idx).length;
+  if (subs(a, b) + subs(b, a) === 0) return null;
+  return { type: "addition_hx", role: "alkene" };
+}
+
+/** Basische Esterhydrolyse: genau eine Estergruppe, deren Alkoxy-C sp³ ist (kein Aryl-, kein Vinylester). */
+function esterMechanism(groups, atoms) {
+  const list = groups || [];
+  const ester = list.find((g) => g.name === "Ester");
+  if (!ester || (ester.count ?? 1) !== 1) return null;
+  if (!atoms?.length) return { type: "ester_hydrolysis_base", role: "ester" };
+  const aromatic = new Set(list.find((g) => g.name === "Aromat")?.atomIndices || []);
+  const map = byIdx(atoms);
+  const members = ester.atomIndices.map((i) => map.get(i)).filter(Boolean);
+  // Alkoxy-O: das O der Gruppe mit zwei C-Nachbarn in der Gruppe; sein C außerhalb des C=O ist das Alkoxy-C
+  for (const o of members.filter((m) => m.el === "O")) {
+    const cs = members.filter((m) => m.el === "C");
+    const near = cs.map((c) => [c, Math.hypot(c.x - o.x, c.y - o.y)]).sort((p, q) => p[1] - q[1]);
+    if (near.length < 2 || near[1][1] > near[0][1] * 1.25) continue;
+    if (near.slice(0, 2).some(([c]) => aromatic.has(c.idx))) return null;
+    // Alkoxy-C = das der beiden, das kein C=O trägt (kein zweites O der Gruppe in Bindungsnähe); sp³ verlangt
+    const bond = near[0][1];
+    const alkoxy = near.slice(0, 2).map(([c]) => c).find((c) =>
+      members.filter((m) => m.el === "O" && Math.hypot(m.x - c.x, m.y - c.y) <= bond * 1.25).length === 1);
+    if (!alkoxy || !isSp3Carbon(alkoxy, o, atoms)) return null;
+    return { type: "ester_hydrolysis_base", role: "ester" };
+  }
+  return null;
+}
+
 function isPrimaryOrSecondaryAlcohol(group, atoms) {
   if (!atoms?.length) return true; // ohne Atomliste nicht prüfbar — der Server nennt dann den Grund
   const map = byIdx(atoms);
@@ -82,8 +163,8 @@ function isPrimaryOrSecondaryAlcohol(group, atoms) {
   return Boolean(c) && (c.hCount ?? 0) >= 1;
 }
 
-/** Welchen der drei Mechanismen der Stoff hergibt — oder null. */
-export function mechanismFor(groups, atoms) {
+/** Welchen Mechanismus der Stoff hergibt — oder null (E2 zusätzlich: eliminationFor). */
+export function mechanismFor(groups, atoms, hybridization) {
   const list = groups || [];
   const find = (name) => list.find((g) => g.name === name);
   if (find("Carbonsäure")) return { type: "fischer_ester", role: "acid" };
@@ -99,7 +180,7 @@ export function mechanismFor(groups, atoms) {
     const type = halideMechanism(halide, atoms, aromatic);
     if (type) return { type, role: "substrate" };
   }
-  return null;
+  return esterMechanism(list, atoms) || alkeneMechanism(list, atoms, hybridization);
 }
 
 function mechanismAction(mech, who) {
@@ -108,6 +189,14 @@ function mechanismAction(mech, who) {
       ? `Show me the Fischer esterification mechanism for ${who} with methanol, step by step.`
       : `Show me the Fischer esterification mechanism for acetic acid with ${who}, step by step.`;
     return { id: "mechanism", label: "Fischer esterification mechanism", text };
+  }
+  if (mech.type === "ester_hydrolysis_base") {
+    return { id: "mechanism", label: "Saponification mechanism",
+      text: `Show me the mechanism of the basic hydrolysis (saponification) of ${who} with hydroxide, step by step.` };
+  }
+  if (mech.type === "addition_hx") {
+    return { id: "mechanism", label: "HBr addition mechanism",
+      text: `Show me the mechanism of the addition of HBr to ${who}, step by step.` };
   }
   if (mech.type === "sn2") {
     return { id: "mechanism", label: "SN2 mechanism",
@@ -123,16 +212,19 @@ function mechanismAction(mech, who) {
  * Knöpfe unter einer Strukturformel. `pinned` = festgehaltene Auswahl (U4):
  * eine Gruppe bringt zwei Knöpfe vorn, die sich auf sie beziehen.
  */
-export function moleculeFollowUps({ name, smiles, groups, atoms, pinned, remote = false, remoteTools }) {
+export function moleculeFollowUps({ name, smiles, groups, atoms, hybridization, pinned, remote = false, remoteTools }) {
   const who = ref({ name, smiles });
   const short = (name || "").trim();
   const quizLabel = short && short.length <= MAX_LABEL_NAME && short !== smiles
     ? `Quiz me on ${short}` : "Quiz me on this compound";
   // Gehostet nur, was der Server dort registriert hat (utils/remoteTools.js).
   const has = (tool) => canUseTool({ remote, remoteTools }, tool);
-  const mech = has("generate_mechanism") ? mechanismFor(groups, atoms) : null;
+  const mech = has("generate_mechanism") ? mechanismFor(groups, atoms, hybridization) : null;
+  const elim = has("generate_mechanism") ? eliminationFor(groups, atoms) : null;
   const general = [
     ...(mech ? [mechanismAction(mech, who)] : []),
+    ...(elim ? [{ id: "elimination", label: "E2 mechanism",
+      text: `Show me the E2 elimination of ${who} with ethoxide as the base, step by step.` }] : []),
     ...(has("predict_spectrum")
       ? [{ id: "ir", label: "Predict the IR bands", text: `Predict the IR bands of ${who}.` }] : []),
     ...(has("compare_molecules")
@@ -185,10 +277,16 @@ function sides(data) {
   };
 }
 
-/** Mechanismus aus dem Reaktionsnamen — nur die drei, die generate_mechanism kann. */
+/** Mechanismus aus dem Reaktionsnamen — nur Familien, die generate_mechanism kann. */
 export function mechanismFromReactionName(name) {
   const n = String(name || "");
+  if (/saponif|ester hydrolysis|verseif/i.test(n)) return { type: "ester_hydrolysis_base", label: "basic ester hydrolysis" };
   if (/fischer|esterif/i.test(n)) return { type: "fischer_ester", label: "Fischer esterification" };
+  if (/markovnikov|markownikoff|(?<!de)hydrohalogenation|addition of H(Cl|Br|I)\b/i.test(n)) {
+    return { type: "addition_hx", label: "HX addition" };
+  }
+  if (/(^|[\s(])E\s?2\b/.test(n)) return { type: "e2", label: "E2" };
+  if (/(^|[\s(])E\s?1\b/.test(n)) return { type: "e1", label: "E1" };
   if (/\bS\s?N\s?2\b/i.test(n)) return { type: "sn2", label: "SN2" };
   if (/\bS\s?N\s?1\b/i.test(n)) return { type: "sn1", label: "SN1" };
   return null;
@@ -214,7 +312,7 @@ export function reactionFollowUps(data) {
 export function mechanismFollowUps(data, { mode, step }) {
   const steps = data.steps || [];
   const name = data.name || "this reaction";
-  const concerted = data.reaction_type === "sn2";
+  const concerted = Boolean(concertedKind(data.reaction_type));
   const item = concerted ? "view" : "step";
   const first = mode === "step" && steps[step]
     ? { id: "step", label: `Explain this ${item}`,
@@ -232,10 +330,13 @@ export function mechanismFollowUps(data, { mode, step }) {
 }
 
 // generate_energy_profile hat Vorlagen für SN1/E1 und SN2/E2 (server.py, Vorlagen
-// sn1_e1 und sn2_e2), keine für die Fischer-Veresterung: dort kein Knopf.
+// sn1_e1 und sn2_e2), keine für Fischer-Veresterung, HX-Addition und Verseifung:
+// dort kein Knopf.
 const ENERGY_SHAPE = {
   sn1: "SN1: two steps via a carbocation",
+  e1: "E1: two steps via a carbocation",
   sn2: "SN2: one concerted step",
+  e2: "E2: one concerted step",
 };
 
 // --- Laborgrafiken und Protein -----------------------------------------------------

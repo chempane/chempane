@@ -164,3 +164,29 @@ test("Stapel: Übersicht mit einer Weiter-Zeile, im Detail spricht nur der geöf
   assert.doesNotMatch(last, /Aspirin/, "verdeckte Übersicht meldet noch");
   view.unmount();
 });
+
+// HX-Addition (11.12.2026): der Knopf hängt an der Hybridisierung im Payload — das
+// Molekül-Panel muss sie an die Regel durchreichen, sonst erscheint er nie.
+test("Alken: Knopf „HBr addition mechanism“ aus der Hybridisierung des Payloads", async () => {
+  const propene = {
+    ...MOLECULE,
+    name: "Propene",
+    properties: { smiles: "C=CC", mw: "42.08" },
+    atoms: [
+      { idx: 0, el: "C", x: 0, y: 0, hCount: 2 },
+      { idx: 1, el: "C", x: 10, y: 0, hCount: 1 },
+      { idx: 2, el: "C", x: 15, y: 8.66, hCount: 3 },
+    ],
+    functionalGroups: [],
+    hybridization: [
+      { name: "sp²", atomIndices: [0, 1], count: 2 },
+      { name: "sp³", atomIndices: [2], count: 1 },
+    ],
+  };
+  const app = fakeApp();
+  const view = mount(app, React.createElement(MoleculeView, { data: propene }));
+  await click(buttonByText(row(view.container), "HBr addition mechanism"));
+  const messages = app.log.filter(([k]) => k === "message");
+  assert.equal(messages.at(-1)[1], "Show me the mechanism of the addition of HBr to Propene, step by step.");
+  view.unmount();
+});

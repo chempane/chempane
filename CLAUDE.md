@@ -320,7 +320,8 @@ and are therefore built differently:
 `components/ContinueRow.jsx` sends one user message per click (`app.sendMessage`, only inside the click
 handler) and does not render at all without the host capability `message`; its sentences are pure functions in
 `utils/followUps.js` and offer only what the server can deliver (a mechanism button needs a carboxylic acid, a
-primary/secondary alcohol or a halide on an sp3 carbon). `ModelContext.jsx` is the **single owner** of
+primary/secondary alcohol, a halide on an sp3 carbon — plus E2 with a β-H —, one alkyl ester, or a hydrocarbon
+with one C=C). `ModelContext.jsx` is the **single owner** of
 `app.updateModelContext`: views only report their text (`utils/modelContext.js`), the provider sends the full
 state, debounced, because the host keeps only the last update — a second sender would overwrite the first. A
 view that is hidden (parent structure behind the stereo-variant list) must report `""`, and the view that

@@ -86,6 +86,10 @@ test("Datenblatt, Reaktion, Mechanismus: knappe Fassungen", () => {
   const m = mechanismContext({ name: "SN2", reaction_type: "sn2", steps: [{ label: "A" }, { label: "B" }] }, { mode: "step", step: 1 });
   assert.match(m, /view 2 of 2/);
   assert.match(m, /B/);
+  assert.match(m, /single concerted substitution step/);
+  const e2 = mechanismContext({ name: "E2", reaction_type: "e2", steps: [{ label: "A" }, { label: "B" }] }, { mode: "step", step: 0 });
+  assert.match(e2, /view 1 of 2/);
+  assert.match(e2, /single concerted elimination step/);
   assert.match(genericContext("spectrum", { name: "Aspirin", spectrum_type: "IR" }), /IR spectrum/);
 });
 

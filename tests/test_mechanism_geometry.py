@@ -26,13 +26,14 @@ import pytest
 
 from chempane.mechanism_renderer import geometry_of
 from chempane.server import generate_mechanism
+from chempane.templates import list_templates
 from tests.mechanism_matrix import MATRIX
 
 # Kein Netz: SMILES-Eingaben lösen einen PubChem-Titel-Nachschlag aus (tests/conftest.py)
 pytestmark = pytest.mark.usefixtures("kein_netz", "titel_offline")
 
 CASES = [(cid, rt, subs) for cid, rt, subs, _cip in MATRIX] + [
-    (f"vorlage-{rt}", rt, []) for rt in ("sn1", "sn2", "fischer_ester")
+    (f"vorlage-{rt}", rt, []) for rt in list_templates()
 ]
 
 # Anteil der Bindungslänge, den ein Pfeilende von seinem Anker entfernt sein darf
@@ -258,19 +259,34 @@ def test_sn2_uebergangszustand_traegt_delta_minus_statt_voller_ladungen(ergebnis
 def test_freies_paar_startet_am_atomsymbol_nicht_am_h(ergebnisse, cid, rt, subs):
     """Sichtung 05.11.2026 (GELB): bei „HO“ (Methanol im SN1-Angriff) saß der Pfeilschwanz am H.
     Das freie Paar gehört dem O: das nächste Glyph der Beschriftung am Pfeilschwanz ist das
-    Atomsymbol (das Glyph, dessen Mitte dem Atommittelpunkt am nächsten liegt)."""
+    Atomsymbol (das Glyph, dessen Mitte dem Atommittelpunkt am nächsten liegt).
+
+    Zweibuchstabige Symbole (11.12.2026, Br⁻ greift bei der HX-Addition an): RDKit zentriert „Br“
+    über dem „r“ — beide Buchstaben sind das Atomsymbol, ein Schwanz über dem „B“ ist richtig."""
+    from rdkit import Chem
+
+    from chempane.mechanism_substrate import build_steps
+    from chempane.templates import get_template
+
+    steps = build_steps(rt, subs) if subs else get_template(rt).steps
     payload = _payload(ergebnisse, rt, subs)
     fehler = []
-    for nr, step in enumerate(payload.steps, 1):
+    for nr, (roh, step) in enumerate(zip(steps, payload.steps), 1):
+        laenge = {a.GetAtomMapNum(): len(a.GetSymbol()) for smi in roh.molecules
+                  for a in Chem.MolFromSmiles(smi, sanitize=False).GetAtoms()}
         geo = geometry_of(step.svg)
         for a in geo["arrows"]:
             glyphen = geo["glyphs"].get(str(a["src_map"]), [])
             if a["kind"] != "lone_pair" or len(glyphen) < 2:
                 continue
             mitte = geo["centres"][str(a["src_map"])]
-            symbol = min(glyphen, key=lambda g: math.dist(((g[0] + g[2]) / 2, (g[1] + g[3]) / 2), mitte))
+            n = laenge.get(a["src_map"], 1)
+            # Die n Buchstaben-Glyphen um die Mitte (Ladungsstriche sind flach und zählen nicht)
+            buchstaben = [g for g in glyphen if g[3] - g[1] >= 2.0]
+            nah = sorted(buchstaben, key=lambda g: abs((g[0] + g[2]) / 2 - mitte[0]))[:n]
             naechstes = min(glyphen, key=lambda g: _abstand_box(a["src"], g))
-            if naechstes is not symbol and _abstand_box(a["src"], naechstes) < _abstand_box(a["src"], symbol):
+            symbol = min(nah, key=lambda g: _abstand_box(a["src"], g))
+            if naechstes not in nah and _abstand_box(a["src"], naechstes) < _abstand_box(a["src"], symbol):
                 fehler.append(f"{cid} Schritt {nr} ({step.label}): Pfeil {a['src_map']}→{a['tgt_map']} startet am H")
     assert not fehler, "\n".join(fehler)
 

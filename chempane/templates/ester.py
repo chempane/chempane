@@ -1,4 +1,4 @@
-"""Ester mechanism templates (Fischer esterification).
+"""Ester mechanism templates (Fischer esterification, basic ester hydrolysis).
 
 Die Schritte sind der Substratweg (mechanism_substrate) mit den Beispiel-Substraten — Vorlage und
 eigene Moleküle zeigen dieselbe Folge (Etappe E, 05.11.2026: Protonentransfer, Wasser als OH₂⁺).
@@ -18,4 +18,15 @@ FISCHER_ESTER_TEMPLATE = MechanismTemplate(
     steps=build_steps("fischer_ester", ["CC(=O)O", "CO"]),
 )
 
+ESTER_HYDROLYSIS_BASE_TEMPLATE = MechanismTemplate(
+    id="ester_hydrolysis_base",
+    name="Basic ester hydrolysis (saponification)",
+    example="ethyl acetate + hydroxide",
+    category="ester",
+    substrate_pattern="[CX3:1](=[OX1:2])[OX2:4][CX4]",
+    nucleophile_pattern="[OX1H1-]",
+    steps=build_steps("ester_hydrolysis_base", ["CC(=O)OCC", "[OH-]"]),
+)
+
 register(FISCHER_ESTER_TEMPLATE)
+register(ESTER_HYDROLYSIS_BASE_TEMPLATE)

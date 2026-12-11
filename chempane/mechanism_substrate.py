@@ -23,7 +23,7 @@ from rdkit.Chem import rdChemReactions, rdCIPLabeler
 
 from chempane.mechanism import CurvedArrow, MechanismStep
 
-FAMILIES = ("sn2", "sn1", "fischer_ester")
+FAMILIES = ("sn2", "sn1", "fischer_ester", "addition_hx", "e2", "e1", "ester_hydrolysis_base")
 
 # Unterstützungsgrenze je Familie, ein Satz — steht wörtlich in Fehlermeldungen.
 SUPPORT = {
@@ -33,6 +33,14 @@ SUPPORT = {
             "an alcohol or one of the SN2 anions; allylic halides are not drawn."),
     "fischer_ester": ("Fischer esterification draws one carboxylic acid (a single COOH) with one "
                       "primary or secondary alcohol."),
+    "addition_hx": ("HX addition draws one alkene with a single, unconjugated C=C and HCl, HBr or HI; "
+                    "the carbocation must be secondary, tertiary or benzylic and must not rearrange."),
+    "e2": ("E2 draws one alkyl chloride, bromide or iodide with a β-hydrogen and one strong base, "
+           "hydroxide or an alkoxide (RO⁻)."),
+    "e1": ("E1 draws one tertiary or secondary benzylic alkyl chloride, bromide or iodide with a β-hydrogen "
+           "in water or one alcohol (water if no solvent is given); allylic halides are not drawn."),
+    "ester_hydrolysis_base": ("Basic ester hydrolysis draws one alkyl ester R–CO–O–R′ (not a lactone) "
+                              "with hydroxide (OH⁻, NaOH or KOH)."),
 }
 
 # Map-IDs des Reaktionszentrums — identisch mit den Vorlagen, damit die Pfeile gleich bleiben.
@@ -836,6 +844,696 @@ def _deprotonate(mol: Chem.Mol) -> Chem.Mol:
     return _sanitize(rw)
 
 
+# --- Addition von HX an Alkene, Eliminierung E2/E1 (11.12.2026) ------------------------------
+# Quellen (gegengelesen 11.12.2026):
+# - IUPAC Gold Book „Markownikoff rule“ (M03707, doi:10.1351/goldbook.M03707), „Saytzeff rule“
+#   (S05481, doi:10.1351/goldbook.S05481, PAC 1994, 66, 1077, S. 1162) und „Hofmann rule“
+#   (H02830, PAC 1994, 66, 1077, S. 1121).
+# - OpenStax *Organic Chemistry* (McMurry, 2023): 7.7 (HBr + 2-Methylpropen in zwei Schritten
+#   über das Carbeniumion, Abb. 7.8), 7.8 (Markownikoff; gleich substituierte Enden → Gemisch),
+#   11.7 (Zaitsev), 11.8 (E2: ein Schritt, OH⁻/RO⁻, antiperiplanar), 11.10 (E1: Ionisierung, dann
+#   Verlust von H⁺; SN1 und E1 laufen zusammen), 11.12 (primär: SN2, E2 nur mit sperriger Base;
+#   sekundär + starke Base: E2 überwiegt; tertiär neutral: SN1 + E1).
+# - Sperrige Base → Hofmann-Produkt: X. Liu, *Organic Chemistry I* (LibreTexts/KPU), 8.1.
+# - Peroxid-Effekt nur bei HBr: W. Reusch, *Virtual Textbook of Organic Chemistry* (LibreTexts),
+#   „Addition of Radicals to Alkenes“.
+# Die Bezeichnungen E1/E2 stehen NICHT im IUPAC-Glossar PAC 1994, 66, 1077 — es schließt die
+# Mechanismus-Symbole (SN1 usw.) ausdrücklich aus; sie folgen OpenStax 11.7/11.8/11.10.
+
+# Map-IDs: CB = β-C (E1/E2) bzw. das Alken-C, das bei der HX-Addition das H bekommt; HB = dessen
+# reagierendes H; H_CB = weitere H am β-C, als Atome gezeichnet (ein gezeichnetes H heißt: alle
+# H dieses Atoms gezeichnet, tests/test_mechanism_substrate.py).
+CB, HB = 11, 12
+H_CB = (13, 14)
+
+_HX_SYMBOLS = ("Cl", "Br", "I")
+_C_EQ_C = Chem.MolFromSmarts("[#6;!a]=[#6;!a]")
+_C_TRIPLE = Chem.MolFromSmarts("[#6]#[#6]")
+
+
+def _is_hx(mol: Chem.Mol) -> bool:
+    if mol.GetNumAtoms() != 1:
+        return False
+    atom = mol.GetAtomWithIdx(0)
+    return atom.GetSymbol() in _HX_SYMBOLS and atom.GetFormalCharge() == 0 and atom.GetTotalNumHs() == 1
+
+
+def _cation_rank(mol: Chem.Mol, c_idx: int) -> int:
+    """Stabilität eines Kations am Atom c: je C-Nachbar 1, ein aromatischer Nachbar zählt doppelt
+    (benzylisch ≈ tertiär). Das ist die Reihenfolge, die OpenStax 7.9/11.5 angibt — kein Energiewert."""
+    return sum(2 if n.GetIsAromatic() else 1 for n in mol.GetAtomWithIdx(c_idx).GetNeighbors()
+               if n.GetAtomicNum() == 6)
+
+
+def _shift_would_help(mol: Chem.Mol, c_idx: int, skip: int) -> bool:
+    """Würde eine 1,2-H- oder 1,2-Methylverschiebung das sekundäre Kation an c verbessern?"""
+    for n in mol.GetAtomWithIdx(c_idx).GetNeighbors():
+        if n.GetIdx() == skip or n.GetAtomicNum() != 6 or n.GetIsAromatic():
+            continue
+        carbons = [m for m in n.GetNeighbors() if m.GetAtomicNum() == 6]
+        if n.GetTotalNumHs() and (len(carbons) >= 3 or any(m.GetIsAromatic() for m in carbons)):
+            return True  # Hydridverschiebung → tertiäres bzw. benzylisches Kation
+        if not n.GetTotalNumHs() and len(carbons) == 4:
+            return True  # Methylverschiebung → tertiäres Kation
+    return False
+
+
+def _clear_stereo_around(rw: Chem.RWMol, idxs: tuple[int, ...]) -> None:
+    """E/Z-Angabe einer Doppelbindung zwischen idxs und die Richtungsbindungen daneben löschen."""
+    for bond in rw.GetBonds():
+        if bond.GetBeginAtomIdx() in idxs or bond.GetEndAtomIdx() in idxs:
+            bond.SetBondDir(Chem.BondDir.NONE)
+            bond.SetStereo(Chem.BondStereo.STEREONONE)
+    for i in idxs:
+        rw.GetAtomWithIdx(i).SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
+
+
+def _stereogenic(mol: Chem.Mol, map_id: int) -> bool:
+    return any(idx == _idx(mol, map_id) for idx, _ in Chem.FindMolChiralCenters(
+        unmapped(mol), includeUnassigned=True, useLegacyImplementation=False))
+
+
+def _alkene_and_hx(frags: list[_Frag]):
+    hx = [f for f in frags if _is_hx(f.mol)]
+    if not hx:
+        raise UnsupportedSubstrates("no hydrogen halide (HCl, HBr or HI) among the substrates; "
+                                    "HF and water are not drawn")
+    if len(hx) > 1:
+        raise UnsupportedSubstrates("more than one hydrogen halide; pass exactly one hydrogen halide")
+    others = [f for f in frags if f is not hx[0]]
+    alkenes = [f for f in others if f.mol.HasSubstructMatch(_C_EQ_C)]
+    if not alkenes:
+        raise UnsupportedSubstrates("needs an alkene (one C=C double bond); alkynes and arenes are not drawn")
+    if len(alkenes) > 1:
+        raise UnsupportedSubstrates("more than one alkene among the substrates; pass exactly one")
+    alkene = alkenes[0]
+    unused = [f.label for f in others if f is not alkene]
+    if unused:
+        raise UnsupportedSubstrates(f"'{unused[0]}' has no role in this mechanism")
+    mol = alkene.mol
+    hits = mol.GetSubstructMatches(_C_EQ_C)
+    if len(hits) > 1 or mol.HasSubstructMatch(_C_TRIPLE):
+        if any(mol.GetBondBetweenAtoms(*h).GetIsConjugated() for h in hits):
+            raise UnsupportedSubstrates(
+                "conjugated double bonds — the allylic cation adds the halide at either end "
+                "(1,2- and 1,4-addition); that is not drawn")
+        raise UnsupportedSubstrates("the alkene has more than one C=C or C≡C; pass one with exactly one C=C")
+    a, b = hits[0]
+    for i in (a, b):
+        atom = mol.GetAtomWithIdx(i)
+        if any(n.GetAtomicNum() != 6 for n in atom.GetNeighbors()):
+            raise UnsupportedSubstrates(
+                "the C=C carbons must carry only carbon and hydrogen (no enol ether, vinyl halide or enamine)")
+        if any(n.GetIdx() not in (a, b) and not n.GetIsAromatic()
+               and any(bd.GetBondTypeAsDouble() > 1 for bd in n.GetBonds()) for n in atom.GetNeighbors()):
+            raise UnsupportedSubstrates(
+                "conjugated double bonds — the allylic cation adds the halide at either end "
+                "(1,2- and 1,4-addition); that is not drawn")
+    return alkene, a, b, hx[0]
+
+
+def _addition_product(alkene: Chem.Mol, c_idx: int, cb_idx: int, x_sym: str) -> str:
+    """Produkt-SMILES ohne Maps (Vergleich der beiden Orientierungen)."""
+    rw = Chem.RWMol(alkene)
+    _clear_stereo_around(rw, (c_idx, cb_idx))
+    rw.GetBondBetweenAtoms(c_idx, cb_idx).SetBondType(Chem.BondType.SINGLE)
+    x = rw.AddAtom(Chem.Atom(x_sym))
+    rw.AddBond(c_idx, x, Chem.BondType.SINGLE)
+    for atom in rw.GetAtoms():
+        atom.SetNoImplicit(False)
+        atom.SetNumExplicitHs(0)
+    mol = rw.GetMol()
+    Chem.SanitizeMol(mol)
+    return Chem.MolToSmiles(unmapped(mol), isomericSmiles=False)
+
+
+def _addition_hx(frags: list[_Frag]) -> list[MechanismStep]:
+    alkene, a, b, hx = _alkene_and_hx(frags)
+    mol = alkene.mol
+    x_sym = hx.mol.GetAtomWithIdx(0).GetSymbol()
+    ra, rb = _cation_rank(mol, a), _cation_rank(mol, b)
+    if max(ra, rb) <= 1:
+        raise UnsupportedSubstrates("both ends of the C=C would give a primary carbocation; that is not drawn")
+    if ra == rb and _addition_product(mol, a, b, x_sym) != _addition_product(mol, b, a, x_sym):
+        raise UnsupportedSubstrates(
+            "both C=C carbons carry the same number of alkyl groups, so H adds to either end and a "
+            "mixture of two products forms; that is not drawn")
+    # Markownikoff (Gold Book M03707): das Kation entsteht am stabileren Ende, H geht ans andere
+    c_idx, cb_idx = (a, b) if ra >= rb else (b, a)
+    if max(ra, rb) == 2 and _shift_would_help(mol, c_idx, cb_idx):
+        raise UnsupportedSubstrates(
+            "the secondary carbocation would rearrange by a 1,2-hydride or 1,2-methyl shift to a more "
+            "stable one (carbocation rearrangement); that is not drawn")
+
+    alk_m, hx_m = _assign_maps([(mol, {c_idx: C, cb_idx: CB}), (hx.mol, {0: X})])
+    hx_m = _explicit_h(hx_m, X, HB)
+
+    # Kation: π-Bindung wird einfach, CB trägt das neue H (implizit — kein Pfeil zeigt mehr darauf)
+    rw = Chem.RWMol(alk_m)
+    c, cb = _idx(rw, C), _idx(rw, CB)
+    n_c, n_cb = rw.GetAtomWithIdx(c).GetTotalNumHs(), rw.GetAtomWithIdx(cb).GetTotalNumHs()
+    _clear_stereo_around(rw, (c, cb))
+    rw.GetBondBetweenAtoms(c, cb).SetBondType(Chem.BondType.SINGLE)
+    _set_hs(rw.GetAtomWithIdx(cb), n_cb + 1, 0)
+    _set_hs(rw.GetAtomWithIdx(c), n_c, +1)
+    cation = _sanitize(rw)
+    halide = Chem.MolFromSmiles(f"[{x_sym}-:{X}]")
+    both = Chem.RWMol(Chem.CombineMols(cation, halide))
+    both.AddBond(_idx(both, C), _idx(both, X), Chem.BondType.SINGLE)
+    _set_hs(both.GetAtomWithIdx(_idx(both, C)), n_c, 0)
+    both.GetAtomWithIdx(_idx(both, X)).SetFormalCharge(0)
+    product = _sanitize(both)
+
+    label = "Product (Markovnikov orientation)"
+    if _stereogenic(product, C):
+        label += ", racemic"
+
+    # Lage: C=C waagrecht (C rechts im Ursprung, CB links), H–X senkrecht über der Bindung. Liegen
+    # C und CB in einem Ring, sitzt der Ring unten (Winkel 300°/240°), oben bleibt frei für H–X.
+    c_subs = _neighbours(alk_m, C, exclude=(CB,))
+    cb_subs = _neighbours(alk_m, CB, exclude=(C,))
+    c_angles, cb_angles = _sp2_slots(alk_m, c_subs, [300, 60], C, CB), _sp2_slots(alk_m, cb_subs, [240, 120], CB, C)
+    frame = {C: (0.0, 0.0), CB: (-1.0, 0.0), **c_angles,
+             **{m: (p[0] - 1.0, p[1]) for m, p in cb_angles.items()}}
+    return [
+        MechanismStep(
+            label="Reactants: the π bond attacks H–X",
+            molecules=[_smi(alk_m), _smi(hx_m)],
+            arrows=[
+                CurvedArrow(source=(CB, "bond_to", C), target=(HB, "atom"), style="full"),
+                CurvedArrow(source=(HB, "bond_to", X), target=(X, "atom"), style="full"),
+            ],
+            anchors=[frame, {HB: (-0.5, 1.6), X: (-0.5, 2.6)}],
+        ),
+        MechanismStep(
+            label="Carbocation (intermediate): the halide attacks",
+            molecules=[_smi(cation), _smi(halide)],
+            arrows=[CurvedArrow(source=(X, "lone_pair"), target=(C, "atom"), style="full")],
+            anchors=[frame, {X: (2.2, 0.0)}],
+        ),
+        MechanismStep(label=label, molecules=[_smi(product)], arrows=[],
+                      anchors=[{**frame, X: (1.0, 0.0)}]),
+    ]
+
+
+def _one_halide(frags: list[_Frag]) -> tuple[_Frag, int, int]:
+    """Genau ein Alkylhalogenid mit genau einer Abgangsgruppe: (Fragment, Index C, Index X)."""
+    halides = [f for f in frags if f.mol.HasSubstructMatch(_HALIDE)]
+    if not halides:
+        if any(f.mol.HasSubstructMatch(_C_F) for f in frags):
+            raise UnsupportedSubstrates("fluoride is not a leaving group here; use an alkyl chloride, bromide or iodide")
+        if any(f.mol.HasSubstructMatch(_ANY_C_HALOGEN) for f in frags):
+            raise UnsupportedSubstrates("needs an alkyl halide (Cl, Br or I on an sp3 carbon); aryl and vinyl "
+                                        "halides are not drawn")
+        raise UnsupportedSubstrates("no alkyl halide (Cl, Br or I on an sp3 carbon) among the substrates")
+    if len(halides) > 1:
+        raise UnsupportedSubstrates("more than one alkyl halide among the substrates; pass exactly one")
+    matches = halides[0].mol.GetSubstructMatches(_HALIDE)
+    if len(matches) > 1:
+        raise UnsupportedSubstrates("the substrate has more than one leaving group; pass a halide with exactly one")
+    return halides[0], matches[0][0], matches[0][1]
+
+
+def _beta_carbons(mol: Chem.Mol, c_idx: int, x_idx: int) -> list[int]:
+    """sp³-Nachbar-C mit mindestens einem H (β-H), keine Aromaten."""
+    return [n.GetIdx() for n in mol.GetAtomWithIdx(c_idx).GetNeighbors()
+            if n.GetIdx() != x_idx and n.GetAtomicNum() == 6 and not n.GetIsAromatic()
+            and n.GetTotalNumHs() > 0 and all(b.GetBondType() == Chem.BondType.SINGLE for b in n.GetBonds())]
+
+
+def _alkene_from(mol: Chem.Mol, c_idx: int, cb_idx: int, x_idx: int) -> tuple[str, int, bool]:
+    """Eliminierungsprodukt Cα=Cβ: (SMILES ohne Stereo, Zahl der C-Substituenten am C=C, konjugiert)."""
+    rw = Chem.RWMol(mol)
+    _clear_stereo_around(rw, (c_idx, cb_idx))
+    rw.GetBondBetweenAtoms(c_idx, cb_idx).SetBondType(Chem.BondType.DOUBLE)
+    rw.RemoveAtom(x_idx)
+    for atom in rw.GetAtoms():
+        atom.SetNoImplicit(False)
+        atom.SetNumExplicitHs(0)
+        atom.SetAtomMapNum(0)
+    alkene = rw.GetMol()
+    Chem.SanitizeMol(alkene)
+    ends = (c_idx - (c_idx > x_idx), cb_idx - (cb_idx > x_idx))
+    subs = [n for i in ends for n in alkene.GetAtomWithIdx(i).GetNeighbors()
+            if n.GetIdx() not in ends and n.GetAtomicNum() == 6]
+    conj = any(n.GetIsAromatic() or any(b.GetBondTypeAsDouble() > 1 for b in n.GetBonds()) for n in subs)
+    return Chem.MolToSmiles(alkene, isomericSmiles=False), len(subs), conj
+
+
+def _choose_beta(mol: Chem.Mol, c_idx: int, x_idx: int, hofmann: bool = False) -> tuple[int, bool]:
+    """β-C nach Saytzeff (Gold Book S05481: das stabilste, meist höher substituierte Alken) oder
+    Hofmann (H02830: das am wenigsten substituierte). (Index, ob es eine Wahl zwischen
+    verschiedenen Alkenen gab). Gleichstand zweier verschiedener Alkene → Gemisch, nicht gezeichnet."""
+    betas = _beta_carbons(mol, c_idx, x_idx)
+    if not betas:
+        raise UnsupportedSubstrates(
+            "no β-hydrogen: the carbons next to the C–X carbon carry no hydrogen (or are aromatic), "
+            "so no alkene can form")
+    options = {}
+    for b in betas:
+        smi, n_sub, conj = _alkene_from(mol, c_idx, b, x_idx)
+        options.setdefault(smi, (b, n_sub, conj))
+    rank = (lambda o: (-o[1],)) if hofmann else (lambda o: (o[1], o[2]))
+    best = max(rank(o) for o in options.values())
+    winners = [o for o in options.values() if rank(o) == best]
+    if len(winners) > 1:
+        raise UnsupportedSubstrates(
+            "two different alkenes with the same substitution can form, so a mixture results; that is not drawn")
+    return winners[0][0], len(options) > 1
+
+
+E2_BASES = ("hydroxide", "alkoxide")
+
+
+def _e2(frags: list[_Frag]) -> list[MechanismStep]:
+    substrate, c_idx, x_idx = _one_halide(frags)
+    others = [f for f in frags if f is not substrate]
+    bases = [(f, hit) for f in others if (hit := _match_nucleophile(f.mol, ANIONIC_NUCLEOPHILES))
+             and hit[0].startswith(E2_BASES)]
+    if not bases:
+        raise UnsupportedSubstrates(
+            "E2 here needs a strong base, hydroxide or an alkoxide (RO⁻); weakly basic nucleophiles "
+            "(CN⁻, I⁻, N₃⁻ …) substitute instead, and water or an alcohol go by E1")
+    if len(bases) > 1:
+        raise UnsupportedSubstrates("more than one base among the substrates; pass exactly one")
+    base, (base_name, o_idx) = bases[0]
+    unused = [f.label for f in others if f is not base]
+    if unused:
+        raise UnsupportedSubstrates(f"'{unused[0]}' has no role in this mechanism")
+    mol = substrate.mol
+    bulky = _bulky(base.mol, o_idx)
+    cb_idx, choice = _choose_beta(mol, c_idx, x_idx, hofmann=bulky)
+    _refuse_stereo_elimination(mol, c_idx, cb_idx)
+
+    sub_m, base_m = _assign_maps([(mol, {c_idx: C, x_idx: X, cb_idx: CB}), (base.mol, {o_idx: NU})])
+    sub_h, h_maps = _all_h_drawn(sub_m, CB)
+    products = _eliminate(sub_h, h_maps)
+    alkene, halide = _frag_with(products, C), _frag_with(products, X)
+    base_h = _protonate(base_m, NU)
+
+    label = "Products"
+    if choice:
+        label += (" (Hofmann: less substituted alkene)" if bulky else " (Saytzeff: more substituted alkene)")
+    frame, h_anchor = _elimination_frame(sub_h, h_maps)
+    hb = h_anchor[HB]
+    return [
+        MechanismStep(
+            label="Reactants: concerted E2, H and X anti-periplanar",
+            molecules=[_smi(sub_h), _smi(base_m)],
+            arrows=[
+                CurvedArrow(source=(NU, "lone_pair"), target=(HB, "atom"), style="full"),
+                CurvedArrow(source=(CB, "bond_to", HB), target=(C, "bond_to", CB), style="full"),
+                CurvedArrow(source=(C, "bond_to", X), target=(X, "atom"), style="full"),
+            ],
+            anchors=[{**frame, **h_anchor}, _tail(base_m, NU, (hb[0] - 1.3, hb[1] + 0.8), -1.0)],
+        ),
+        MechanismStep(
+            label=label,
+            molecules=[_smi(alkene), _smi(base_h), _smi(halide)],
+            arrows=[],
+            anchors=[_alkene_frame(alkene, 150.0, frame), {}, {}],
+        ),
+    ]
+
+
+def _e1_inputs(frags: list[_Frag]):
+    """Halogenid (tertiär oder sekundär benzylisch) und Lösungsmittel (Wasser/Alkohol; ohne Angabe Wasser)."""
+    substrate, c_idx, x_idx = _one_halide(frags)
+    others = [f for f in frags if f is not substrate]
+    if any(_match_nucleophile(f.mol, ANIONIC_NUCLEOPHILES) for f in others):
+        raise UnsupportedSubstrates(
+            "E1 is drawn with water or an alcohol as the weak base (solvolysis); with a strong base such "
+            "as OH⁻ or RO⁻ use e2")
+    solvents = [(f, hit) for f in others if (hit := _match_nucleophile(f.mol, NEUTRAL_NUCLEOPHILES))]
+    if len(solvents) > 1:
+        raise UnsupportedSubstrates("more than one solvent among the substrates; pass water or one alcohol")
+    unused = [f.label for f in others if not solvents or f is not solvents[0][0]]
+    if unused:
+        raise UnsupportedSubstrates(f"'{unused[0]}' has no role in this mechanism")
+    solvent, o_idx = (solvents[0][0], solvents[0][1][1]) if solvents else (_Frag("water", Chem.MolFromSmiles("O")), 0)
+    mol = substrate.mol
+    n_c, benzylic, allylic = _carbon_class(mol, c_idx, x_idx)
+    if allylic:
+        raise UnsupportedSubstrates(
+            "allylic halide — the allyl cation is delocalised and can lose H⁺ next to either end; "
+            "that is not drawn")
+    if n_c < 3 and not (benzylic and n_c == 2):
+        raise UnsupportedSubstrates(
+            "E1 needs a tertiary or a secondary benzylic halide (a stabilised carbocation); "
+            "for other halides use e2 with a strong base")
+    return substrate, c_idx, x_idx, solvent, o_idx
+
+
+def _e1(frags: list[_Frag]) -> list[MechanismStep]:
+    substrate, c_idx, x_idx, solvent, o_idx = _e1_inputs(frags)
+    mol = substrate.mol
+    cb_idx, choice = _choose_beta(mol, c_idx, x_idx)
+    sub_m, solv_m = _assign_maps([(mol, {c_idx: C, x_idx: X, cb_idx: CB}), (solvent.mol, {o_idx: BASE})])
+
+    parts = _cut(sub_m, C, X, {C: +1, X: -1})
+    cation, halide = _frag_with(parts, C), _frag_with(parts, X)
+    cation, h_maps = _all_h_drawn(cation, CB)
+    # Verlust von H⁺: HB geht ans Lösungsmittel, Cα=Cβ, übrige H am Cβ wieder implizit
+    rw = Chem.RWMol(cation)
+    c, cb = _idx(rw, C), _idx(rw, CB)
+    n_c = rw.GetAtomWithIdx(c).GetTotalNumHs()
+    rw.GetBondBetweenAtoms(c, cb).SetBondType(Chem.BondType.DOUBLE)
+    _set_hs(rw.GetAtomWithIdx(c), n_c, 0)
+    rw.RemoveAtom(_idx(rw, HB))
+    alkene = _sanitize(rw)
+    for h in h_maps[1:]:
+        alkene = _implicit_h(alkene, h)
+    solv_h = _protonate(solv_m, BASE)
+
+    # Lage: Cβ am Kation oben (90°), HB rechts oben am Cβ, das Lösungsmittel rechts darunter. Liegt
+    # Cα–Cβ im Ring, liegt der Ring unten (Cβ 330°, anderer Ringnachbar 210°), HB ebenfalls auf 30°.
+    ring = _ring_mates(sub_m, C, CB)
+    rest = [m for m in _neighbours(sub_m, C, exclude=(X, CB)) if m != ring.get(C)]
+    if ring:
+        tetra = {C: (0.0, 0.0), X: (1.0, 0.0), CB: _ray(270), ring[C]: _ray(150), **_fan(rest, [90])}
+        planar = {C: (0.0, 0.0), CB: _ray(330), ring[C]: _ray(210), **_fan(rest, [90])}
+        cb_angle, hb_dir, other_dirs, ring_dir = 330.0, 30.0, [330.0, 90.0], 270.0
+    else:
+        tetra = {C: (0.0, 0.0), X: (1.0, 0.0), CB: _ray(90), **_fan(rest, [180, 270])}
+        planar = {C: (0.0, 0.0), CB: _ray(90), **_fan(rest, [210, 330])}
+        cb_angle, hb_dir, other_dirs, ring_dir = 90.0, 30.0, [150.0, 90.0], None
+    cbp = _ray(cb_angle)
+    at = lambda d: (cbp[0] + _ray(d)[0], cbp[1] + _ray(d)[1])  # noqa: E731
+    planar[HB] = at(hb_dir)
+    if ring:
+        planar[ring[CB]] = at(ring_dir)
+    cb_rest = _heavy_first(cation, [m for m in _neighbours(cation, CB, exclude=(C, *h_maps))
+                                    if m != ring.get(CB)]) + list(h_maps[1:])
+    for m, d in zip(cb_rest, other_dirs):
+        planar[m] = at(d)
+    hb = planar[HB]
+    # Lösungsmittel rechts unter dem HB: sein O-Paar greift von unten an, der Pfeilschwanz sitzt über
+    # dem O — unter „H₂O“ hinge er am tiefgestellten „2“ (wie im SN1-Deprotonierungsschritt)
+    solv_anchor = _tail(solv_m, BASE, (hb[0] + 1.4, hb[1] - 0.7), 1.0)
+
+    label = "Products" + (" (Saytzeff: more substituted alkene)" if choice else "")
+    return [
+        MechanismStep(
+            label="Reactants: the leaving group departs",
+            molecules=[_smi(sub_m), _smi(solv_m)],
+            arrows=[CurvedArrow(source=(C, "bond_to", X), target=(X, "atom"), style="full")],
+            anchors=[tetra, {}],
+        ),
+        MechanismStep(
+            label="Carbocation (intermediate): the solvent removes a β-H",
+            molecules=[_smi(cation), _smi(solv_m), _smi(halide)],
+            arrows=[
+                CurvedArrow(source=(BASE, "lone_pair"), target=(HB, "atom"), style="full"),
+                CurvedArrow(source=(CB, "bond_to", HB), target=(C, "bond_to", CB), style="full"),
+            ],
+            anchors=[planar, solv_anchor, {}],
+        ),
+        MechanismStep(
+            label=label,
+            molecules=[_smi(alkene), _smi(solv_h), _smi(halide)],
+            arrows=[],
+            anchors=[_alkene_frame(alkene, cb_angle, planar), {}, {}],
+        ),
+    ]
+
+
+# --- Basische Esterhydrolyse (Verseifung, B_AC2), 11.12.2026 ----------------------------------
+# Quellen: OpenStax *Organic Chemistry* 21.6 (OH⁻ addiert an C=O → tetraedrisches Intermediat →
+# Alkoxid geht → die Säure wird zum Carboxylat deprotoniert; ¹⁸O-Markierung; Aufgabe 21-16 zur
+# Irreversibilität). B_AC2 (Ingold-Symbol): R. D. Guthrie, IUPAC-Empfehlungen 1988, PAC 1989, 61,
+# 23–56, einfaches Beispiel 1.7: A_N + D_N entspricht dort B_AC2, wenn Hydroxid am Carbonyl-C
+# eines Esters das Alkoxid ersetzt.
+
+# Acyl-C mit C- oder H-Nachbar (kein Carbonat), Alkoxy-O an sp³-C (kein Anhydrid, kein Arylester)
+_ESTER = Chem.MolFromSmarts("[CX3;$([CX3][#6]),$([CX3H1]):1](=[OX1:2])[OX2:4][CX4]")
+_ANY_ESTER = Chem.MolFromSmarts("[CX3](=[OX1])[OX2][#6]")
+_HYDROXIDE = Chem.MolFromSmarts("[OX1H1-]")
+
+
+def _ester_inputs(frags: list[_Frag]):
+    esters = [f for f in frags if f.mol.HasSubstructMatch(_ANY_ESTER)]
+    if not esters:
+        raise UnsupportedSubstrates("no ester (R–CO–O–R′) among the substrates")
+    if len(esters) > 1:
+        raise UnsupportedSubstrates("more than one ester among the substrates; pass exactly one ester")
+    ester = esters[0]
+    if len(ester.mol.GetSubstructMatches(_ANY_ESTER)) > 1:
+        raise UnsupportedSubstrates("the substrate has more than one ester group; pass a molecule with one ester")
+    hits = ester.mol.GetSubstructMatches(_ESTER)
+    if not hits:
+        raise UnsupportedSubstrates(
+            "needs an alkyl ester R–CO–O–CR′₃ (alkoxy oxygen on an sp3 carbon); aryl esters, carbonates "
+            "and anhydrides are not drawn")
+    c1, o2, o4 = hits[0][:3]
+    if ester.mol.GetBondBetweenAtoms(c1, o4).IsInRing():
+        raise UnsupportedSubstrates("a lactone (cyclic ester) opens to one molecule; that is not drawn")
+    if ester.mol.HasSubstructMatch(_ACID):
+        raise UnsupportedSubstrates(
+            "the substrate also carries a free carboxylic acid, which hydroxide deprotonates first; "
+            "pass an ester without one")
+    others = [f for f in frags if f is not ester]
+    bases = [f for f in others if f.mol.HasSubstructMatch(_HYDROXIDE)]
+    if not bases:
+        raise UnsupportedSubstrates(
+            "basic ester hydrolysis needs hydroxide (OH⁻, e.g. NaOH or KOH); an alkoxide gives "
+            "transesterification and neutral water is far too slow — neither is drawn")
+    if len(bases) > 1:
+        raise UnsupportedSubstrates("more than one hydroxide among the substrates; pass it once")
+    unused = [f.label for f in others if f is not bases[0]]
+    if unused:
+        raise UnsupportedSubstrates(f"'{unused[0]}' has no role in this mechanism")
+    o3 = bases[0].mol.GetSubstructMatch(_HYDROXIDE)[0]
+    return ester, (c1, o2, o4), bases[0], o3
+
+
+def _ester_hydrolysis(frags: list[_Frag]) -> list[MechanismStep]:
+    ester, (c1, o2, o4), base, o3 = _ester_inputs(frags)
+    ester_m, oh = _assign_maps([
+        (ester.mol, {c1: C_ACID, o2: O_CARBONYL, o4: O_ALCOHOL}),
+        (base.mol, {o3: O_HYDROXY}),
+    ])
+    # 1) OH⁻ addiert an C=O → tetraedrisches Alkoxid (O⁻ am früheren Carbonyl-O)
+    rw = Chem.RWMol(Chem.CombineMols(ester_m, oh))
+    c, oc, oh_i = _idx(rw, C_ACID), _idx(rw, O_CARBONYL), _idx(rw, O_HYDROXY)
+    rw.AddBond(c, oh_i, Chem.BondType.SINGLE)
+    rw.GetBondBetweenAtoms(c, oc).SetBondType(Chem.BondType.SINGLE)
+    _set_hs(rw.GetAtomWithIdx(oc), 0, -1)
+    _set_hs(rw.GetAtomWithIdx(oh_i), 1, 0)
+    tetra = _sanitize(rw)
+    # 2) C=O bildet sich zurück, das Alkoxid geht: Carbonsäure (H am O3 als Atom) + R′O⁻
+    rw = Chem.RWMol(tetra)
+    c, oc, oa = _idx(rw, C_ACID), _idx(rw, O_CARBONYL), _idx(rw, O_ALCOHOL)
+    rw.GetBondBetweenAtoms(c, oc).SetBondType(Chem.BondType.DOUBLE)
+    _set_hs(rw.GetAtomWithIdx(oc), 0, 0)
+    rw.RemoveBond(c, oa)
+    _set_hs(rw.GetAtomWithIdx(oa), 0, -1)
+    parts = list(Chem.GetMolFrags(_sanitize(rw), asMols=True))
+    acid = _explicit_h(_frag_with(parts, C_ACID), O_HYDROXY, H_MOVING)
+    alkoxide = _frag_with(parts, O_ALCOHOL)
+    # 3) Protonentransfer Säure → Alkoxid: Carboxylat + Alkohol (das treibt die Reaktion zu Ende)
+    pair = _move_h(Chem.CombineMols(acid, alkoxide), H_MOVING, O_HYDROXY, O_ALCOHOL)
+    rw = Chem.RWMol(pair)
+    _set_hs(rw.GetAtomWithIdx(_idx(rw, O_HYDROXY)), 0, -1)
+    _set_hs(rw.GetAtomWithIdx(_idx(rw, O_ALCOHOL)), 0, 0)
+    pair = _implicit_h(_sanitize(rw), H_MOVING)
+    parts = list(Chem.GetMolFrags(pair, asMols=True))
+    carboxylate, alcohol = _frag_with(parts, C_ACID), _frag_with(parts, O_ALCOHOL)
+
+    # Lage: Acylrest links, C=O oben rechts (60°), O–R′ unten rechts (300°); OH⁻ greift von rechts an.
+    # Tetraeder: R links, O⁻ oben, OH rechts, OR′ unten. Säure: OH unten rechts mit dem H nach rechts,
+    # das Alkoxid rechts daneben, sein O dem H zugewandt.
+    rest = _neighbours(ester_m, C_ACID, exclude=(O_CARBONYL, O_ALCOHOL))
+    r = {rest[0]: (-1.0, 0.0)} if rest else {}
+    o_low = _ray(300)
+    trigonal = {C_ACID: (0.0, 0.0), **r, O_CARBONYL: _ray(60), O_ALCOHOL: o_low,
+                **_tail(ester_m, O_ALCOHOL, o_low, 1.0, exclude=(C_ACID,), tilt=60)}
+    tetra_anchor = {C_ACID: (0.0, 0.0), **r, O_CARBONYL: (0.0, 1.0), O_HYDROXY: (1.0, 0.0),
+                    O_ALCOHOL: (0.0, -1.0), **_tail(tetra, O_ALCOHOL, (0.0, -1.0), 1.0, exclude=(C_ACID,), tilt=30)}
+    hm = (o_low[0] + 1.0, o_low[1])
+    acid_anchor = {C_ACID: (0.0, 0.0), **r, O_CARBONYL: _ray(60), O_HYDROXY: o_low, H_MOVING: hm}
+    alk_anchor = _tail(alkoxide, O_ALCOHOL, (hm[0] + 1.1, hm[1]), 1.0, tilt=-30)
+    carb_anchor = {C_ACID: (0.0, 0.0), **r, O_CARBONYL: _ray(60), O_HYDROXY: o_low}
+    return [
+        MechanismStep(
+            label="Reactants: hydroxide adds to the C=O",
+            molecules=[_smi(ester_m), _smi(oh)],
+            arrows=[
+                CurvedArrow(source=(O_HYDROXY, "lone_pair"), target=(C_ACID, "atom"), style="full"),
+                CurvedArrow(source=(C_ACID, "bond_to", O_CARBONYL), target=(O_CARBONYL, "atom"), style="full"),
+            ],
+            anchors=[trigonal, {O_HYDROXY: (2.1, 0.0)}],
+        ),
+        MechanismStep(
+            label="Tetrahedral intermediate: the alkoxide leaves",
+            molecules=[_smi(tetra)],
+            arrows=[
+                CurvedArrow(source=(O_CARBONYL, "lone_pair"), target=(C_ACID, "bond_to", O_CARBONYL),
+                            style="full"),
+                CurvedArrow(source=(C_ACID, "bond_to", O_ALCOHOL), target=(O_ALCOHOL, "atom"), style="full"),
+            ],
+            anchors=[tetra_anchor],
+        ),
+        MechanismStep(
+            label="Carboxylic acid + alkoxide: proton transfer",
+            molecules=[_smi(acid), _smi(alkoxide)],
+            arrows=[
+                CurvedArrow(source=(O_ALCOHOL, "lone_pair"), target=(H_MOVING, "atom"), style="full"),
+                CurvedArrow(source=(H_MOVING, "bond_to", O_HYDROXY), target=(O_HYDROXY, "atom"), style="full"),
+            ],
+            anchors=[acid_anchor, alk_anchor],
+        ),
+        MechanismStep(
+            label="Products: carboxylate + alcohol (irreversible)",
+            molecules=[_smi(carboxylate), _smi(alcohol)],
+            arrows=[],
+            anchors=[carb_anchor, {}],
+        ),
+    ]
+
+
+SAPONIFICATION_NOTES = [
+    "Basic ester hydrolysis is called saponification; with an ester carbonyl and hydroxide it is the "
+    "BAC2 mechanism (base-promoted, acyl–oxygen cleavage, bimolecular).",
+    "It is irreversible: the carboxylic acid formed is deprotonated by the alkoxide (or OH⁻) to the "
+    "carboxylate, which no longer reacts with the alcohol, so one full equivalent of base is consumed. "
+    "The free acid appears only after acidic work-up.",
+]
+
+
+def _bulky(base: Chem.Mol, o_idx: int) -> bool:
+    """tert-Alkoxid (O an einem C mit drei C-Nachbarn): sperrige Base."""
+    o = base.GetAtomWithIdx(o_idx)
+    return any(sum(1 for m in n.GetNeighbors() if m.GetAtomicNum() == 6) == 3 for n in o.GetNeighbors())
+
+
+def _refuse_stereo_elimination(mol: Chem.Mol, c_idx: int, cb_idx: int) -> None:
+    """Fälle, in denen die antiperiplanare Geometrie das Produkt festlegt — nicht gezeichnet."""
+    tagged = [i for i in (c_idx, cb_idx)
+              if mol.GetAtomWithIdx(i).GetChiralTag() != Chem.ChiralType.CHI_UNSPECIFIED]
+    if cb_idx in tagged:
+        raise UnsupportedSubstrates(
+            "the β-carbon is a stereocentre, so the anti-periplanar geometry fixes E/Z of the alkene; "
+            "that is not worked out here")
+    for ring in Chem.GetSymmSSSR(mol):
+        if c_idx in ring and any(mol.GetAtomWithIdx(i).GetChiralTag() != Chem.ChiralType.CHI_UNSPECIFIED
+                                 for i in ring):
+            raise UnsupportedSubstrates(
+                "a ring with stereocentres: H and X must be trans-diaxial, which can override Saytzeff "
+                "(menthyl chloride); that is not drawn")
+
+
+def _all_h_drawn(mol: Chem.Mol, map_id: int) -> tuple[Chem.Mol, list[int]]:
+    """Alle H am Atom map_id als gemappte Atome: das erste ist HB (Pfeilziel), dann H_CB."""
+    n = mol.GetAtomWithIdx(_idx(mol, map_id)).GetTotalNumHs()
+    maps = [HB, *H_CB][:n]
+    for h in maps:
+        mol = _explicit_h(mol, map_id, h)
+    return mol, maps
+
+
+def _eliminate(sub_h: Chem.Mol, h_maps: list[int]) -> list[Chem.Mol]:
+    """Cα–X bricht (X⁻), HB geht, Cα=Cβ; die übrigen gezeichneten H am Cβ werden wieder implizit."""
+    rw = Chem.RWMol(sub_h)
+    c, cb, x = _idx(rw, C), _idx(rw, CB), _idx(rw, X)
+    n_c = rw.GetAtomWithIdx(c).GetTotalNumHs()
+    _clear_stereo_around(rw, (c, cb))
+    rw.RemoveBond(c, x)
+    _set_hs(rw.GetAtomWithIdx(x), 0, -1)
+    rw.GetBondBetweenAtoms(c, cb).SetBondType(Chem.BondType.DOUBLE)
+    _set_hs(rw.GetAtomWithIdx(c), n_c, 0)
+    rw.RemoveAtom(_idx(rw, HB))
+    mol = _sanitize(rw)
+    for h in h_maps[1:]:
+        mol = _implicit_h(mol, h)
+    return list(Chem.GetMolFrags(mol, asMols=True))
+
+
+def _ring_mates(mol: Chem.Mol, a: int, b: int) -> dict[int, int]:
+    """Liegt die Bindung a–b in einem Ring: {a: Ringnachbar von a, b: Ringnachbar von b} (Map-IDs)."""
+    ia, ib = _idx(mol, a), _idx(mol, b)
+    for ring in Chem.GetSymmSSSR(mol):
+        if ia in ring and ib in ring:
+            out = {}
+            for centre, other in ((a, ib), (b, ia)):
+                atom = mol.GetAtomWithIdx(_idx(mol, centre))
+                out[centre] = next(n.GetAtomMapNum() for n in atom.GetNeighbors()
+                                   if n.GetIdx() in ring and n.GetIdx() != other)
+            return out
+    return {}
+
+
+def _elimination_frame(sub_h: Chem.Mol, h_maps: list[int]) -> tuple[dict, dict]:
+    """E2-Anker: Cα im Ursprung, Cβ links oben (150°), X am Cα nach unten (270°), HB am Cβ nach oben.
+
+    Zickzack wie im Lehrbuch: H und X liegen auf verschiedenen Seiten der Cα–Cβ-Achse
+    (antiperiplanar, OpenStax 11.8). Weitere Substituenten des Cα auf 30°/90°, des Cβ auf
+    210°/150° — der größte Rest zuerst, damit er im Alken trans zum größten Rest des Cα steht.
+    Liegt Cα–Cβ in einem Ring, liegt der Ring links unten (Cα 270°, Cβ 210°) und X geht auf 30°:
+    trans-diaxial lässt sich flach nicht zeichnen, das sagt der Hinweis (RING_E2_NOTE).
+    """
+    cb = _ray(150)
+    ring = _ring_mates(sub_h, C, CB)
+    frame = {C: (0.0, 0.0), CB: cb, X: _ray(30 if ring else 270)}
+    c_rest = _heavy_first(sub_h, [m for m in _neighbours(sub_h, C, exclude=(X, CB)) if m != ring.get(C)])
+    if ring:
+        frame[ring[C]] = _ray(270)
+    frame.update(_fan(c_rest, [90] if ring else [30, 90]))
+    cb_rest = _heavy_first(sub_h, [m for m in _neighbours(sub_h, CB, exclude=(C, *h_maps)) if m != ring.get(CB)])
+    slots = [150] if ring else [210, 150]
+    if ring:
+        frame[ring[CB]] = (cb[0] + _ray(210)[0], cb[1] + _ray(210)[1])
+    for m, a in zip(cb_rest + list(h_maps[1:]), slots):
+        frame[m] = (cb[0] + _ray(a)[0], cb[1] + _ray(a)[1])
+    return frame, {HB: (cb[0], cb[1] + 1.0)}
+
+
+def _heavy_first(mol: Chem.Mol, maps: list[int]) -> list[int]:
+    """Schwere Substituenten nach Größe des Rests (größter zuerst), H-Atome hinten."""
+    def size(m: int) -> int:
+        atom = mol.GetAtomWithIdx(_idx(mol, m))
+        if atom.GetAtomicNum() == 1:
+            return -1
+        return atom.GetDegree() + sum(n.GetDegree() for n in atom.GetNeighbors())
+    return sorted(maps, key=lambda m: (-size(m), m))
+
+
+def _alkene_frame(alkene: Chem.Mol, cb_angle: float, before: dict) -> dict:
+    """Alken: Cα im Ursprung, Cβ wie zuvor, trigonale Substituenten.
+
+    Jeder Substituent nimmt den freien Platz, der seiner Lage im Bild davor (`before`) am nächsten
+    liegt — Ringnachbarn zuerst, damit der Ring ein Sechseck bleibt; der größte Rest bleibt so
+    trans zum größten Rest des Partners, wie ihn der Rahmen davor gelegt hat.
+    """
+    cb = _ray(cb_angle)
+    back = (cb_angle + 180) % 360
+    frame = {C: (0.0, 0.0), CB: cb}
+    ring = set(_ring_mates(alkene, C, CB).values())
+    for centre, pos, angles, partner in ((C, (0.0, 0.0), [cb_angle - 120, cb_angle + 120], CB),
+                                         (CB, cb, [back - 120, back + 120], C)):
+        slots = [(pos[0] + _ray(a % 360)[0], pos[1] + _ray(a % 360)[1]) for a in angles]
+        subs = sorted(_neighbours(alkene, centre, exclude=(partner,)), key=lambda m: (m not in ring, m))
+        for m in subs:
+            old = before.get(m, slots[0])
+            best = min(slots, key=lambda q: math.dist(q, old))
+            frame[m] = best
+            slots.remove(best)
+    return frame
+
+
+def _sp2_slots(mol: Chem.Mol, subs: list[int], angles: list[float], centre: int, partner: int
+               ) -> dict[int, tuple[float, float]]:
+    """Substituenten eines Alken-C auf zwei Winkel (relativ zum Atom); ein Ringnachbar, der mit
+    dem Partner-C im selben Ring liegt, bekommt den ersten Winkel (Ring unten)."""
+    ring_first = []
+    c = _idx(mol, centre)
+    p = _idx(mol, partner)
+    for r in Chem.GetSymmSSSR(mol):
+        if c in r and p in r:
+            ring_first = [m for m in subs if _idx(mol, m) in r]
+    order = ring_first + [m for m in subs if m not in ring_first]
+    return {m: _ray(a) for m, a in zip(order, angles)}
+
+
 # --- Konkurrenz durch Eliminierung -------------------------------------------------------
 # Gezeichnet wird nur die Substitution; wo eine Eliminierung ernsthaft konkurriert, sagt das
 # Ergebnis es in einem Satz (Gutachter GELB, Etappe E2: Isopropyliodid + OH⁻, tBuI + iPrOH).
@@ -856,8 +1554,59 @@ def _has_beta_h(mol: Chem.Mol, c_idx: int, x_idx: int) -> bool:
                for n in mol.GetAtomWithIdx(c_idx).GetNeighbors() if n.GetIdx() != x_idx)
 
 
+MARKOVNIKOV_NOTE = ("Markovnikov orientation: H adds to the C=C carbon with more hydrogens, so the halogen "
+                    "ends on the carbon that carries the more stable carbocation.")
+PEROXIDE_NOTE = ("With peroxides present, HBr adds by a radical chain in the opposite (anti-Markovnikov) "
+                 "orientation; that path is not drawn.")
+
+
+E1_SN1_NOTE = ("SN1 competes: under neutral conditions the solvent also adds to the carbocation, and "
+               "substitution and elimination products form together. Only the elimination is drawn.")
+HOFMANN_NOTE = ("Bulky base: tert-butoxide reaches the less hindered β-hydrogen more easily, so the less "
+                "substituted alkene (Hofmann product) is the main product and is drawn; a small base such as "
+                "ethoxide gives mainly the more substituted alkene (Saytzeff).")
+E2_SN2_PRIMARY_NOTE = ("SN2 competes and is usually the main pathway: a primary halide with a small base such as "
+                       "OH⁻ or RO⁻ mostly substitutes; E2 dominates with a bulky base. Only the elimination is drawn.")
+E2_SN2_SECONDARY_NOTE = ("SN2 competes: a secondary halide with a strong base gives mainly the alkene, some "
+                         "substitution product forms as well. Only the elimination is drawn.")
+RING_E2_NOTE = ("In a cyclohexane ring, H and the leaving group must both be axial (trans-diaxial) for the "
+                "anti-periplanar geometry; the flat drawing does not show the chair.")
+
+
+def _e2_notes(frags: list[_Frag]) -> list[str]:
+    substrate, c_idx, x_idx = _one_halide(frags)
+    base = next(f for f in frags if f is not substrate)
+    o_idx = _match_nucleophile(base.mol, ANIONIC_NUCLEOPHILES)[1]
+    mol = substrate.mol
+    bulky = _bulky(base.mol, o_idx)
+    cb_idx, choice = _choose_beta(mol, c_idx, x_idx, hofmann=bulky)
+    notes = []
+    if bulky and choice:
+        notes.append(HOFMANN_NOTE)
+    n_c = sum(1 for n in mol.GetAtomWithIdx(c_idx).GetNeighbors() if n.GetAtomicNum() == 6)
+    if n_c == 1 and not bulky:
+        notes.append(E2_SN2_PRIMARY_NOTE)
+    elif n_c == 2:
+        notes.append(E2_SN2_SECONDARY_NOTE)
+    if mol.GetBondBetweenAtoms(c_idx, cb_idx).IsInRing():
+        notes.append(RING_E2_NOTE)
+    return notes
+
+
 def competition_notes(reaction_type: str, smiles_list: list[str]) -> list[str]:
-    """Hinweise auf eine konkurrierende Eliminierung ([] = keine); Eingaben wie build_steps."""
+    """Hinweise zum gezeichneten Weg (Konkurrenz, Orientierung; [] = keine); Eingaben wie build_steps."""
+    if reaction_type == "addition_hx":
+        _alkene, _a, _b, hx = _alkene_and_hx(_fragments(smiles_list))
+        # Peroxid-Effekt nur bei HBr (Reusch, Virtual Textbook: für HCl und HI ist ein Kettenschritt endotherm)
+        return [MARKOVNIKOV_NOTE] + ([PEROXIDE_NOTE] if hx.mol.GetAtomWithIdx(0).GetSymbol() == "Br" else [])
+    if reaction_type == "e2":
+        return _e2_notes(_fragments(smiles_list))
+    if reaction_type == "e1":
+        _e1_inputs(_fragments(smiles_list))
+        return [E1_SN1_NOTE]
+    if reaction_type == "ester_hydrolysis_base":
+        _ester_inputs(_fragments(smiles_list))
+        return list(SAPONIFICATION_NOTES)
     if reaction_type not in ("sn1", "sn2"):
         return []
     substrate, c_idx, x_idx, nuc, nuc_name, nu_idx = _halide_and_nucleophile(_fragments(smiles_list),
@@ -876,7 +1625,8 @@ def competition_notes(reaction_type: str, smiles_list: list[str]) -> list[str]:
     return []
 
 
-_BUILDERS = {"sn2": _sn2, "sn1": _sn1, "fischer_ester": _fischer}
+_BUILDERS = {"sn2": _sn2, "sn1": _sn1, "fischer_ester": _fischer, "addition_hx": _addition_hx, "e2": _e2, "e1": _e1,
+             "ester_hydrolysis_base": _ester_hydrolysis}
 
 
 def build_steps(reaction_type: str, smiles_list: list[str]) -> list[MechanismStep]:

@@ -1,6 +1,7 @@
 // Platzhalter aus `toolinput`: Claude hat das Tool aufgerufen, das Ergebnis ist
 // noch unterwegs (Namensauflösung kostet Sekunden). Statt „Waiting for data…“
 // zeigt das Panel, was die Argumente schon hergeben. Reine Funktion.
+import { FAMILY_LABEL } from "./mechanismFamilies.js";
 
 const str = (v) => (typeof v === "string" ? v.trim() : "");
 const list = (v) => (Array.isArray(v) ? v.map(str).filter(Boolean) : []);
@@ -19,7 +20,7 @@ export function placeholderFromInput(args) {
   }
   if (str(a.reaction_type)) {
     const subs = list(a.substrates);
-    const kind = str(a.reaction_type) === "fischer_ester" ? "Fischer esterification" : str(a.reaction_type).toUpperCase();
+    const kind = FAMILY_LABEL[str(a.reaction_type)] || str(a.reaction_type).toUpperCase();
     return { title: `${kind} mechanism${subs.length ? `: ${subs.join(" + ")}` : ""}`, items: [] };
   }
   if (str(a.spectrum_type)) return { title: str(a.title) || `${str(a.spectrum_type)} spectrum`, items: [] };

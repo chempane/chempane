@@ -73,7 +73,7 @@ def test_generate_mechanism_specific_step():
 
 
 def test_generate_mechanism_unknown_type():
-    with pytest.raises(ValueError, match="Unknown mechanism 'nonexistent'.*fischer_ester, sn1, sn2"):
+    with pytest.raises(ValueError, match="Unknown mechanism 'nonexistent'.*addition_hx, e1, e2, ester_hydrolysis_base, fischer_ester, sn1, sn2"):
         generate_mechanism(
             reaction_type="nonexistent",
             substrates=["CCBr"],
@@ -135,6 +135,10 @@ def test_title_names_the_textbook_example_when_it_falls_back(monkeypatch):
 @pytest.mark.parametrize("reaction_type, example", [
     ("sn1", "2-bromo-2-methylpropane + water"),
     ("fischer_ester", "acetic acid + methanol"),
+    ("e2", "2-bromo-2-methylpropane + ethoxide"),
+    ("e1", "2-chloro-2-methylpropane + water"),
+    ("addition_hx", "2-methylpropene + hydrogen bromide"),
+    ("ester_hydrolysis_base", "ethyl acetate + hydroxide"),
 ])
 def test_every_template_names_its_drawn_example(reaction_type, example):
     from chempane.templates import get_template
@@ -164,8 +168,12 @@ def test_title_names_the_users_substances(monkeypatch):
     ("sn2", ["C[C@@H](Br)CC", "[C-]#N"], 3),
     ("sn1", ["CC(C)(C)Cl", "O"], 6),
     ("fischer_ester", ["CCC(=O)O", "CCO"], 8),
+    ("e2", ["CC(Br)CC", "CC[O-]"], 2),
+    ("e1", ["CC(C)(C)Cl", "O"], 3),
+    ("addition_hx", ["CC=C", "Br"], 3),
+    ("ester_hydrolysis_base", ["CC(=O)OCC", "[OH-]"], 4),
 ])
-def test_three_families_draw_real_substrates(reaction_type, substrates, n):
+def test_families_draw_real_substrates(reaction_type, substrates, n):
     result = generate_mechanism(reaction_type, substrates)
     assert result.substrates_drawn is True
     assert len(result.steps) == n
@@ -217,6 +225,8 @@ def test_description_names_the_limit_of_each_family():
     doc = generate_mechanism.__doc__
     assert "e.g." not in doc
     assert "primary or secondary" in doc and "tertiary or benzylic" in doc
+    for limit in ("β-H", "secondary benzylic", "Markovnikov", "rearranging", "alkyl ester"):
+        assert limit in doc, limit
     assert "they are not drawn" not in doc
     assert "Not this tool for" in doc
 
@@ -332,3 +342,12 @@ def test_payload_nennt_konkurrenz_und_gleichgewicht():
     assert generate_mechanism("sn2", ["CI", "[OH-]"]).notes == []
     vorlage = generate_mechanism("fischer_ester", [])
     assert vorlage.reversible is True  # auch das Lehrbuchbeispiel ist ein Gleichgewicht
+
+
+@pytest.mark.parametrize("reaction_type", ["e2", "e1", "addition_hx", "ester_hydrolysis_base"])
+def test_new_families_fall_back_to_the_textbook_example_without_substrates(reaction_type):
+    """Ohne Substrate zeichnet jede neue Familie ihr Lehrbuchbeispiel, ohne Fehler (11.12.2026)."""
+    result = generate_mechanism(reaction_type, [])
+    assert result.substrates_drawn is False
+    assert "textbook example" in result.name
+    assert result.steps and all("<svg" in s.svg for s in result.steps)

@@ -228,9 +228,10 @@ cases:
     expect: generate_reaction
     forbidden: [generate_mechanism]
     why: >
-      Die Mechanismus-Galerie kennt nur SN1, SN2 und Fischer-Ester (Entscheid
-      30.10.2026). Alles andere ist die Nettogleichung — sonst kommt ein
-      Fehler oder ein falsches Lehrbuchbild.
+      Die Mechanismus-Galerie kennt nur ihre Familien (Entscheid 30.10.2026;
+      seit 11.12.2026 SN1, SN2, E1, E2, HX-Addition, Fischer-Ester, Verseifung).
+      Alles andere ist die Nettogleichung — sonst kommt ein Fehler oder ein
+      falsches Lehrbuchbild.
 
   - id: mechanism-diels-alder-no-arrows
     prompt: "Mechanismus der Diels-Alder-Reaktion"
@@ -238,12 +239,54 @@ cases:
     forbidden: [generate_mechanism]
     why: >
       Desktop-Abnahme 05.11.2026: Das Wort „Mechanismus" ohne Zeichen-Verb fuer
-      eine Reaktion ausserhalb der drei Familien. Der Fall ging richtig zu
-      generate_reaction, aber die Antwort verschwieg, dass Pfeilmechanismen nur
-      fuer SN1, SN2 und Fischer-Veresterung gezeichnet werden. Das Fallformat
-      prueft nur den tool_use-Block, nicht den Antworttext — ob die Antwort die
-      drei Familien nennt, bleibt Handtest (Zaunsatz in generate_reaction,
-      erzwungen von test_generate_reaction_says_which_mechanisms_are_drawn).
+      eine Reaktion ausserhalb der Familien. Der Fall ging richtig zu
+      generate_reaction, aber die Antwort verschwieg, welche Pfeilmechanismen
+      gezeichnet werden. Das Fallformat prueft nur den tool_use-Block, nicht den
+      Antworttext — ob die Antwort die Familien nennt, bleibt Handtest (Zaunsatz
+      in generate_reaction, erzwungen von
+      test_generate_reaction_says_which_mechanisms_are_drawn).
+
+  - id: mechanism-e2
+    prompt: "Zeig mir mit Elektronenpfeilen, wie 2-Brombutan mit Natriumethanolat eliminiert (E2)"
+    expect: generate_mechanism
+    forbidden: [generate_reaction, generate_energy_profile]
+    why: >
+      Neue Familie e2 (11.12.2026): Pfeile in einem konzertierten Schritt, nicht
+      die Nettogleichung und nicht das Energieprofil (sn2_e2 kennt E2 auch).
+
+  - id: mechanism-e1
+    prompt: "Wie läuft die E1-Eliminierung von tert-Butylchlorid in Wasser Schritt für Schritt ab?"
+    expect: generate_mechanism
+    forbidden: [generate_reaction, generate_energy_profile]
+    why: >
+      Neue Familie e1 (11.12.2026): „Schritt für Schritt“ meint die Pfeile über
+      das Carbeniumion, nicht die Vorlage sn1_e1 des Energieprofils.
+
+  - id: mechanism-hx-addition
+    prompt: "Erklär mir mit Pfeilen, warum HBr an Propen nach Markownikow addiert"
+    expect: generate_mechanism
+    forbidden: [generate_reaction, generate_molecule]
+    why: >
+      Neue Familie addition_hx (11.12.2026): eine Warum-Frage zur Regioselektivität
+      ist eine Mechanismusfrage — das stabilere Kation ist die Erklärung.
+
+  - id: mechanism-saponification
+    prompt: "Zeig mir den Mechanismus der Verseifung von Ethylacetat mit Natronlauge"
+    expect: generate_mechanism
+    forbidden: [generate_reaction, calculate_content]
+    why: >
+      Neue Familie ester_hydrolysis_base (11.12.2026). „Verseifung“ steht auch in
+      der Verseifungszahl (calculate_content, Profil pharma) — hier ist der
+      Mechanismus gemeint, nicht die Kennzahl eines Fetts.
+
+  - id: mechanism-bromine-addition-no-arrows
+    prompt: "Mechanismus der Bromaddition an Cyclohexen"
+    expect: generate_reaction
+    forbidden: [generate_mechanism]
+    why: >
+      Nahe an addition_hx, aber Br₂ statt HX (Bromonium-Ion): keine Familie von
+      generate_mechanism. Die Nettogleichung, und die Antwort sagt, dass der
+      Pfeilmechanismus nicht gezeichnet wird.
 
   - id: draw-3d-explicit
     prompt: "Zeig mir Methan als drehbares 3D-Modell"
@@ -620,8 +663,8 @@ cases:
     why: >
       „Was entsteht" klingt nach Prosa, meint aber eine Gleichung. Ohne
       diesen Fall bleibt generate_reaction ein Tool fuer Zeichenauftraege.
-      Bewusst eine Reaktion ausserhalb der drei Mechanismus-Familien (SN1, SN2,
-      Fischer-Veresterung) — sonst gewinnt generate_mechanism, siehe naechster Fall.
+      Bewusst eine Reaktion ausserhalb der Mechanismus-Familien (Br₂ ist kein
+      HX) — sonst gewinnt generate_mechanism, siehe naechster Fall.
 
   - id: esterification-in-conversation
     prompt: "Wie laeuft die Veresterung von Essigsaeure mit Ethanol ab?"

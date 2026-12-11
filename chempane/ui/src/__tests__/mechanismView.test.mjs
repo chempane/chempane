@@ -64,6 +64,11 @@ test("Untertitel: lesbare Familie und Schrittzahl statt des Rohwerts, ohne den T
   assert.equal(sub({ name: "Nucleophilic Substitution (SN2) — X", reaction_type: "sn2" }), "One concerted step · 3 views");
   assert.equal(sub({ name: "Fischer esterification — A + B", reaction_type: "fischer_ester", reversible: true }), "3 steps · each step an equilibrium");
   assert.equal(sub({ name: "Test", reaction_type: "fischer_ester" }), "Fischer esterification · 3 steps");
+  assert.equal(sub({ name: "Test", reaction_type: "e2" }), "E2 · One concerted step · 3 views");
+  assert.equal(sub({ name: "Elimination (E2) — A + B", reaction_type: "e2" }), "One concerted step · 3 views");
+  assert.equal(sub({ name: "Test", reaction_type: "e1" }), "E1 · 3 steps");
+  assert.equal(sub({ name: "Test", reaction_type: "addition_hx" }), "HX addition · 3 steps");
+  assert.equal(sub({ name: "Test", reaction_type: "ester_hydrolysis_base" }), "Basic ester hydrolysis · 3 steps");
   assert.equal(sub({}), "3 steps", "unbekannte Familie: nur die Schrittzahl");
 });
 

@@ -58,6 +58,24 @@ Output fixes. No tool, schema or panel change.
   `sn1_e1`, `sn2_e2`, `catalysis`), marked "schematic, not to scale". `catalyzed_energies` adds a catalyzed
   path that must start and end at the same levels. The SN1 and SN2 mechanism panels get an **Energy profile**
   button. The default profile now registers 19 tools (14 with a panel), `full` 26.
+- Four more mechanism families in `generate_mechanism` (new `reaction_type` values, no new tool), each drawn
+  with the user's substrates and checked for atom and charge balance in every step:
+  - `e2`: an alkyl halide with a β-hydrogen and hydroxide or an alkoxide, one concerted step with H and X
+    anti-periplanar; the more substituted alkene (Saytzeff), with *tert*-butoxide the less substituted one
+    (Hofmann, with a note). A note names the SN2 competition for primary and secondary halides.
+  - `e1`: a tertiary or secondary benzylic halide in water or an alcohol; ionization, then the solvent
+    removes a β-H. A note names the SN1 competition.
+  - `addition_hx`: an alkene with HCl, HBr or HI; the π bond takes the proton, the halide attacks the more
+    stable carbocation (Markovnikov). Ethene, conjugated dienes, cations that would rearrange and alkenes that
+    give a mixture are refused with the reason. For HBr a note names the radical path with peroxides.
+  - `ester_hydrolysis_base`: an alkyl ester with hydroxide; tetrahedral intermediate, loss of the alkoxide,
+    proton transfer to carboxylate and alcohol. Notes name saponification, B<sub>AC</sub>2 and why it runs to
+    completion.
+
+  The panel labels the new families, treats E2 like SN2 (views of one concerted step) and offers an **Energy
+  profile** button for E1 and E2. A molecule panel offers an **E2 mechanism** button for an alkyl halide with
+  a β-hydrogen, a **Saponification mechanism** button for an alkyl ester and an **HBr addition mechanism**
+  button for a hydrocarbon with one C=C. The `practice_mechanism` prompt knows all seven families.
 
 ### Fixed
 

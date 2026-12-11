@@ -1093,6 +1093,41 @@ try {
   await gallery.screenshot({ path: join(tmpdir(), "panel-host-wave1-mechanisms.png") });
   await gallery.close();
 
+  // Vier neue Familien (11.12.2026): echter Server, Schritt vor und zurück, ein Bild je Panel.
+  // Der zweite Stoff steht offline im Titel (_SIMPLE_SPECIES); der erste kommt von PubChem.
+  // MECH_SHOTS=<ordner> legt die Panelbilder dort ab.
+  const mechShots = process.env.MECH_SHOTS || tmpdir();
+  mkdirSync(mechShots, { recursive: true });
+  const wave2 = await browser.newPage({ viewport: { width: 530, height: 600 } });
+  await wave2.setContent('<body style="margin:0"></body>');
+  await wave2.addScriptTag({ path: out });
+  await wave2.exposeFunction("__callTool", (req) => client.callTool(req));
+  for (const [type, substrates, partner, count, concerted] of [
+    ["e2", ["CC(Br)CC", "CC[O-]"], "ethoxide", 2, true],
+    ["e1", ["CC(C)(C)Cl", "O"], "water", 3, false],
+    ["addition_hx", ["CC=C", "Br"], "hydrogen bromide", 3, false],
+    ["ester_hydrolysis_base", ["CC(=O)OCC", "[OH-]"], "hydroxide", 4, false],
+  ]) {
+    const f = await mount(wave2, "generate_mechanism", { reaction_type: type, substrates });
+    await f.getByRole("tab", { name: "Overview", exact: true }).waitFor();
+    const body = await f.locator("body").innerText();
+    check(!body.includes("textbook example") && body.includes(partner), `${type}: Titel nennt die gezeichneten Substrate`);
+    check(await f.locator("svg path").count() > 0 && body.includes("Reactants"), `${type}: Übersicht mit gezeichneten Strukturen`);
+    const item = concerted ? "View" : "Step";
+    await f.getByRole("tab", { name: concerted ? "Views" : "Step by step", exact: true }).click();
+    await f.getByText(`${item} 1 / ${count}`, { exact: true }).waitFor();
+    const first = await f.locator(".mech-step-svg").innerHTML();
+    await f.getByRole("button", { name: "Next", exact: true }).click();
+    await f.getByText(`${item} 2 / ${count}`, { exact: true }).waitFor();
+    check(await f.locator(".mech-step-svg").innerHTML() !== first, `${type}: Weiter zeigt eine andere Zeichnung`);
+    await f.getByRole("button", { name: "Back", exact: true }).click();
+    await f.getByText(`${item} 1 / ${count}`, { exact: true }).waitFor();
+    check(await f.locator(".mech-step-svg").innerHTML() === first, `${type}: Zurück zeigt wieder das erste Bild`);
+    await wave2.waitForTimeout(200);
+    await wave2.locator("iframe").last().screenshot({ path: join(mechShots, `panel-${type}.png`) });
+  }
+  await wave2.close();
+
   const spatial = await browser.newPage({ viewport: { width: 530, height: 560 } });
   await spatial.setContent('<body style="margin:0"></body>');
   await spatial.addScriptTag({ path: out });

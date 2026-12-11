@@ -184,10 +184,11 @@ conditions above and below a forward (→), equilibrium (⇌) or retrosynthetic
 
 <p align="center"><img src="../assets/demo-reaction.gif" alt="Fischer esterification with an equilibrium arrow and conditions above and below it in the chat panel" width="800"></p>
 
-**Mechanisms — three families, drawn with your molecules.** `generate_mechanism`
-draws SN2, SN1 and Fischer esterification with the substrates you name, with
-curved electron-flow arrows and an **Overview**. **Back / Next** navigates
-the **Views** tab for SN2 and **Step by step** for the other mechanisms.
+**Mechanisms — seven families, drawn with your molecules.** `generate_mechanism`
+draws SN2, SN1, E2, E1, HX addition to alkenes, Fischer esterification and basic
+ester hydrolysis with the substrates you name, with curved electron-flow arrows
+and an **Overview**. **Back / Next** navigates the **Views** tab for SN2 and E2
+(one concerted step) and **Step by step** for the other mechanisms.
 SN2 shows one concerted step across views of the reactants, transition state and products. It
 takes a methyl, primary or secondary alkyl halide with one anionic nucleophile
 (OH⁻, CN⁻, I⁻, Br⁻, RO⁻, N₃⁻, RS⁻/HS⁻) and inverts a stereocentre; SN1 takes a
@@ -195,10 +196,17 @@ tertiary or benzylic halide with water, an alcohol or one of those anions (an
 allylic halide is refused: its cation gives two products); Fischer takes one
 carboxylic acid and one primary or secondary alcohol; its steps are joined
 by ⇌ and a second solvent molecule carries the proton instead of a free H⁺.
-When elimination competes (a secondary halide with a strong or bulky base,
-an SN1 cation with a β-hydrogen) a note under the title says so; only the
-substitution is drawn. Anything outside these limits gets an error with the
-reason. Other mechanisms are not available.
+E2 takes an alkyl halide with a β-hydrogen and hydroxide or an alkoxide and
+draws the more substituted alkene (the less substituted one with *tert*-butoxide);
+E1 takes a tertiary or secondary benzylic halide in water or an alcohol; HX
+addition takes one alkene and HCl, HBr or HI and draws the Markovnikov product
+via the more stable carbocation; basic ester hydrolysis takes one alkyl ester
+and hydroxide and ends in carboxylate and alcohol.
+When substitution and elimination compete (a secondary halide with a strong or
+bulky base, an SN1 cation with a β-hydrogen, an E1 cation that the solvent can
+also attack) a note under the title says so; only the requested path is drawn.
+Anything outside these limits gets an error with the reason. Other mechanisms
+are not available.
 
 <p align="center"><img src="../assets/wave1-mechanisms.png" alt="Second step of SN1, SN2 and Fischer esterification, each with curved electron-flow arrows, drawn from the step SVGs that generate_mechanism returns" width="960"></p>
 
@@ -448,9 +456,11 @@ writes its setting to `server.log` at startup ("SMILES lookup: off" or "on").
   curves show the values passed in. They measure nothing; values the model
   supplied from memory need checking. TLC spot `intensity` is a drawing hint,
   not densitometry.
-- **Mechanisms are three families** (SN1, SN2, Fischer esterification), each
-  within a stated substrate limit; allylic halides are refused, because the
-  allyl cation gives two products and drawing one would be wrong.
+- **Mechanisms are seven families** (SN1, SN2, E1, E2, HX addition, Fischer
+  esterification, basic ester hydrolysis), each within a stated substrate limit;
+  allylic halides are refused, because the allyl cation gives two products and
+  drawing one would be wrong, and so are HX additions whose cation would
+  rearrange.
 - **Peptides: the 20 standard residues plus Orn, Nle, Nva, Sar and Abu,
   at most 20 residues.** Above 20 the atom labels shrink below 10 px. Not
   available: disulfide bridges, side-chain (γ/ε) isopeptide links (glutathione

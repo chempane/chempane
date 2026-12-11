@@ -30,6 +30,8 @@ def _ensure_loaded() -> None:
         return
     _loaded = True
     from chempane.templates import (
+        addition,  # noqa: F401
+        elimination,  # noqa: F401
         ester,  # noqa: F401
         substitution,  # noqa: F401
     )

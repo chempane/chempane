@@ -81,6 +81,10 @@ MECHANISMS = {
     "sn1_br": ("sn1", ["CC(C)(C)Br", "O"]),
     "sn1_i": ("sn1", ["CC(C)(C)I", "[OH-]"]),
     "fischer": ("fischer_ester", ["CC(=O)O", "CCO"]),
+    "e2": ("e2", ["CC(Br)CC", "CC[O-]"]),
+    "e1": ("e1", ["CC(C)(C)Cl", "O"]),
+    "addition_hx": ("addition_hx", ["CC=C", "Br"]),
+    "verseifung": ("ester_hydrolysis_base", ["CC(=O)OCC", "[OH-]"]),
 }
 # Bewusst in beiden Schemata gleich: Elektronenpfeile (Rot) und gestrichelte Teilbindungen (Grau).
 _SAME_IN_BOTH = {"#e74c3c", "#999"}

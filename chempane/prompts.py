@@ -24,7 +24,11 @@ from pydantic import Field
 MECHANISMS = {
     "sn1": "SN1",
     "sn2": "SN2",
+    "e1": "E1",
+    "e2": "E2",
+    "addition_hx": "HX addition",
     "fischer_ester": "Fischer esterification",
+    "ester_hydrolysis_base": "basic ester hydrolysis",
 }
 
 
@@ -65,13 +69,14 @@ def study_compound(
 
 def practice_mechanism(
     reaction_type: Annotated[
-        str, Field(description='Mechanism: "sn1", "sn2" or "fischer_ester".')
+        str, Field(description='Mechanism: "sn1", "sn2", "e1", "e2", "addition_hx", "fischer_ester" or '
+                               '"ester_hydrolysis_base".')
     ],
     substrates: Annotated[
         str,
         Field(
-            description="Optional, separated by semicolons or commas: halide and nucleophile, or acid "
-            "and alcohol. Empty = the textbook example."
+            description="Optional, separated by semicolons or commas: halide and nucleophile or base, "
+            "alkene and HBr, acid and alcohol, or ester and hydroxide. Empty = the textbook example."
         ),
     ] = "",
 ) -> str:
@@ -81,7 +86,7 @@ def practice_mechanism(
         # prompt …“ verschluckt — der Nutzer soll lesen, was erlaubt ist.
         raise MCPError(
             INVALID_PARAMS,
-            f"Unknown mechanism '{reaction_type}' — use sn1, sn2 or fischer_ester.",
+            f"Unknown mechanism '{reaction_type}' — use {', '.join(MECHANISMS)}.",
         )
     items = _items(substrates)
     source = f"with {_listing(items)}" if items else "with the textbook example"
@@ -141,8 +146,8 @@ PROMPTS = (
     (study_compound, "Study a compound",
      "Draw a compound, then quiz the user on it with the panel's Study tab."),
     (practice_mechanism, "Practise a mechanism",
-     "Step through an SN1, SN2 or Fischer esterification mechanism, asking for "
-     "each electron move before showing it."),
+     "Step through a curved-arrow mechanism (SN1, SN2, E1, E2, HX addition, Fischer "
+     "esterification, basic ester hydrolysis), asking for each electron move before showing it."),
     (exam_flashcards, "Exam flashcards",
      "Turn a list of compounds into an Anki deck with structure → name cards."),
     (compare_compounds, "Compare compounds",

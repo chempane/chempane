@@ -20,6 +20,9 @@ test("Reaktion, Mechanismus, Spektrum, Protein", () => {
   assert.equal(placeholderFromInput({ reactants: ["A", "B"], products: ["C"] }).title, "A + B → C");
   assert.equal(placeholderFromInput({ reactants: ["A"], products: ["C"], name: "Named" }).title, "Named");
   assert.equal(placeholderFromInput({ reaction_type: "sn2", substrates: ["CBr", "[OH-]"] }).title, "SN2 mechanism: CBr + [OH-]");
+  assert.equal(placeholderFromInput({ reaction_type: "addition_hx", substrates: ["CC=C", "Br"] }).title, "HX addition mechanism: CC=C + Br");
+  assert.equal(placeholderFromInput({ reaction_type: "ester_hydrolysis_base", substrates: ["CCOC(C)=O"] }).title,
+    "Basic ester hydrolysis mechanism: CCOC(C)=O");
   assert.equal(placeholderFromInput({ spectrum_type: "IR", title: "" }).title, "IR spectrum");
   assert.equal(placeholderFromInput({ name: "trastuzumab" }).title, "trastuzumab");
   assert.deepEqual(placeholderFromInput({ structures: ["A", "B"] }).items, ["A", "B"]);

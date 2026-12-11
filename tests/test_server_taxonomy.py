@@ -354,13 +354,13 @@ def test_lookup_rejects_unknown_topic():
         server.lookup("Aspirin", topic="gibtsnicht")
 
 
-# --- Mechanismus außerhalb der drei Familien (Desktop-Abnahme 05.11.2026) ---
+# --- Mechanismus außerhalb der Familien (Desktop-Abnahme 05.11.2026) ---
 #
 # „Mechanismus der Diels-Alder-Reaktion" landete richtig bei generate_reaction,
-# aber die Antwort verschwieg, dass Pfeilmechanismen nur für SN1, SN2 und
-# Fischer-Veresterung gezeichnet werden. Der Rückwärtszaun steht deshalb in
-# generate_reaction selbst — im Vollprofil UND in der MVP-Fassung, die Claude
-# Desktop tatsächlich ausliefert.
+# aber die Antwort verschwieg, welche Pfeilmechanismen gezeichnet werden. Der
+# Rückwärtszaun steht deshalb in generate_reaction selbst — im Vollprofil UND in
+# der MVP-Fassung, die Claude Desktop tatsächlich ausliefert. Seit 11.12.2026
+# sieben Familien (E1, E2, HX-Addition, basische Esterhydrolyse dazu).
 
 
 @pytest.mark.parametrize("profile", ["full", "mvp"])
@@ -370,7 +370,8 @@ def test_generate_reaction_says_which_mechanisms_are_drawn(profile):
     else:
         desc = server._MVP_SUMMARIES["generate_reaction"]
     flat = " ".join(desc.split())
-    assert "only for SN1, SN2 and Fischer esterification" in flat, flat
+    assert ("only for SN1, SN2, E1, E2, HX addition to alkenes, Fischer esterification "
+            "and basic ester hydrolysis") in flat, flat
     assert "Diels–Alder" in flat, flat
     assert "arrow mechanism is not drawn" in flat, flat
 

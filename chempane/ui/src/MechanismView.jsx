@@ -11,15 +11,15 @@ import { mechanismContext } from "./utils/modelContext.js";
 import { composeSvg } from "./utils/composeSvg";
 import { naturalHeight, naturalWidth } from "./utils/svgSize";
 import { overviewLayout, ARROW_H, ARROW_W, TILE_PAD } from "./utils/mechanismLayout.js";
+import { FAMILY_LABEL, concertedKind } from "./utils/mechanismFamilies.js";
 
 // Lesbare Angabe der Familie für den Untertitel (Etappe 5: vorher stand dort der Rohwert „sn2“).
-const FAMILY_LABEL = { sn2: "SN2", sn1: "SN1", fischer_ester: "Fischer esterification" };
 
 /** „SN1 · 3 steps“ — die Familie nur, wenn der Titel sie nicht schon nennt. */
 export function mechanismSubtitle(data, total) {
   const label = FAMILY_LABEL[data.reaction_type];
   const named = label && String(data.name || "").toLowerCase().includes(label.toLowerCase());
-  const count = data.reaction_type === "sn2"
+  const count = concertedKind(data.reaction_type)
     ? `One concerted step · ${total} view${total === 1 ? "" : "s"}`
     : `${total} step${total === 1 ? "" : "s"}`;
   return [label && !named ? label : null, count,
@@ -193,7 +193,7 @@ export const OVERVIEW_CHAT_H = 440;
 
 export default function MechanismView({ data }) {
   const steps = data.steps || [];
-  const concerted = data.reaction_type === "sn2";
+  const concerted = Boolean(concertedKind(data.reaction_type));
   const itemLabel = concerted ? "View" : "Step";
   const [mode, setMode] = useState(data.current_step === 0 ? "overview" : "step");
   const [currentStep, setCurrentStep] = useState(

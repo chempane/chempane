@@ -88,6 +88,18 @@ def _expected(arrows: list[CurvedArrow], h_maps: set[int]) -> Delta:
             key, change = _key(src[0], src[2], h_maps), -1
         elif src[1] == "lone_pair" and dst[1] == "bond_to" and src[0] in (dst[0], dst[2]):
             key, change = _key(dst[0], dst[2], h_maps), +1
+        elif src[1] == "bond_to" and dst[1] == "atom":
+            # Bindungspaar a–b greift ein fremdes Atom an (π-Bindung → H⁺ der HX-Addition): a–b
+            # bricht, die neue Bindung entsteht an a = source[0] — daran hängt die Orientierung
+            # (Markownikoff), deshalb ist die Reihenfolge im Pfeil eine Aussage.
+            for key, change in ((_key(src[0], src[2], h_maps), -1), (_key(src[0], dst[0], h_maps), +1)):
+                delta[key] = delta.get(key, 0) + change
+            continue
+        elif src[1] == "bond_to" and dst[1] == "bond_to" and src[0] in (dst[0], dst[2]):
+            # Bindung → Nachbarbindung (E1/E2: das C–H-Paar wird zur π-Bindung Cα=Cβ)
+            for key, change in ((_key(src[0], src[2], h_maps), -1), (_key(dst[0], dst[2], h_maps), +1)):
+                delta[key] = delta.get(key, 0) + change
+            continue
         else:
             raise AssertionError(f"Pfeilform ohne Bedeutung: {arrow}")
         delta[key] = delta.get(key, 0) + change
@@ -196,4 +208,23 @@ def test_fehlender_pfeil_faellt_auf():
     loss = next(s for s in steps if s.label.startswith("Loss of water"))
     loss.arrows.pop()  # C=O-Rückbildung ohne Pfeil
     with pytest.raises(AssertionError, match="Pfeile sagen"):
+        check_bookkeeping(steps)
+
+
+@pytest.mark.parametrize("rt, subs", [
+    ("addition_hx", ["CC=C", "Br"]),        # π-Bindung → H: vertauscht heißt anti-Markownikow
+    ("e2", ["CC(Br)CC", "CC[O-]"]),          # C–H σ → C=C π: vertauscht teilt der Pfeil kein Atom mehr
+    ("e1", ["CC(C)(C)Cl", "O"]),
+])
+def test_pi_pfeil_vom_falschen_kohlenstoff_faellt_auf(rt, subs):
+    """Die neuen Pfeilformen (11.12.2026) lesen source[0] als das Atom, das die Bindung behält.
+    Vertauschte Enden der Quellbindung müssen rot werden (einmal rot gesehen)."""
+    from chempane.mechanism_substrate import CB
+
+    steps = copy.deepcopy(build_steps(rt, subs))
+    step, i = next((s, k) for s in steps for k, a in enumerate(s.arrows)
+                   if a.source[1] == "bond_to" and a.source[0] == CB)
+    a, _, b = step.arrows[i].source
+    step.arrows[i] = CurvedArrow(source=(b, "bond_to", a), target=step.arrows[i].target, style="full")
+    with pytest.raises(AssertionError, match="Pfeile sagen|Pfeilform ohne Bedeutung"):
         check_bookkeeping(steps)
