@@ -754,3 +754,23 @@ def test_remote_nur_ueber_den_proxy_wenn_verlangt():
 def test_remote_config_liest_proxy_pflicht_aus_der_umgebung(monkeypatch):
     monkeypatch.setenv("CHEMPANE_REMOTE_REQUIRE_PROXY", "1")
     assert RemoteConfig.from_env().require_proxy is True
+
+
+def test_remote_antworten_tragen_sicherheitskoepfe():
+    cfg = RemoteConfig(operator="Erika Mustermann", contact="kontakt-platzhalter", rate_limit_requests=1)
+    headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+    with TestClient(create_remote_app(cfg)) as client:
+        antworten = [
+            client.get("/healthz"),
+            client.get("/privacy"),
+            client.post("/mcp", json=_init_req(), headers=headers),
+            client.post("/mcp", json=_init_req(), headers=headers),  # 429 aus dem Limit
+        ]
+        assert antworten[-1].status_code == 429
+        for antwort in antworten:
+            assert antwort.headers["strict-transport-security"] == "max-age=31536000"
+            assert antwort.headers["x-content-type-options"] == "nosniff"
+        csp = antworten[1].headers["content-security-policy"]
+        # Der Proxy hängt an die Seite ein eigenes Skript zum Entschlüsseln der Kontaktadresse.
+        for teil in ("default-src 'none'", "style-src 'unsafe-inline'", "script-src 'self'", "frame-ancestors 'none'"):
+            assert teil in csp

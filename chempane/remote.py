@@ -1501,6 +1501,22 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
             semaphore.release()
 
     app.add_middleware(BaseHTTPMiddleware, dispatch=pilot_guards)
+
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        if response.headers.get("content-type", "").startswith("text/html"):
+            # 'self' für Skripte: der Proxy ergänzt die Datenschutzseite um sein Skript für die Kontaktadresse.
+            response.headers.setdefault(
+                "Content-Security-Policy",
+                "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; base-uri 'none'; "
+                "frame-ancestors 'none'",
+            )
+        return response
+
+    # Zuletzt hinzugefügt = außen: auch die Abweisungen der Limits tragen die Köpfe.
+    app.add_middleware(BaseHTTPMiddleware, dispatch=security_headers)
     app.state.usage = usage
     return app
 
