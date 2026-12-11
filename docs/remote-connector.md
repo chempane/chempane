@@ -13,8 +13,8 @@ In Claude, open the [Connectors directory](https://claude.ai/customize/connector
 https://mcp.chempane.com/mcp
 ```
 
-No sign-in is required. Once chempane is listed in the Claude directory you can add it from there
-instead.
+No sign-in is required. chempane is also listed as a plugin in the Claude directory: search for
+"chempane" there and add it instead of entering the address.
 
 ## Use it
 

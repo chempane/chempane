@@ -4,23 +4,12 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 this project uses [Semantic Versioning](https://semver.org/).
 
-## [0.12.1] (unreleased)
-
-Output fixes. No tool, schema or panel change.
-
-### Fixed
-
-- Calibration curve: negative slopes and intercepts use a proper minus sign ("y = −0.8 · x + 3.8", "y = 0.8 · x − 0.6") instead of ASCII "-" or "+ -0.6", in the figure, the answer, the read-back line (negative divisor in parentheses) and the LOD/LOQ values.
-- Cubane, adamantane and other cages with only one possible stereoisomer no longer report unspecified stereocentres (cubane showed 8, adamantane 4). Carvone, menthol and other molecules with real open centres are reported as before.
-- Metformin as PubChem writes it (`CN(C)C(=N)N=C(N)N`) no longer reports an open E/Z double bond: the carbon carries two identical NH₂ groups.
-- Stereo variants of bridged rings list only the forms that can exist: camphor shows 2 variants instead
-  of 4, and a bridged ring with a single possible form (varenicline) no longer reports unspecified
-  stereocentres. Fused rings such as decalin keep cis and trans. The order of the variant list is unchanged.
-- A cage next to a real stereocentre no longer adds its bridgeheads to the count: 1-adamantylethanol and
-  rimantadine report 1 unspecified stereocentre instead of 5 and offer their (R) and (S) variants. Bridged rings
-  whose bridgeheads are a real choice (camphor, tropane esters, norbornanol) are reported as before.
-
 ## [Unreleased]
+
+## [0.13.0] — 2026-12-11
+
+New drawing and study features: Newman projections, energy profiles, highlighting, hybridization, atom economy,
+four more mechanism families and a practice mode. Runs in the local server; the hosted connector is unchanged.
 
 ### Added
 
@@ -114,6 +103,15 @@ Output fixes. No tool, schema or panel change.
 - `highlight` on an ambiguous name ("xylene") is no longer dropped: the isomer picker draws the chosen isomer
   with the mark, and the answer tells the model to pass `highlight` along. If the mark does not exist in the
   chosen isomer, the panel draws it without and says so in a line.
+- Calibration curve: negative slopes and intercepts use a proper minus sign ("y = −0.8 · x + 3.8", "y = 0.8 · x − 0.6") instead of ASCII "-" or "+ -0.6", in the figure, the answer, the read-back line (negative divisor in parentheses) and the LOD/LOQ values.
+- Cubane, adamantane and other cages with only one possible stereoisomer no longer report unspecified stereocentres (cubane showed 8, adamantane 4). Carvone, menthol and other molecules with real open centres are reported as before.
+- Metformin as PubChem writes it (`CN(C)C(=N)N=C(N)N`) no longer reports an open E/Z double bond: the carbon carries two identical NH₂ groups.
+- Stereo variants of bridged rings list only the forms that can exist: camphor shows 2 variants instead
+  of 4, and a bridged ring with a single possible form (varenicline) no longer reports unspecified
+  stereocentres. Fused rings such as decalin keep cis and trans. The order of the variant list is unchanged.
+- A cage next to a real stereocentre no longer adds its bridgeheads to the count: 1-adamantylethanol and
+  rimantadine report 1 unspecified stereocentre instead of 5 and offer their (R) and (S) variants. Bridged rings
+  whose bridgeheads are a real choice (camphor, tropane esters, norbornanol) are reported as before.
 
 ## [0.12.0] — 2026-11-24
 

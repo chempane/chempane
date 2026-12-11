@@ -29,8 +29,10 @@ curves.
 - **Interactive, not a picture.** 14 of the 19 tools open a panel in the chat: switch views, pin a functional group, step through a mechanism, rotate a protein.
 - **Drawn on your machine.** RDKit draws every molecule locally. By default a SMILES you type stays there; only its InChIKey, a hash, is looked up.
 - **Made for studying.** A Study tab that covers name and groups, follow-up buttons that ask Claude about what you see, and Anki cards with the structure on the front.
-- **Checked before it ships.** About 10,000 tests, 67 inputs pinned to their InChIKey, and browser host checks. The real Claude Desktop release probe for 0.12.0 is pending.
+- **Checked before it ships.** About 11,000 tests, 67 inputs pinned to their InChIKey, and browser host checks. The real Claude Desktop release probe for 0.13.0 is pending.
 - **Free.** No additional API key, no ChemDraw licence. Apache-2.0; unofficial, not affiliated with Revvity.
+
+**In the Claude directory:** chempane is listed in the plugin directory of Claude (Claude Code, Cowork and the Claude apps). Search for "chempane" there and add it; no install, no sign-in. The directory entry uses the [hosted connector](https://github.com/chempane/chempane/blob/main/docs/remote-connector.md), which draws one compound as an interactive structure. For all tools, install chempane locally:
 
 **Install in Claude Desktop (macOS):** download
 `chemdraw-mcp-<version>.mcpb` from the

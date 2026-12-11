@@ -3,7 +3,7 @@
   "name": "io.github.chempane/chempane",
   "title": "chempane",
   "description": "Interactive chemistry panels for structures, 3D models, proteins, mechanisms, spectra and lab plots.",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "repository": {
     "url": "https://github.com/chempane/chempane",
     "source": "github"
@@ -12,7 +12,7 @@
     {
       "registryType": "pypi",
       "identifier": "chempane",
-      "version": "0.12.1",
+      "version": "0.13.0",
       "transport": {
         "type": "stdio"
       }
