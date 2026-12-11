@@ -36,6 +36,12 @@ Output fixes. No tool, schema or panel change.
   convention instead of hiding it: **lone pair in conjugation** (amide, aniline and pyrrole N, ester and phenol O:
   sp², although counting electron domains gives sp³) and **terminal atoms** (formal label only). Centres with five
   or six bonding partners, metals and single ions get no label; sp³d/sp³d² is not used.
+- `generate_molecule` (local server) adds descriptors computed from the structure without a database: rotatable
+  bonds (Veber count), fraction of sp³ carbons, rings and aromatic rings, and the number of stereocentres. They are
+  part of the answer the model reads; the panel is unchanged.
+- `calculate_solution` gets `topic="yield"` (pharma and full profile): limiting reactant, theoretical yield and,
+  with the mass obtained, percent yield, each step shown. Reactant formulas with their masses, the product formula
+  and optional coefficients; a yield above 100 % is flagged.
 - Atom economy on the reaction balance: `generate_reaction` reports it for the first product (with a retro arrow,
   the target on the left) as a percentage with the working, from the drawn coefficients or, when the equation is
   not balanced as drawn, from the suggested ones. Without a balanced form it says so instead of giving a number.

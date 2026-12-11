@@ -90,6 +90,15 @@ cases:
       generate_molecule (Chips im Panel, mit dem Hinweis auf konjugierte
       freie Elektronenpaare) — keine Datenbankfrage und kein 3D-Modell.
 
+  - id: percent-yield
+    prompt: "Ich habe 2,00 g Salicylsäure mit 5,00 g Acetanhydrid umgesetzt und 2,10 g Aspirin erhalten. Wie hoch ist die Ausbeute?"
+    expect: calculate_solution
+    forbidden: [calculate_content, generate_reaction, generate_scope_table]
+    why: >
+      Ausbeute ist eine Rechnung mit Rechenweg (topic="yield"): limitierendes
+      Edukt, theoretische und prozentuale Ausbeute — keine Gehaltsbestimmung
+      und keine Zeichnung.
+
   - id: atom-economy
     prompt: "Wie hoch ist die Atomökonomie der Veresterung von Essigsäure mit Ethanol zu Ethylacetat?"
     expect: generate_reaction

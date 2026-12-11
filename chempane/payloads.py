@@ -184,6 +184,9 @@ class MoleculePayload(MoleculeCore):
     # Hybridisierung der Schweratome (chempane.hybridization); leer bei
     # Zusatzansichten und Proteinen.
     hybridization: list[HybridizationGroup] = []
+    # Ohne Netz aus der Struktur gerechnet (chempane.descriptors): rotatableBonds
+    # (Veber), fractionSp3 (None ohne C), rings, aromaticRings, stereocenters.
+    descriptors: dict[str, Any] = {}
 
 
 class ProteinPayload(MoleculePayload):

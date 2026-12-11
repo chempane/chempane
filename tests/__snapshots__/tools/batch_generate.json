@@ -282,6 +282,12 @@
             "title": "Cdxml Path",
             "type": "string"
           },
+          "descriptors": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Descriptors",
+            "type": "object"
+          },
           "files": {
             "additionalProperties": {
               "type": "string"

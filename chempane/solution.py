@@ -398,3 +398,102 @@ def mixing_cross(high: float, low: float, target: float, total: float | None = N
         )
 
     return result
+
+
+def reaction_yield(
+    reactants: list[str],
+    masses_g: list[float],
+    product: str,
+    coefficients: list[int] | None = None,
+    actual_g: float | None = None,
+) -> dict:
+    """Limitierendes Edukt, theoretische und prozentuale Ausbeute.
+
+    n = m / M je Edukt; limitierend ist das kleinste n/ν; theoretisch
+    m = (n/ν)_min · ν_Produkt · M_Produkt; Ausbeute = erhalten / theoretisch.
+    `coefficients`: Edukte in ihrer Reihenfolge, dann das Produkt; ohne Angabe
+    alle 1 (Lehrbuch-Stöchiometrie, z. B. Mortimer, Kap. „Stöchiometrie“).
+    """
+    if not reactants:
+        raise ValueError("Give at least one reactant formula.")
+    if len(masses_g) != len(reactants):
+        raise ValueError(
+            f"Give one mass per reactant: {len(reactants)} reactant(s), "
+            f"{len(masses_g)} mass(es)."
+        )
+    if any(m <= 0 for m in masses_g):
+        raise ValueError("Every reactant mass must be greater than 0 g.")
+    factors = list(coefficients) if coefficients else [1] * (len(reactants) + 1)
+    if len(factors) != len(reactants) + 1 or any(f < 1 for f in factors):
+        raise ValueError(
+            "coefficients needs one whole number of 1 or more per reactant and "
+            f"one for the product: expected {len(reactants) + 1}, got {len(factors)}."
+        )
+    if actual_g is not None and actual_g <= 0:
+        raise ValueError("The mass obtained must be greater than 0 g.")
+
+    steps: list[dict] = []
+    extents = []
+    for name, mass, nu in zip(reactants, masses_g, factors):
+        m_molar = molar_mass(name)["mass"]
+        amount = mass / m_molar
+        extents.append(amount / nu)
+        steps.append(
+            _step(
+                f"Amount of {name}",
+                "n = m / M",
+                f"n = {mass:.4g} g / {m_molar:.2f} g/mol",
+                f"{amount * 1000:.4g} mmol",
+                f"Per formula turnover: n / ν = {amount * 1000:.4g} mmol / {nu} = "
+                f"{amount / nu * 1000:.4g} mmol.",
+            )
+        )
+    lowest = min(range(len(reactants)), key=lambda i: extents[i])
+    limiting = reactants[lowest]
+    extent = extents[lowest]
+    nu_p = factors[-1]
+    m_product = molar_mass(product)["mass"]
+    theoretical = extent * nu_p * m_product
+    steps.append(
+        _step(
+            "Limiting reactant",
+            "smallest n / ν",
+            " ; ".join(f"{n}: {e * 1000:.4g} mmol" for n, e in zip(reactants, extents)),
+            limiting,
+            "The reactant with the smallest n / ν is used up first."
+            if len(reactants) > 1 else "",
+        )
+    )
+    steps.append(
+        _step(
+            "Theoretical yield",
+            "m = (n / ν)_min · ν_product · M_product",
+            f"m = {extent * 1000:.4g} mmol · {nu_p} · {m_product:.2f} g/mol",
+            f"{theoretical:.3g} g" if theoretical < 10 else f"{theoretical:.4g} g",
+        )
+    )
+    percent = None
+    notes: list[str] = []
+    if actual_g is not None:
+        percent = 100.0 * actual_g / theoretical
+        steps.append(
+            _step(
+                "Percent yield",
+                "yield = m_obtained / m_theoretical · 100 %",
+                f"yield = {actual_g:.4g} g / {theoretical:.4g} g · 100 %",
+                f"{percent:.1f} %",
+            )
+        )
+        if percent > 100:
+            notes.append(
+                "A yield above 100 % means the product is not pure or not dry "
+                "(solvent, by-product), or a mass or formula is wrong."
+            )
+    return {
+        "limiting": limiting,
+        "theoretical_g": theoretical,
+        "percent": percent,
+        "product": product,
+        "steps": steps,
+        "notes": notes,
+    }

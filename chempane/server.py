@@ -131,7 +131,7 @@ LookupTopic = Literal["properties", "safety", "physical", "biochem", "pathway"]
 
 # Die Rechenarten von `calculate_solution` — dieselbe Begründung.
 SolutionTopic = Literal[
-    "weigh_in", "concentration", "dilution", "mixing", "molar_mass"
+    "weigh_in", "concentration", "dilution", "mixing", "molar_mass", "yield"
 ]
 
 # Bestimmungsmethoden von `calculate_content`. Die Fettkennzahlen und Karl
@@ -750,6 +750,12 @@ def _found_as(resolved) -> str:
     Test-Attrappen liefern schlichte Tupel → "".
     """
     return getattr(resolved, "found_as", "")
+
+
+def _descriptors(mol: Chem.Mol) -> dict:
+    from chempane.descriptors import local_descriptors
+
+    return local_descriptors(mol)
 
 
 def _hybridization(mol: Chem.Mol) -> list:
@@ -1482,6 +1488,7 @@ def generate_molecule(
         properties=properties,
         functionalGroups=groups,
         hybridization=_hybridization(mol),
+        descriptors=_descriptors(mol),
         **_stereo_fields(mol, atoms),
         foundAs=found_as,
         lipinski=lipinski,
@@ -2787,12 +2794,14 @@ def calculate_solution(
     high: float = 0.0,
     low: float = 0.0,
     total: float = 0.0,
+    reactants: list[str] | None = None,
+    reactant_masses_g: list[float] | None = None,
+    coefficients: list[int] | None = None,
 ) -> str:
     """Do the bench maths before an experiment, with the full working shown.
 
-    Answers the questions that come up in front of the balance and returns
-    every step — formula, substituted numbers, result — because the report
-    asks for the working, not just the number.
+    Returns every step — formula, substituted numbers, result — because the
+    report asks for the working, not just the number.
 
     Pick the `topic`:
 
@@ -2806,6 +2815,9 @@ def calculate_solution(
     - "mixing": mixing cross. high, low and target contents in the same unit;
       `total` scales the parts. Diluting with water is low=0.
     - "molar_mass": molar mass with element breakdown; handles hydrates.
+    - "yield": limiting reactant, theoretical and percent yield. reactants
+      (formulas) with reactant_masses_g, the product formula as `substance`;
+      mass_g = product obtained (optional); coefficients if not all 1.
 
     `substance` takes a chemical FORMULA ("NaOH", "CuSO4·5H2O"), not a
     trivial name — without a clean formula pass `molar_mass_g` directly.
@@ -2816,21 +2828,29 @@ def calculate_solution(
 
     Args:
         topic: Which calculation to run — see above.
-        substance: Chemical formula, e.g. "NaOH" or "CuSO4·5H2O".
+        substance: Formula, e.g. "NaOH", "CuSO4·5H2O"; product ("yield").
         concentration: Wanted concentration, mol/L ("weigh_in").
         volume_ml: Volume being prepared, mL.
-        mass_g: Mass actually weighed, g ("concentration").
+        mass_g: Mass weighed ("concentration") or obtained ("yield"), g.
         molar_mass_g: Molar mass in g/mol if there is no usable formula.
         target: Target concentration ("concentration") or content ("mixing").
-        stock_concentration: c₁ ("dilution").
-        stock_volume_ml: V₁ ("dilution").
-        final_concentration: c₂ ("dilution").
-        final_volume_ml: V₂ ("dilution").
-        high: Content of the stronger component ("mixing").
-        low: Content of the weaker component, 0 for water ("mixing").
-        total: Total amount wanted ("mixing").
+        coefficients: Reactants in order, then the product ("yield").
     """
     from chempane import solution as sol
+
+    if topic == "yield":
+        r = sol.reaction_yield(
+            reactants=_require(reactants, "the reactant formulas (reactants)", topic),
+            masses_g=_require(reactant_masses_g, "the reactant masses (reactant_masses_g)", topic),
+            product=_require(substance, "the product formula (substance)", topic),
+            coefficients=coefficients,
+            actual_g=mass_g or None,
+        )
+        theory = f"{r['theoretical_g']:.3g} g" if r["theoretical_g"] < 10 else f"{r['theoretical_g']:.4g} g"
+        headline = f"Theoretical yield {theory} of {r['product']}; limiting reactant: {r['limiting']}"
+        if r["percent"] is not None:
+            headline += f"; yield {r['percent']:.1f} %"
+        return _format_calculation("Reaction yield", headline + ".", r["steps"], r["notes"])
 
     if topic == "molar_mass":
         data = sol.molar_mass(_require(substance, "a substance formula", topic))
@@ -2929,7 +2949,7 @@ def calculate_solution(
 
     raise ValueError(
         f"Unknown topic '{topic}' — pick one of: weigh_in, concentration, "
-        "dilution, mixing, molar_mass."
+        "dilution, mixing, molar_mass, yield."
     )
 
 
