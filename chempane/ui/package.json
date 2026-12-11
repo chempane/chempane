@@ -12,6 +12,7 @@
     "test:e2e": "node src/utils/svgToPng.e2e.mjs",
     "test:host": "node src/host/host.e2e.mjs",
     "test:remote": "node src/host/remote.e2e.mjs",
+    "test:remote:tools": "node src/host/remote-tools.e2e.mjs",
     "test:inspector": "node src/host/inspector.e2e.mjs",
     "build:watch": "vite build --watch",
     "readme:gifs": "node src/host/readme-gifs.mjs",

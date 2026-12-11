@@ -2,6 +2,7 @@ import React, { useRef, useState } from "react";
 import Ball3DCanvas from "./components/Ball3DCanvas";
 import Formula from "./components/Formula";
 import ExportPngButton from "./components/ExportPngButton";
+import { canUseTool } from "./utils/remoteTools.js";
 import ExpandButton, { useCanExpand } from "./components/ExpandButton";
 import { fileEntries } from "./components/PanelFooter";
 import { Button, Facts, Panel, PanelFoot, PanelHead, Stage, StageBar } from "./components/Panel";
@@ -48,7 +49,7 @@ export default function Molecule3DView({ data }) {
         { label: "Molar mass", value: mass != null ? `${mass.toFixed(2)} g/mol` : null },
       ]} />
       <PanelFoot files={fileEntries(data.files)}>
-        <ExportPngButton size="sm" filename={`${data.name || "molecule"}-3d`}
+        <ExportPngButton size="sm" filename={`${data.name || "molecule"}-3d`} allowServerSave={canUseTool(data, "save_png")}
           getSvg={() => serializeLiveSvg(viewer.current?.querySelector("svg"))}
           background={() => panelBackground(viewer.current)} />
       </PanelFoot>

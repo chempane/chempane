@@ -1930,7 +1930,22 @@ def generate_titration_curve(
         c_titrant: Titrant (strong base) concentration in mol/L.
         indicator: Optional {"name": "...", "ph_range": [low, high]}.
     """
-    from chempane.ph_plots import render_titration_png, render_titration_svg
+    from chempane.ph_plots import render_titration_png
+
+    payload, kwargs = _titration_figure(substance, pka_values, c_acid, v_acid_ml, c_titrant, indicator)
+    payload.files = write_files(
+        PLOT_DIR / f"titration-{_slugify(substance)}",
+        {"png": render_titration_png(**kwargs), "svg": payload.svg},
+    )
+    return payload
+
+
+def _titration_figure(substance, pka_values, c_acid, v_acid_ml, c_titrant, indicator):
+    """Titrationskurve ohne Dateien: Payload und die Zeichenargumente fürs PNG.
+
+    Geteilt mit dem gehosteten Server (chempane.remote), der nur diesen Teil ruft.
+    """
+    from chempane.ph_plots import render_titration_svg
 
     _check_pka_values(pka_values)
     if min(c_acid, v_acid_ml, c_titrant) <= 0:
@@ -1957,16 +1972,12 @@ def generate_titration_curve(
         indicator=indicator,
     )
     svg = render_titration_svg(**kwargs)
-    files = write_files(
-        PLOT_DIR / f"titration-{_slugify(substance)}",
-        {"png": render_titration_png(**kwargs), "svg": svg},
-    )
-    return PlotPayload(
+    payload = PlotPayload(
         name=substance,
         subtitle="Titration curve — equivalence points, buffer points, indicator",
         svg=svg,
-        files=files,
     )
+    return payload, kwargs
 
 
 @_tool(structured_output=True, meta=_UI_META)
@@ -2107,20 +2118,25 @@ def generate_species_distribution(
         labels: Optional species labels, most protonated first
             (len = len(pka_values) + 1).
     """
-    from chempane.ph_plots import render_species_png, render_species_svg
+    from chempane.ph_plots import render_species_png
+
+    payload = _species_figure(substance, pka_values, labels)
+    payload.files = write_files(
+        PLOT_DIR / f"species-{_slugify(substance)}",
+        {"png": render_species_png(pka_values, labels, substance), "svg": payload.svg},
+    )
+    return payload
+
+
+def _species_figure(substance, pka_values, labels) -> PlotPayload:
+    """Speziesverteilung ohne Dateien (geteilt mit chempane.remote)."""
+    from chempane.ph_plots import render_species_svg
 
     _check_pka_values(pka_values)
-
-    svg = render_species_svg(pka_values, labels, substance)
-    files = write_files(
-        PLOT_DIR / f"species-{_slugify(substance)}",
-        {"png": render_species_png(pka_values, labels, substance), "svg": svg},
-    )
     return PlotPayload(
         name=substance,
         subtitle="Species distribution over pH",
-        svg=svg,
-        files=files,
+        svg=render_species_svg(pka_values, labels, substance),
     )
 
 
@@ -2361,6 +2377,26 @@ def generate_energy_profile(
     """
     from chempane import energy_profile as ep
 
+    payload, kwargs = _energy_profile_figure(
+        energies, labels, template, catalyzed_energies, quantity, unit, title
+    )
+    stem = _slugify(title) if title else _default_slug(
+        "energy-profile", energies, labels, template, catalyzed_energies, quantity, unit
+    )
+    payload.files = write_files(
+        PLOT_DIR / f"energy-profile-{stem}" if title else PLOT_DIR / stem,
+        {"png": ep.render_png(**kwargs), "svg": payload.svg},
+    )
+    return payload
+
+
+def _energy_profile_figure(energies, labels, template, catalyzed_energies, quantity, unit, title):
+    """Energieprofil ohne Dateien: Payload und die Zeichenargumente fürs PNG.
+
+    Geteilt mit dem gehosteten Server (chempane.remote), der nur diesen Teil ruft.
+    """
+    from chempane import energy_profile as ep
+
     if energies is None and template is None:
         raise ValueError(
             "Give energies or a template: energies are the stationary points in order "
@@ -2465,21 +2501,13 @@ def generate_energy_profile(
         )
         subtitle = f"Energy profile — {lead}, {delta_sym} {ep.fmt(a.delta)}{u}"
 
-    svg = ep.render_svg(**kwargs)
-    stem = _slugify(title) if title else _default_slug(
-        "energy-profile", energies, labels, template, catalyzed_energies, quantity, unit
-    )
-    files = write_files(
-        PLOT_DIR / f"energy-profile-{stem}" if title else PLOT_DIR / stem,
-        {"png": ep.render_png(**kwargs), "svg": svg},
-    )
-    return PlotPayload(
+    payload = PlotPayload(
         name=title or "Energy profile",
         subtitle=subtitle,
-        svg=svg,
-        files=files,
+        svg=ep.render_svg(**kwargs),
         notes=notes,
     )
+    return payload, kwargs
 
 
 @_tool(structured_output=True, meta=_UI_META)
@@ -2576,7 +2604,7 @@ def generate_3d(name_or_smiles: str, label: str = "") -> Molecule3DPayload:
         name_or_smiles: English/IUPAC compound name or SMILES string.
         label: Optional display name (localizable).
     """
-    from chempane.structure3d import atoms_and_bonds, embed_3d
+    from chempane.structure3d import embed_3d
 
     try:
         smiles, mol = resolve(name_or_smiles)
@@ -2586,23 +2614,30 @@ def generate_3d(name_or_smiles: str, label: str = "") -> Molecule3DPayload:
             return _protein_payload(name_or_smiles, label, exc, Protein3DPayload)
         raise
     mol3d = embed_3d(mol)
-    atoms, bonds = atoms_and_bonds(mol3d)
 
     display_name = label or _shown_name(name_or_smiles)
+    payload = _conformer_payload(display_name, mol3d)
     THREED_DIR.mkdir(parents=True, exist_ok=True)
     sdf_path = THREED_DIR / f"{_molecule_slug(display_name, smiles)}.sdf"
     from rdkit import Chem as _Chem
 
     sdf_path.write_text(_Chem.MolToMolBlock(mol3d), encoding="utf-8")
+    payload.files = {"sdf": str(sdf_path)}
+    return payload
 
+
+def _conformer_payload(display_name: str, mol3d) -> Molecule3DPayload:
+    """Fertig eingebetteter Konformer → Panel-Payload ohne Dateien (geteilt mit chempane.remote)."""
     from rdkit.Chem import Descriptors as _Descriptors
     from rdkit.Chem import rdMolDescriptors as _rdMolDescriptors
 
+    from chempane.structure3d import atoms_and_bonds
+
+    atoms, bonds = atoms_and_bonds(mol3d)
     return Molecule3DPayload(
         name=display_name,
         atoms=atoms,
         bonds=bonds,
-        files={"sdf": str(sdf_path)},
         formula=_rdMolDescriptors.CalcMolFormula(mol3d),
         molar_mass=round(_Descriptors.MolWt(mol3d), 2),
     )
@@ -3591,6 +3626,11 @@ def predict_spectrum(
             ("ir_bands", "nmr_signals").
         wavenumber: Measured band position in cm⁻¹ ("assign_wavenumber").
     """
+    return _spectrum_prediction(topic, structure, wavenumber)
+
+
+def _spectrum_prediction(topic, structure="", wavenumber=0.0, resolve_fn=None) -> str:
+    """Antwort von predict_spectrum (geteilt mit chempane.remote; `None` = `resolve`)."""
     from chempane import spectro
 
     def _structure(needed_by: str) -> tuple[str, str]:
@@ -3600,7 +3640,7 @@ def predict_spectrum(
             raise ValueError(
                 f"topic='{needed_by}' needs a structure (name or SMILES)."
             )
-        smiles, _ = resolve(structure)
+        smiles, _ = (resolve_fn or resolve)(structure)
         shown = structure.strip()
         if smiles != shown:
             shown = f"{shown} (`{smiles}`)"
@@ -4524,50 +4564,16 @@ def generate_reaction(
             for a balanced equation; otherwise draw as given — the panel's
             "Apply coefficients" button sets them.
     """
-    from chempane.svg_renderer import render_reaction_entry
-
     fmts = _normalize_formats(formats)
-    get_style(render_style)  # unbekannter Stil: scheitern, bevor Dateien entstehen
-    if not reactants or not products:
-        raise ValueError(
-            "A reaction needs at least one reactant and at least one product; "
-            f"got {len(reactants)} reactant(s) and {len(products)} product(s)."
-        )
-    if coefficients is not None:
-        if len(coefficients) != len(reactants) + len(products):
-            raise ValueError(
-                f"coefficients needs one number per species: {len(reactants)} "
-                f"reactant(s) + {len(products)} product(s), got {len(coefficients)}."
-            )
-        if any(c < 1 for c in coefficients):
-            raise ValueError("coefficients must be whole numbers of 1 or more.")
-        if all(c == 1 for c in coefficients):
-            coefficients = None  # alle 1 = wie ohne: gleiche Datei, gleiches Bild
-
-    # Beschriftung: ein Name bleibt ein Name; ein SMILES (resolve gibt es
-    # unverändert zurück) wird zur Summenformel — „O“ unter Wasser sagt nichts.
-    labels: list[str] = []
-    reactant_mols = []
-    for r in reactants:
-        resolved, mol = resolve(r)
-        labels.append(_species_label(r, resolved, mol))
-        mol = generate_2d(mol)
-        input_issues = validate_input(mol)
-        for issue in input_issues:
-            if issue.severity == Severity.ERROR:
-                raise ValueError(f"Reactant '{r}' validation failed: {issue.message}")
-        reactant_mols.append(mol)
-
-    product_mols = []
-    for p in products:
-        resolved, mol = resolve(p)
-        labels.append(_species_label(p, resolved, mol))
-        mol = generate_2d(mol)
-        input_issues = validate_input(mol)
-        for issue in input_issues:
-            if issue.severity == Severity.ERROR:
-                raise ValueError(f"Product '{p}' validation failed: {issue.message}")
-        product_mols.append(mol)
+    payload, parts = _reaction_scheme(
+        reactants, products, conditions, name, abbreviate_groups, render_style,
+        arrow, conditions_below, coefficients,
+    )
+    coefficients = parts["coefficients"]
+    reactant_mols, product_mols = parts["reactant_mols"], parts["product_mols"]
+    drawn_reactants, drawn_products = parts["drawn_reactants"], parts["drawn_products"]
+    labels = parts["labels"]
+    shown_above, shown_below = payload.conditions, payload.conditions_below
 
     # Neue Optionen nur bei Abweichung in den Fingerabdruck — so behalten
     # Altaufrufe ihren Dateinamen, ein anderer Pfeil überschreibt aber nichts.
@@ -4579,18 +4585,6 @@ def generate_reaction(
     slug = _slugify(name) if name else _default_slug("reaktion", *slug_inputs)
     out_dir = REACTION_DIR / slug
 
-    # Abkürzen betrifft nur die Zeichnung — das CDXML unten wird aus den
-    # vollen Molekülen geschrieben.
-    if abbreviate_groups:
-        drawn_reactants = [condense_groups(m) for m in reactant_mols]
-        drawn_products = [condense_groups(m) for m in product_mols]
-    else:
-        drawn_reactants, drawn_products = reactant_mols, product_mols
-
-    # Tiefstellen einmal hier: PNG, SVG und Panel zeigen dieselben Unicode-
-    # Ziffern; das CDXML bekommt den Rohtext und stellt per face="32" tief.
-    shown_above = subscript_formulas(conditions)
-    shown_below = subscript_formulas(conditions_below)
     artifacts: dict[str, bytes | str] = {}
     if "png" in fmts:
         artifacts["png"] = render_reaction_png(
@@ -4633,8 +4627,79 @@ def generate_reaction(
         cdxml_path = str(filepath)
         files["cdxml"] = cdxml_path
 
+    payload.files = files
+    payload.cdxml_path = cdxml_path
+    return payload
+
+
+def _reaction_scheme(
+    reactants, products, conditions, name, abbreviate_groups, render_style,
+    arrow, conditions_below, coefficients, resolve_fn=None,
+):
+    """Reaktionsschema ohne Dateien: Panel-Payload und die Moleküle für den Dateiweg.
+
+    Geteilt mit dem gehosteten Server (chempane.remote), der nur diesen Teil ruft;
+    `resolve_fn` ersetzt dort `resolve` (Grenzen je Stoff), `None` = `resolve`.
+    """
     from chempane.payloads import MolEntry
     from chempane.reaction_balance import check_balance
+    from chempane.svg_renderer import render_reaction_entry
+
+    resolve_fn = resolve_fn or resolve
+    get_style(render_style)  # unbekannter Stil: scheitern, bevor Dateien entstehen
+    if not reactants or not products:
+        raise ValueError(
+            "A reaction needs at least one reactant and at least one product; "
+            f"got {len(reactants)} reactant(s) and {len(products)} product(s)."
+        )
+    if coefficients is not None:
+        if len(coefficients) != len(reactants) + len(products):
+            raise ValueError(
+                f"coefficients needs one number per species: {len(reactants)} "
+                f"reactant(s) + {len(products)} product(s), got {len(coefficients)}."
+            )
+        if any(c < 1 for c in coefficients):
+            raise ValueError("coefficients must be whole numbers of 1 or more.")
+        if all(c == 1 for c in coefficients):
+            coefficients = None  # alle 1 = wie ohne: gleiche Datei, gleiches Bild
+
+    # Beschriftung: ein Name bleibt ein Name; ein SMILES (resolve gibt es
+    # unverändert zurück) wird zur Summenformel — „O“ unter Wasser sagt nichts.
+    labels: list[str] = []
+    reactant_mols = []
+    for r in reactants:
+        resolved, mol = resolve_fn(r)
+        labels.append(_species_label(r, resolved, mol))
+        mol = generate_2d(mol)
+        input_issues = validate_input(mol)
+        for issue in input_issues:
+            if issue.severity == Severity.ERROR:
+                raise ValueError(f"Reactant '{r}' validation failed: {issue.message}")
+        reactant_mols.append(mol)
+
+    product_mols = []
+    for p in products:
+        resolved, mol = resolve_fn(p)
+        labels.append(_species_label(p, resolved, mol))
+        mol = generate_2d(mol)
+        input_issues = validate_input(mol)
+        for issue in input_issues:
+            if issue.severity == Severity.ERROR:
+                raise ValueError(f"Product '{p}' validation failed: {issue.message}")
+        product_mols.append(mol)
+
+    # Abkürzen betrifft nur die Zeichnung — das CDXML wird aus den vollen
+    # Molekülen geschrieben.
+    if abbreviate_groups:
+        drawn_reactants = [condense_groups(m) for m in reactant_mols]
+        drawn_products = [condense_groups(m) for m in product_mols]
+    else:
+        drawn_reactants, drawn_products = reactant_mols, product_mols
+
+    # Tiefstellen einmal hier: PNG, SVG und Panel zeigen dieselben Unicode-
+    # Ziffern; das CDXML bekommt den Rohtext und stellt per face="32" tief.
+    shown_above = subscript_formulas(conditions)
+    shown_below = subscript_formulas(conditions_below)
 
     # Bilanz an den vollen Molekülen (nicht an den abgekürzten), nur Stoffe
     # links/rechts — Reagenzien im Pfeiltext zählen nicht. Die Zeichnung
@@ -4649,7 +4714,7 @@ def generate_reaction(
         svg = render_reaction_entry(mol, style=render_style)
         return MolEntry(svg=svg, name=label, coefficient=factor)
 
-    return ReactionPayload(
+    payload = ReactionPayload(
         type="reaction",
         name=name,
         conditions=shown_above,
@@ -4664,8 +4729,6 @@ def generate_reaction(
                 drawn_products, labels[len(reactants) :], factors[len(reactants) :]
             )
         ],
-        files=files,
-        cdxml_path=cdxml_path,
         balance=balance,
         coefficients=coefficients or [],
         request={
@@ -4679,6 +4742,15 @@ def generate_reaction(
             "render_style": render_style,
         },
     )
+    parts = {
+        "coefficients": coefficients,
+        "reactant_mols": reactant_mols,
+        "product_mols": product_mols,
+        "drawn_reactants": drawn_reactants,
+        "drawn_products": drawn_products,
+        "labels": labels,
+    }
+    return payload, parts
 
 
 @_tool(structured_output=True, meta=_UI_META)

@@ -6,6 +6,7 @@ import ContinueRow from "./components/ContinueRow";
 import { Button, Hint, Icon, Panel, PanelFoot, PanelHead, PanelState, Stage, StageBar } from "./components/Panel";
 import { useModelContextReport } from "./ModelContext";
 import { mechanismFollowUps } from "./utils/followUps.js";
+import { canUseTool } from "./utils/remoteTools.js";
 import { mechanismContext } from "./utils/modelContext.js";
 import { composeSvg } from "./utils/composeSvg";
 import { naturalHeight, naturalWidth } from "./utils/svgSize";
@@ -267,7 +268,7 @@ export default function MechanismView({ data }) {
       <ContinueRow actions={mechanismFollowUps(data, { mode, step: currentStep })} flush={flush} />
       {/* Fuß (E3): der Server schreibt für Mechanismen keine Datei — nur die Aktion. */}
       <PanelFoot>
-        <ExportPngButton size="sm" filename={data.name || "mechanism"}
+        <ExportPngButton size="sm" filename={data.name || "mechanism"} allowServerSave={canUseTool(data, "save_png")}
           getSvg={() => (mode === "step" ? steps[shown]?.svg : overviewSvg(steps, !!data.reversible))} />
       </PanelFoot>
     </Panel>

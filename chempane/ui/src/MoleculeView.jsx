@@ -21,6 +21,7 @@ import { useAppBridge, useHostContext } from "./AppContext";
 import { canRequestFullscreen } from "./utils/useHostLayout";
 import { panelBackground, serializeLiveSvg } from "./utils/serializeSvg";
 import { loadToolData } from "./utils/toolData";
+import { canUseTool } from "./utils/remoteTools.js";
 
 // Ein ruhiger Satz statt eines Stacktrace: der Klick muss sichtbar landen,
 // sonst sieht ein Fehlschlag aus wie ein toter Knopf.
@@ -355,9 +356,12 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
     hiddenByVariants ? "" : moleculeSummary(data),
   );
   const remote = Boolean(data.remote);
+  // Gehostet: nur Knöpfe, deren Werkzeug der Server registriert hat (utils/remoteTools.js).
+  const can3d = canUseTool(data, "generate_3d");
+  const canSave = canUseTool(data, "save_png");
   const followUps = view === "study"
     ? studyFollowUps({ name: data.name, smiles, nameRevealed: nameOpen })
-    : moleculeFollowUps({ name: data.name, smiles, groups, atoms: data.atoms, pinned, remote });
+    : moleculeFollowUps({ name: data.name, smiles, groups, atoms: data.atoms, pinned, remote, remoteTools: data.remoteTools });
 
   if (showVariants && variants) {
     return (
@@ -379,7 +383,7 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
     { key: "mass", label: "Molar mass", value: molarMass(props.mw) },
     { key: "cas", label: "CAS", value: props.cas, copy: props.cas || undefined },
   ];
-  const axis = (views.length > 0 || (!remote && query)) && <div className="seg view-axis" data-view-axis="" role="group" aria-label="Drawing">
+  const axis = (views.length > 0 || (can3d && query)) && <div className="seg view-axis" data-view-axis="" role="group" aria-label="Drawing">
     <AxisButton pressed={!show3d && shown === "skeletal"} onClick={showSkeletal}
       title="Skeletal formula">2D</AxisButton>
     {/* Newman nur lokal: der gehostete Server zeichnet ihn nicht. */}
@@ -387,7 +391,7 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
       <AxisButton key={t.key} pressed={!show3d && shown === t.key} busy={drawingBusy === t.key}
         onClick={() => toggleDrawing(t.key)}
         title={!show3d && shown === t.key ? "Back to the skeletal formula" : t.title}>{t.label}</AxisButton>)}
-    {!remote && query && <AxisButton pressed={show3d} busy={conformerBusy} onClick={toggle3d}
+    {can3d && query && <AxisButton pressed={show3d} busy={conformerBusy} onClick={toggle3d}
       title={show3d ? "Back to the 2D drawing" : "Rotatable 3D model (ETKDG + force field)"}>3D</AxisButton>}
   </div>;
 
@@ -405,7 +409,7 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
         subtitle={record}
         subtitleTitle={record || undefined}
         foundAs={data.foundAs}
-        tabs={query && <ViewToggle view={view} onChange={handleView} loading={loading} idPrefix={uid} study showData={!remote} />}
+        tabs={query && <ViewToggle view={view} onChange={handleView} loading={loading} idPrefix={uid} study showData={canUseTool(data, "lookup_molecule_data")} />}
         // expandable=false: Einbettungen, in denen ein anderer Teil das Panel vergrößert.
         expand={expandable && canRequestFullscreen(hostContext) && app?.requestDisplayMode && <ExpandButton app={app} hostContext={hostContext} />}
       />
@@ -475,11 +479,11 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
       <PanelFoot files={remote ? [] : (footer3d ? fileEntries(conformer.files) : fileEntries(data.files))} hideFiles={study || remote}>
         {study ? null : footer3d
           ? <ExportPngButton filename={`${data.name || "molecule"}-3d`}
-              allowServerSave={!remote}
+              allowServerSave={canSave}
               getSvg={() => serializeLiveSvg(viewer3d.current?.querySelector("svg"))}
               background={() => panelBackground(viewer3d.current)} />
-          : svg && <ExportPngButton svg={svg} filename={data.name || "molecule"} allowServerSave={!remote} />}
-        {!remote && smiles && <AddToAnkiButton smiles={smiles} name={data.name} formula={formula} cas={props.cas} />}
+          : svg && <ExportPngButton svg={svg} filename={data.name || "molecule"} allowServerSave={canSave} />}
+        {canUseTool(data, "export_anki_deck") && smiles && <AddToAnkiButton smiles={smiles} name={data.name} formula={formula} cas={props.cas} />}
       </PanelFoot>
     </Panel>
   );

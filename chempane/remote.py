@@ -14,9 +14,11 @@ Start lokal:
 from __future__ import annotations
 
 import asyncio
+import functools
 import html
 import inspect
 import ipaddress
+import json
 import logging
 import os
 import time
@@ -24,10 +26,12 @@ from collections import deque
 from dataclasses import dataclass, field
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
+from typing import Literal
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
-from mcp.types import ToolAnnotations
+from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from starlette.applications import Starlette
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -35,7 +39,13 @@ from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Route
 
 from chempane.generator import generate_2d
-from chempane.payloads import FunctionalGroup, MoleculeCore
+from chempane.payloads import (
+    FunctionalGroup,
+    Molecule3DPayload,
+    MoleculeCore,
+    PlotPayload,
+    ReactionPayload,
+)
 from chempane.render_style import condense_groups, get_style
 from chempane.resolver import (
     _ROUTE_CACHE_MAX,
@@ -46,15 +56,26 @@ from chempane.resolver import (
 from chempane.server import (
     _RESOURCE_URI,
     _UI_META,
+    EnergyQuantity,
+    EnergyTemplate,
+    PhTopic,
+    SpectroTopic,
     _ambiguous_payload,
+    _conformer_payload,
+    _energy_profile_figure,
     _found_as,
     _projection_note,
     _projection_views,
+    _reaction_scheme,
     _shown_name,
+    _species_figure,
+    _spectrum_prediction,
     _stereo_fields,
     _stereo_variants_payload,
+    _titration_figure,
     _user_facing_errors,
     _view_drawing,
+    calculate_ph,
     chem_app_ui,
 )
 from chempane.settings import PACKAGE, env
@@ -104,8 +125,24 @@ _CLOUDFLARE_RANGES = (
 )
 # Logger, deren Meldungen Eingaben zitieren können (Fehlertexte der Tools, Namen im Resolver).
 _INPUT_BEARING_LOGGERS = ("mcp", "chempane")
-# Nur diese Namen dürfen im Klartext ins Log: bei einem unbekannten Tool steht dort, was der Client schickte.
-_REGISTERED_TOOLS = frozenset({"generate_molecule"})
+# Ausgeliefert ohne Schalter: genau dieses Werkzeug (eingefroren in tests/test_remote_freeze.py).
+_DEFAULT_TOOLS = ("generate_molecule",)
+# Positivliste für CHEMPANE_REMOTE_TOOLS, in Registrierreihenfolge: nur Werkzeuge, die auf dem Server
+# rechnen und keinen neuen Empfänger von Daten brauchen. generate_molecule ist immer dabei — das Panel
+# ruft es für Ansichten und Stereo-Varianten, und der Verzeichniseintrag beschreibt es.
+# Nicht dabei, obwohl reine Rechnung: compare_molecules und generate_mechanism. Ihre Ergebnisse passen
+# ohne Nachladen (load_panel_part) schon bei Alltagsfällen nicht unter 120.000 Zeichen (gemessen
+# 11.12.2026: Morphin/Codein 192.189, Fischer-Veresterung Essigsäure/Ethanol 132.669).
+REMOTE_TOOL_NAMES = (
+    "generate_molecule",
+    "generate_3d",
+    "generate_reaction",
+    "generate_energy_profile",
+    "generate_titration_curve",
+    "generate_species_distribution",
+    "predict_spectrum",
+    "calculate_ph",
+)
 
 _REMOTE_INSTRUCTIONS = """\
 chempane draws one chemical compound as an interactive 2D skeletal structure with \
@@ -124,6 +161,52 @@ class RemoteMoleculePayload(MoleculeCore):
 # egal, was der lokale Server künftig kann (tests/test_remote_freeze.py).
 _REMOTE_VIEWS = ("all_h", "fischer", "haworth", "chair")
 _REMOTE_UNKNOWN_VIEW = "Unknown view '{view}' — use all_h, fischer, haworth or chair."
+
+
+class RemoteMoleculeToolsPayload(RemoteMoleculePayload):
+    """2D structure for the panel, with the tools this server offers (panel buttons follow them)."""
+
+    remoteTools: list[str] = []
+
+
+class RemotePlotPayload(PlotPayload):
+    """Rendered diagram from the hosted server (no files)."""
+
+    remote: bool = True
+    remoteTools: list[str] = []
+
+
+class RemoteReactionPayload(ReactionPayload):
+    """Reaction scheme from the hosted server (no files)."""
+
+    remote: bool = True
+    remoteTools: list[str] = []
+
+
+class RemoteMolecule3DPayload(Molecule3DPayload):
+    """3D conformer from the hosted server (atoms and bonds only, no files)."""
+
+    remote: bool = True
+    remoteTools: list[str] = []
+
+
+def active_remote_tools(raw: str | None = None) -> tuple[str, ...]:
+    """Werkzeugmenge aus CHEMPANE_REMOTE_TOOLS (Kommaliste oder `all`), in Registrierreihenfolge.
+
+    Leer oder ungesetzt: nur generate_molecule, wie ohne Schalter. Ein unbekannter Name ist
+    ein Startfehler — ein still weggelassenes Werkzeug fiele erst im Betrieb auf.
+    """
+    text = env("REMOTE_TOOLS") if raw is None else raw
+    names = [n.strip() for n in text.split(",") if n.strip()]
+    if any(n.lower() == "all" for n in names):
+        return REMOTE_TOOL_NAMES
+    unknown = [n for n in names if n not in REMOTE_TOOL_NAMES]
+    if unknown:
+        raise ValueError(
+            f"CHEMPANE_REMOTE_TOOLS: unknown tool {', '.join(repr(n) for n in unknown)}. "
+            f"Allowed: {', '.join(REMOTE_TOOL_NAMES)} — or 'all'."
+        )
+    return tuple(n for n in REMOTE_TOOL_NAMES if n in names or n in _DEFAULT_TOOLS)
 
 
 def _core_fields(payload) -> dict:
@@ -155,6 +238,8 @@ class RemoteConfig:
     # Betreiber und Kontakt der Datenschutzseite: nur aus der Umgebung des Hosts, nie im Repo.
     operator: str = ""
     contact: str = ""
+    # Ausgelieferte Werkzeuge (CHEMPANE_REMOTE_TOOLS); ohne Schalter nur generate_molecule.
+    tools: tuple[str, ...] = _DEFAULT_TOOLS
 
     @classmethod
     def from_env(cls) -> RemoteConfig:
@@ -193,6 +278,7 @@ class RemoteConfig:
             trust_proxy=env("REMOTE_TRUST_PROXY").strip().lower() in {"1", "true", "yes"},
             operator=env("REMOTE_OPERATOR").strip(),
             contact=env("REMOTE_CONTACT").strip(),
+            tools=active_remote_tools(),
         )
 
 
@@ -329,6 +415,470 @@ def remote_generate_molecule(
     )
 
 
+# --- Weitere Werkzeuge hinter CHEMPANE_REMOTE_TOOLS ------------------------------------------
+# Jedes ruft nur den dateifreien Teil des lokalen Werkzeugs (`_…_figure`, `_reaction_scheme` …).
+# Die Grenzen begrenzen Rechenzeit und Ergebnisgröße: ohne load_panel_part (kein Plattencache)
+# muss jedes Ergebnis in einem Stück unter 120.000 Zeichen bleiben (tests/test_remote_tools.py).
+
+MAX_TEXT_LENGTH = 120  # Titel, Stoffname, Beschriftung unter einer Struktur
+MAX_SHORT_TEXT = 40  # Punkt- und Speziesnamen, Einheit, Indikatorname
+MAX_3D_HEAVY_ATOMS = 80
+# Zeitdeckel der 3D-Einbettung: Primärweg, dann Distanzgeometrie (lokal 30 s + 10 s).
+EMBED_TIMEOUT_S = 10
+EMBED_FALLBACK_TIMEOUT_S = 5
+MAX_REACTION_SPECIES = 6
+# Summe über alle Stoffe: die Größe folgt der Summe, nicht dem größten Stoff.
+MAX_REACTION_HEAVY_ATOMS = 60
+MAX_CONDITION_LENGTH = 200
+# 9 Punkte (4 Stufen) mit katalysiertem Weg und vollen Texten: 99.412 Zeichen; 13 Punkte: 122.926.
+MAX_ENERGY_POINTS = 9
+# Ergebnisdeckel je Aufruf (ganzes CallToolResult, ASCII-maskiertes JSON wie tests/test_result_size.py):
+# Desktop zeigt ab rund 150.000 Zeichen kein Panel, und ohne Plattencache gibt es kein Nachladen.
+# Was darüber läge, wird abgelehnt, nie gekürzt. generate_molecule bleibt ohne Deckel (wie heute).
+MAX_RESULT_CHARS = 110_000
+MAX_PKA_VALUES = 6  # EDTA hat sechs; lokal ohne Obergrenze
+
+
+def _check_text(value: str | None, what: str, limit: int = MAX_TEXT_LENGTH) -> str:
+    text = (value or "").strip()
+    if len(text) > limit:
+        raise ValueError(f"{what} is too long ({len(text)} chars; maximum is {limit}).")
+    if any(ord(ch) < 32 for ch in text):
+        raise ValueError(f"{what} contains invalid control characters.")
+    return text
+
+
+def _check_texts(values: list[str] | None, what: str, limit: int) -> list[str] | None:
+    if values is None:
+        return None
+    return [_check_text(v, what, limit) for v in values]
+
+
+def _check_pka_count(pka_values: list[float] | None) -> None:
+    if pka_values and len(pka_values) > MAX_PKA_VALUES:
+        raise ValueError(f"At most {MAX_PKA_VALUES} pKa values; got {len(pka_values)}.")
+
+
+def _shown(text: str) -> str:
+    """Eingabe für eine Fehlermeldung: kurz zitiert, ein langes SMILES nicht in voller Länge."""
+    return f"'{text}'" if len(text) <= 60 else "The structure"
+
+
+def _limited_resolver(max_heavy: int, budget: list[int] | None = None):
+    """`resolve` mit den Grenzen dieses Servers: Länge, Proteine, Schweratome.
+
+    `budget` (eine Liste mit einer Zahl) zählt die Schweratome über mehrere Aufrufe herunter —
+    für Grenzen, die für die Summe aller Stoffe eines Aufrufs gelten.
+    """
+
+    def resolve_limited(text: str):
+        cleaned, _ = _validate_text_input(text, "")
+        try:
+            resolved = resolve(cleaned)
+        except NameResolutionError as exc:
+            if exc.kind == "protein":
+                raise ValueError(
+                    f"{_shown(cleaned)} is a protein or antibody. This server draws small molecules only."
+                ) from exc
+            raise
+        heavy = resolved[1].GetNumHeavyAtoms()
+        if budget is not None:
+            budget[0] -= heavy
+            if budget[0] < 0:
+                raise ValueError(
+                    f"The species have more than {max_heavy} heavy atoms in total; "
+                    f"this tool is limited to {max_heavy}."
+                )
+        elif heavy > max_heavy:
+            raise ValueError(
+                f"{_shown(cleaned)} has {heavy} heavy atoms; this tool is limited to {max_heavy} heavy atoms."
+            )
+        return resolved
+
+    return resolve_limited
+
+
+def _remote(cls, payload):
+    """Lokales Payload → Klasse dieses Servers (remote=True, ohne Dateien)."""
+    return cls(**payload.model_dump(exclude={"files", "cdxml_path"}))
+
+
+def remote_generate_3d(name_or_smiles: str, label: str = "") -> RemoteMolecule3DPayload:
+    """Generate a 3D conformer of one compound, shown as a rotatable ball-and-stick model.
+
+    Embeds the molecule in 3D on the server (RDKit ETKDGv3 with force-field
+    optimization, explicit hydrogens) and returns its atoms and bonds for the
+    interactive panel. Read-only: writes no files.
+
+    Input is an English or IUPAC compound name or a SMILES string; a name in another
+    language belongs in `label`. Small molecules only, up to 80 heavy atoms; the
+    embedding stops after 15 seconds.
+
+    Args:
+        name_or_smiles: English/IUPAC compound name or SMILES string (max 500 chars).
+        label: Optional display name (max 120 chars).
+    """
+    from chempane.structure3d import embed_3d
+
+    clean_label = _check_text(label, "Label")
+    smiles, mol = _limited_resolver(MAX_3D_HEAVY_ATOMS)(name_or_smiles)
+    mol3d = embed_3d(mol, timeout_s=EMBED_TIMEOUT_S, fallback_timeout_s=EMBED_FALLBACK_TIMEOUT_S)
+    payload = _conformer_payload(clean_label or _shown_name(name_or_smiles.strip()), mol3d)
+    return _remote(RemoteMolecule3DPayload, payload)
+
+
+def remote_generate_reaction(
+    reactants: list[str],
+    products: list[str],
+    conditions: str = "",
+    name: str = "",
+    abbreviate_groups: bool = False,
+    render_style: str = "",
+    arrow: Literal["forward", "equilibrium", "retro"] = "forward",
+    conditions_below: str = "",
+    coefficients: list[int] | None = None,
+) -> RemoteReactionPayload:
+    """Draw a reaction scheme (reactants → products) in the interactive panel.
+
+    Draws each species on the server with RDKit, the arrow with conditions above
+    and below it, and checks the atom and charge balance of the equation as drawn.
+    Read-only: writes no files.
+
+    Reactants and products are English or IUPAC names or SMILES strings. At most
+    6 species with 60 heavy atoms in total. A drawing too large to display
+    (over 110,000 characters) is refused, not shortened.
+
+    Args:
+        reactants: English/IUPAC reactant names or SMILES (max 500 chars each).
+        products: English/IUPAC product names or SMILES (max 500 chars each).
+        conditions: Text above the arrow, e.g. "H2SO4, 0-5 °C" (max 200 chars).
+        name: Optional display name (max 120 chars).
+        abbreviate_groups: True draws common substituents as labels (Ph, OAc, tBu).
+        render_style: "", "compact", "presentation" or "grayscale".
+        arrow: "forward" (→), "equilibrium" (⇌) or "retro" (⇒).
+        conditions_below: Text under the arrow, e.g. "reflux, 2 h" (max 200 chars).
+        coefficients: One whole number per species, reactants then products.
+    """
+    total = len(reactants or []) + len(products or [])
+    if total > MAX_REACTION_SPECIES:
+        raise ValueError(f"At most {MAX_REACTION_SPECIES} species per reaction; got {total}.")
+    conditions = _check_text(conditions, "conditions", MAX_CONDITION_LENGTH)
+    conditions_below = _check_text(conditions_below, "conditions_below", MAX_CONDITION_LENGTH)
+    name = _check_text(name, "Name")
+    budget = [MAX_REACTION_HEAVY_ATOMS]
+    payload, _ = _reaction_scheme(
+        reactants, products, conditions, name, abbreviate_groups, render_style,
+        arrow, conditions_below, coefficients,
+        resolve_fn=_limited_resolver(MAX_REACTION_HEAVY_ATOMS, budget),
+    )
+    return _remote(RemoteReactionPayload, payload)
+
+
+def remote_generate_energy_profile(
+    energies: list[float] | None = None,
+    labels: list[str] | None = None,
+    template: EnergyTemplate | None = None,
+    catalyzed_energies: list[float] | None = None,
+    quantity: EnergyQuantity = "E",
+    unit: str = "kJ/mol",
+    title: str = "",
+) -> RemotePlotPayload:
+    """Draw a reaction's energy profile: energy against the reaction coordinate.
+
+    Reactants, transition states (‡) and intermediates joined by a smooth curve,
+    with each step's activation energy and the overall change as labelled arrows;
+    names the rate-determining step. Optionally a catalyzed path next to the
+    uncatalyzed one. Drawn on the server; read-only, writes no files.
+
+    Give either `energies` (the stationary points in order, reactants first and
+    products last, maxima and minima alternating; at most 9 points) or a
+    `template` for a schematic textbook shape without numbers.
+
+    Args:
+        energies: Relative energy of each stationary point, in order.
+        labels: One name per point (max 40 chars each); default Reactants, TS1, I1, …, Products.
+        template: "exothermic", "endothermic", "sn1_e1", "sn2_e2" or "catalysis".
+        catalyzed_energies: A catalyzed path with the same first and last value.
+        quantity: "E" potential energy, "H" enthalpy or "G" Gibbs energy.
+        unit: Energy unit of the values (max 40 chars).
+        title: Display name (max 120 chars).
+    """
+    for values, what in ((energies, "energies"), (catalyzed_energies, "catalyzed_energies")):
+        if values is not None and len(values) > MAX_ENERGY_POINTS:
+            raise ValueError(f"{what}: at most {MAX_ENERGY_POINTS} points; got {len(values)}.")
+    labels = _check_texts(labels, "Point label", MAX_SHORT_TEXT)
+    if labels is not None and len(labels) > MAX_ENERGY_POINTS:
+        raise ValueError(f"labels: at most {MAX_ENERGY_POINTS} names; got {len(labels)}.")
+    unit = _check_text(unit, "unit", MAX_SHORT_TEXT)
+    title = _check_text(title, "Title")
+    payload, _ = _energy_profile_figure(energies, labels, template, catalyzed_energies, quantity, unit, title)
+    return _remote(RemotePlotPayload, payload)
+
+
+def remote_generate_titration_curve(
+    substance: str,
+    pka_values: list[float],
+    c_acid: float,
+    v_acid_ml: float,
+    c_titrant: float,
+    indicator: dict | None = None,
+) -> RemotePlotPayload:
+    """Draw a titration curve: weak (or polyprotic) acid against a strong base.
+
+    Computes pH against titrant volume from the exact charge balance on the server
+    and marks the equivalence points, the buffer points (pH = pKa at
+    half-equivalence) and optionally an indicator's transition range. Read-only:
+    writes no files. The pKa values and concentrations are supplied by the caller.
+
+    Args:
+        substance: Display name, e.g. "Acetic acid with NaOH" (max 120 chars).
+        pka_values: pKa per protolysis step, ascending (1-6 values).
+        c_acid: Acid concentration in mol/L.
+        v_acid_ml: Initial acid volume in mL.
+        c_titrant: Titrant (strong base) concentration in mol/L.
+        indicator: Optional {"name": "...", "ph_range": [low, high]} (name max 40 chars).
+    """
+    substance = _check_text(substance, "substance")
+    _check_pka_count(pka_values)
+    if indicator:
+        _check_text(str(indicator.get("name") or ""), "Indicator name", MAX_SHORT_TEXT)
+        if set(indicator) - {"name", "ph_range"}:
+            raise ValueError('indicator takes only "name" and "ph_range".')
+    payload, _ = _titration_figure(substance, pka_values, c_acid, v_acid_ml, c_titrant, indicator)
+    return _remote(RemotePlotPayload, payload)
+
+
+def remote_generate_species_distribution(
+    substance: str,
+    pka_values: list[float],
+    labels: list[str] | None = None,
+) -> RemotePlotPayload:
+    """Draw the species distribution of an acid over pH (Henderson-Hasselbalch).
+
+    Plots the fraction α of every protonation species against pH with the pKa
+    values marked, computed on the server. Read-only: writes no files. The pKa
+    values are supplied by the caller.
+
+    Args:
+        substance: Display name, e.g. "Phosphoric acid" (max 120 chars).
+        pka_values: pKa per protolysis step, ascending (1-6 values).
+        labels: Optional species labels, most protonated first
+            (len = len(pka_values) + 1, max 40 chars each).
+    """
+    substance = _check_text(substance, "substance")
+    _check_pka_count(pka_values)
+    labels = _check_texts(labels, "Species label", MAX_SHORT_TEXT)
+    if labels is not None and len(labels) > MAX_PKA_VALUES + 1:
+        raise ValueError(f"At most {MAX_PKA_VALUES + 1} species labels; got {len(labels)}.")
+    payload = _species_figure(substance, pka_values, labels)
+    return _remote(RemotePlotPayload, payload)
+
+
+def remote_predict_spectrum(
+    topic: SpectroTopic,
+    structure: str = "",
+    wavenumber: float = 0.0,
+) -> str:
+    """Say what an IR or ¹H NMR spectrum of a structure should show, or assign a measured IR band.
+
+    - "ir_bands": expected IR bands for `structure`, with range, intensity and band
+      shape, high wavenumber first.
+    - "assign_wavenumber": which groups absorb at `wavenumber` (cm⁻¹), best match first.
+    - "nmr_signals": number of ¹H signals of `structure` and their integral ratio.
+
+    Deterministic and computed on the server: bands come from a curated table
+    matched to the structure, signals from the topological equivalence of the
+    protons. It does not predict chemical shifts in ppm.
+
+    Args:
+        topic: "ir_bands", "assign_wavenumber" or "nmr_signals".
+        structure: English/IUPAC name or SMILES (max 500 chars, 200 heavy atoms).
+        wavenumber: Measured band position in cm⁻¹ ("assign_wavenumber").
+    """
+    return _spectrum_prediction(
+        topic, structure, wavenumber, resolve_fn=_limited_resolver(MAX_HEAVY_ATOMS)
+    )
+
+
+def remote_calculate_ph(
+    topic: PhTopic,
+    concentration: float = 0.0,
+    pka: float | None = None,
+    pkb: float = 0.0,
+    pka_values: list[float] | None = None,
+    acid_concentration: float = 0.0,
+    base_concentration: float = 0.0,
+    target_ph: float | None = None,
+    total_concentration: float = 0.0,
+    volume_ml: float = 0.0,
+    acid_molar_mass: float = 0.0,
+    base_molar_mass: float = 0.0,
+    drug_type: Literal["acid", "base"] = "acid",
+) -> str:
+    """Calculate pH, buffer composition and buffer recipes, with the working.
+
+    Solves the exact charge balance on the server and puts the textbook
+    approximation next to it; where the two disagree, the answer says so. The pKa
+    values are supplied by the caller.
+
+    Topics and their inputs:
+    - "weak_acid": concentration and pka (or pka_values, up to 6, for a polyprotic acid).
+    - "weak_base": concentration and pkb, or pka of the conjugate acid.
+    - "strong_acid" / "strong_base": concentration (includes water autoprotolysis).
+    - "buffer": acid_concentration, base_concentration, pka.
+    - "buffer_recipe": target_ph, pka, total_concentration, volume_ml; molar masses
+      turn moles into masses.
+    - "ionisation": pka, target_ph, drug_type "acid" or "base".
+
+    Args:
+        topic: Which case to solve.
+        concentration: Concentration in mol/L.
+        pka: pKa of the acid, or of the conjugate acid of a base.
+        pkb: pKb of the base.
+        pka_values: All pKa values of a polyprotic acid, in order.
+        acid_concentration: [HA] in mol/L.
+        base_concentration: [A⁻] in mol/L.
+        target_ph: Wanted pH ("buffer_recipe") or medium pH ("ionisation").
+        total_concentration: [HA] + [A⁻] in mol/L.
+        volume_ml: Buffer volume in mL.
+        acid_molar_mass: Acid component, g/mol.
+        base_molar_mass: Base component, g/mol.
+        drug_type: "acid" or "base" ("ionisation").
+    """
+    _check_pka_count(pka_values)
+    return calculate_ph(
+        topic,
+        concentration=concentration,
+        pka=pka,
+        pkb=pkb,
+        pka_values=pka_values,
+        acid_concentration=acid_concentration,
+        base_concentration=base_concentration,
+        target_ph=target_ph,
+        total_concentration=total_concentration,
+        volume_ml=volume_ml,
+        acid_molar_mass=acid_molar_mass,
+        base_molar_mass=base_molar_mass,
+        drug_type=drug_type,
+    )
+
+
+def _hints(online: bool, title: str) -> ToolAnnotations:
+    return ToolAnnotations(
+        title=title,
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=online,
+    )
+
+
+# Name → (Funktion, Titel, ruft resolve() auf einen Namen auf, Panel-Werkzeug).
+_EXTRA_TOOLS = {
+    "generate_3d": (remote_generate_3d, "Show a 3D structure", True, True),
+    "generate_reaction": (remote_generate_reaction, "Draw a reaction scheme", True, True),
+    "generate_energy_profile": (remote_generate_energy_profile, "Draw an energy profile", False, True),
+    "generate_titration_curve": (remote_generate_titration_curve, "Plot a titration curve", False, True),
+    "generate_species_distribution": (
+        remote_generate_species_distribution,
+        "Plot a species distribution",
+        False,
+        True,
+    ),
+    "predict_spectrum": (remote_predict_spectrum, "Predict IR bands and NMR signals", True, False),
+    "calculate_ph": (remote_calculate_ph, "Calculate a pH", False, False),
+}
+
+
+def _compact_json(value) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def result_size(result: CallToolResult) -> int:
+    """Länge eines Ergebnisses auf der Leitung, gemessen wie tests/test_result_size.py:
+    das ganze CallToolResult als ASCII-maskiertes JSON (die längste Form, die ein Host wählen kann)."""
+    return len(json.dumps(result.model_dump(mode="json", by_alias=True, exclude_none=True)))
+
+
+def _panel_result(fn, tools: tuple[str, ...], cls=None, max_chars: int | None = None):
+    """Panel-Ergebnis in einem Stück: kompaktes JSON, beide Kopien gleich, ohne Nachladen.
+
+    Setzt die Werkzeugliste ins Payload (das Panel zeigt nur Knöpfe, deren Werkzeug hier
+    registriert ist). `cls` wandelt das Payload vorher um und wird zur Rückgabe-Annotation —
+    daraus leitet das SDK das Ausgabeschema ab.
+    """
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        payload = fn(*args, **kwargs)
+        if cls is not None:
+            payload = cls(**payload.model_dump())
+        payload.remoteTools = list(tools)
+        data = payload.model_dump(mode="json", by_alias=True)
+        result = CallToolResult(
+            content=[TextContent(type="text", text=_compact_json(data))],
+            structured_content=data,
+        )
+        if max_chars is not None:
+            size = result_size(result)
+            if size > max_chars:
+                raise ToolError(
+                    f"This drawing is too large to show here ({size:,} characters; the limit is "
+                    f"{max_chars:,}). Use fewer or smaller structures, or shorter texts."
+                )
+        return result
+
+    if cls is not None:
+        wrapper.__signature__ = inspect.signature(fn, eval_str=True).replace(return_annotation=cls)
+    return wrapper
+
+
+_AREA_LINES = (
+    (
+        ("generate_molecule", "generate_3d"),
+        "Structures: one compound as a 2D drawing{}.",
+        {"generate_3d": "a rotatable 3D conformer"},
+    ),
+    (
+        ("generate_reaction", "generate_energy_profile"),
+        "Reactions: {}.",
+        {
+            "generate_reaction": "reaction schemes with an atom balance",
+            "generate_energy_profile": "energy profiles against the reaction coordinate",
+        },
+    ),
+    (
+        ("generate_titration_curve", "generate_species_distribution", "calculate_ph", "predict_spectrum"),
+        "Lab work and spectra: {}.",
+        {
+            "generate_titration_curve": "titration curves",
+            "generate_species_distribution": "species distributions over pH",
+            "calculate_ph": "pH and buffer calculations with the working",
+            "predict_spectrum": "expected IR bands and ¹H NMR signal counts",
+        },
+    ),
+)
+
+
+def _remote_instructions(tools: tuple[str, ...]) -> str:
+    """Bereichskarte für mehrere Werkzeuge: beschreibt, weist das Modell nicht an."""
+    if tuple(tools) == _DEFAULT_TOOLS:
+        return _REMOTE_INSTRUCTIONS
+    lines = ["chempane draws chemical structures, reactions and lab graphics on the server and shows them in an "
+             "interactive panel."]
+    for names, template, parts in _AREA_LINES:
+        present = [parts[n] for n in names if n in tools and n in parts]
+        if names[0] == "generate_molecule":
+            lines.append(template.format("".join(f"; {p}" for p in present)))
+        elif present:
+            lines.append(template.format("; ".join(present)))
+    lines.append(
+        "Compounds are given as English or IUPAC names or SMILES strings; a name in another language "
+        "goes in `label`."
+    )
+    return "\n".join(lines)
+
+
 _ENGINE_OPEN = '<script type="text/plain" id="chem-cartoon-engine">'
 _NOTICES_OPEN = '<script type="text/plain" id="chem-third-party-notices">'
 
@@ -362,14 +912,23 @@ def _tool_description(fn) -> str:
     return inspect.cleandoc(fn.__doc__ or "") + "\n"
 
 
-def create_remote_server() -> MCPServer:
-    """Build the minimal, read-only remote MCP server (1 tool + UI resource)."""
+def create_remote_server(tools: tuple[str, ...] | None = None) -> MCPServer:
+    """Build the read-only remote MCP server: generate_molecule plus the switched-on tools.
+
+    `tools=None` reads CHEMPANE_REMOTE_TOOLS. Without the switch (or with only
+    generate_molecule) the server is exactly the frozen one: one tool, its payload
+    without a tool list, the short instructions.
+    """
+    active = active_remote_tools() if tools is None else active_remote_tools(",".join(tools))
+    extended = active != _DEFAULT_TOOLS
     instance = MCPServer(
         "chempane",
-        instructions=_REMOTE_INSTRUCTIONS,
+        instructions=_remote_instructions(active),
         version=_pkg_version(PACKAGE),
     )
     tool_fn = _user_facing_errors(remote_generate_molecule)
+    if extended:
+        tool_fn = _panel_result(tool_fn, active, RemoteMoleculeToolsPayload)
     instance.tool(
         name="generate_molecule",
         title="Draw a structure",
@@ -384,6 +943,21 @@ def create_remote_server() -> MCPServer:
             openWorldHint=True,
         ),
     )(tool_fn)
+    for name in active:
+        if name not in _EXTRA_TOOLS:
+            continue
+        fn, title, online, panel = _EXTRA_TOOLS[name]
+        registered = _user_facing_errors(fn)
+        if panel:
+            registered = _panel_result(registered, active, max_chars=MAX_RESULT_CHARS)
+        instance.tool(
+            name=name,
+            title=title,
+            description=_tool_description(fn),
+            structured_output=True if panel else None,
+            meta=_UI_META if panel else None,
+            annotations=_hints(online, title),
+        )(registered)
     instance.resource(
         _RESOURCE_URI,
         mime_type="text/html;profile=mcp-app",
@@ -464,6 +1038,12 @@ class _WithholdInput(logging.Filter):
     Vorlage der Meldung, der Toolname und die Art des Fehlers.
     """
 
+    def __init__(self, registered: tuple[str, ...] = _DEFAULT_TOOLS):
+        super().__init__()
+        # Nur diese Namen dürfen im Klartext ins Log: bei einem unbekannten Tool steht dort, was der
+        # Client schickte. Folgt der aktiven Werkzeugmenge (CHEMPANE_REMOTE_TOOLS).
+        self.registered = frozenset(registered)
+
     def filter(self, record: logging.LogRecord) -> bool:
         if record.name == __name__ or not record.name.startswith(_INPUT_BEARING_LOGGERS):
             return True
@@ -473,7 +1053,7 @@ class _WithholdInput(logging.Filter):
             keep_first = (
                 record.name.startswith("mcp")
                 and str(record.msg).startswith("Tool %r")
-                and args[0] in _REGISTERED_TOOLS
+                and args[0] in self.registered
             )
             record.args = tuple(
                 a if (keep_first and i == 0) or isinstance(a, (int, float)) else "[withheld]"
@@ -487,9 +1067,9 @@ class _WithholdInput(logging.Filter):
         return True
 
 
-def install_log_privacy():
+def install_log_privacy(tools: tuple[str, ...] | None = None):
     """Hängt den Filter an alle Handler des Root-Loggers; gibt eine Funktion zum Entfernen zurück."""
-    log_filter = _WithholdInput()
+    log_filter = _WithholdInput(active_remote_tools() if tools is None else tools)
     handlers = list(logging.getLogger().handlers)
     for handler in handlers:
         handler.addFilter(log_filter)
@@ -583,7 +1163,7 @@ def _in_ranges(ip: str, networks: _Networks) -> bool:
 def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
     """Create the ASGI app serving stateless Streamable HTTP on `/mcp` plus `/healthz`."""
     cfg = config or RemoteConfig.from_env()
-    server = create_remote_server()
+    server = create_remote_server(cfg.tools)
     security = TransportSecuritySettings(
         enable_dns_rebinding_protection=True,
         allowed_hosts=list(cfg.allowed_hosts),
@@ -703,16 +1283,17 @@ def main() -> None:
         level=logging.INFO,
         format="%(asctime)s %(name)s %(levelname)s %(message)s",
     )
-    install_log_privacy()
     cfg = RemoteConfig.from_env()
+    install_log_privacy(cfg.tools)
     logging.getLogger(__name__).info(
-        "Starting chempane remote MCP server on %s:%s%s (rate=%s/%ss, max_concurrent=%s)",
+        "Starting chempane remote MCP server on %s:%s%s (rate=%s/%ss, max_concurrent=%s, tools=%s)",
         cfg.host,
         cfg.port,
         cfg.path,
         cfg.rate_limit_requests,
         int(cfg.rate_limit_window_seconds),
         cfg.max_concurrent,
+        ",".join(cfg.tools),
     )
     app = create_remote_app(cfg)
     uvicorn.run(app, host=cfg.host, port=cfg.port, log_level="info")

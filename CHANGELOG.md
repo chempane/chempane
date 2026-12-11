@@ -31,6 +31,10 @@ Output fixes. No tool, schema or panel change.
   names front and rear atom, the dihedral, the Klyne–Prelog conformation name and the other selectable bonds. The
   panel gets a **Newman** button, bond chips and a control that turns the rear carbon in 60° steps.
 - The hosted connector keeps its own list of four views and is unaffected.
+- Hosted connector, for operators: `CHEMPANE_REMOTE_TOOLS` (a list or `all`) can add `generate_3d`,
+  `generate_reaction`, `generate_energy_profile`, `generate_titration_curve`, `generate_species_distribution`,
+  `predict_spectrum` and `calculate_ph`, each with its own limits, without files and with results under
+  110,000 characters (see `docs/remote-deployment.md`). Unset, the hosted connector is unchanged.
 - `generate_energy_profile` (lab graphics, default profile): energy against the reaction coordinate. With
   `energies` (stationary points in order) it draws the transition states (‡) and intermediates on a smooth
   curve, each step's barrier and the overall change as labelled arrows, names the rate-determining step and

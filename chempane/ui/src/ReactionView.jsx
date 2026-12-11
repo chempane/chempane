@@ -10,6 +10,7 @@ import { reactionContext } from "./utils/modelContext.js";
 import { composeSvg } from "./utils/composeSvg";
 import { useAppBridge } from "./AppContext";
 import { loadToolData } from "./utils/toolData";
+import { canUseTool } from "./utils/remoteTools.js";
 import { naturalHeight, naturalWidth } from "./utils/svgSize";
 
 export const APPLY_ERROR = "The coefficients could not be applied. Click again to retry.";
@@ -419,13 +420,14 @@ export default function ReactionView({ data: initial }) {
           </>
         )}
       </ScaledRow>
-      <BalanceRow balance={data.balance} onApply={data.request ? handleApply : null}
+      <BalanceRow balance={data.balance} onApply={data.request && canUseTool(data, "generate_reaction") ? handleApply : null}
         onUndo={applied ? handleUndo : null} applying={applying} failed={failed} />
       {/* Fuß (E3): Dateien und Export folgen der gezeigten Gleichung (nach Apply die neue). */}
       <ContinueRow actions={reactionFollowUps(data)} flush={flush} />
       <PanelFoot files={fileEntries(data.files)}>
         {(reactants.length > 0 || products.length > 0) &&
-          <ExportPngButton size="sm" getSvg={() => reactionSvg(data)} filename={name || "reaction"} />}
+          <ExportPngButton size="sm" getSvg={() => reactionSvg(data)} filename={name || "reaction"}
+            allowServerSave={canUseTool(data, "save_png")} />}
       </PanelFoot>
     </Panel>
   );

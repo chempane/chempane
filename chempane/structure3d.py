@@ -29,39 +29,44 @@ def _ist_fulleren(mol: Chem.Mol) -> bool:
     )
 
 
-def _embed_dg(mol3d: Chem.Mol) -> int:
+def _embed_dg(mol3d: Chem.Mol, timeout_s: int = _FALLBACK_TIMEOUT_S) -> int:
     """Distanzgeometrie mit Zufallskoordinaten ohne Flachheits-/Torsionszwang (z. B. Fullerene)."""
     fb = AllChem.ETKDGv3()
     fb.randomSeed = _EMBED_SEED
     fb.useRandomCoords = True
     fb.useExpTorsionAnglePrefs = False
     fb.useBasicKnowledge = False
-    fb.timeout = _FALLBACK_TIMEOUT_S
+    fb.timeout = timeout_s
     return AllChem.EmbedMolecule(mol3d, fb)
 
 
-def embed_3d(mol: Chem.Mol) -> Chem.Mol:
+def embed_3d(
+    mol: Chem.Mol,
+    timeout_s: int = _PRIMARY_TIMEOUT_S,
+    fallback_timeout_s: int = _FALLBACK_TIMEOUT_S,
+) -> Chem.Mol:
     """ETKDGv3-Embedding mit expliziten H, Sicherheits-Timeout und Kraftfeld-Optimierung.
 
     Geschlossene aromatische Kohlenstoffkäfige (Fullerene wie C60/C70) scheitern an
     ETKDGv3s Flachheitsregeln (`useBasicKnowledge`) und gehen direkt in reine
     Distanzgeometrie + UFF (MMFF94 zwingt aromatische Ringe flach). Alle anderen
     Moleküle laufen unverändert über den ETKDGv3-Primärweg ohne `maxIterations`-Deckel.
+    Die Zeitdeckel je Weg sind einstellbar; der gehostete Server setzt sie kürzer.
     """
     mol3d = Chem.AddHs(Chem.Mol(mol))
 
     if _ist_fulleren(mol):
         fallback = True
-        rc = _embed_dg(mol3d)
+        rc = _embed_dg(mol3d, fallback_timeout_s)
     else:
         fallback = False
         params = AllChem.ETKDGv3()
         params.randomSeed = _EMBED_SEED  # deterministisch — gleiche Eingabe, gleiches Bild
-        params.timeout = _PRIMARY_TIMEOUT_S
+        params.timeout = timeout_s
         rc = AllChem.EmbedMolecule(mol3d, params)
         if rc != 0:
             fallback = True
-            rc = _embed_dg(mol3d)
+            rc = _embed_dg(mol3d, fallback_timeout_s)
 
     if rc != 0:
         raise ValueError("3D embedding failed — the structure may be too unusual for a conformer.")

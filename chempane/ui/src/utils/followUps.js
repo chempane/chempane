@@ -6,6 +6,7 @@
 // Der Satz ist vollständiges Englisch und nennt den Stoff — so, wie ein Nutzer
 // ihn tippen würde. Er steht danach sichtbar im Chat.
 import { groupInfo } from "./groupInfo.js";
+import { canUseTool } from "./remoteTools.js";
 
 // Längere Namen passen nicht in einen Knopf (320 px), der Satz trägt sie trotzdem.
 const MAX_LABEL_NAME = 24;
@@ -122,21 +123,23 @@ function mechanismAction(mech, who) {
  * Knöpfe unter einer Strukturformel. `pinned` = festgehaltene Auswahl (U4):
  * eine Gruppe bringt zwei Knöpfe vorn, die sich auf sie beziehen.
  */
-export function moleculeFollowUps({ name, smiles, groups, atoms, pinned, remote = false }) {
+export function moleculeFollowUps({ name, smiles, groups, atoms, pinned, remote = false, remoteTools }) {
   const who = ref({ name, smiles });
   const short = (name || "").trim();
   const quizLabel = short && short.length <= MAX_LABEL_NAME && short !== smiles
     ? `Quiz me on ${short}` : "Quiz me on this compound";
-  const mech = remote ? null : mechanismFor(groups, atoms);
-  const general = remote
-    ? [{ id: "quiz", label: quizLabel, text: `Quiz me on ${who}: ask one question at a time and wait for my answer.` }]
-    : [
-        ...(mech ? [mechanismAction(mech, who)] : []),
-        { id: "ir", label: "Predict the IR bands", text: `Predict the IR bands of ${who}.` },
-        { id: "compare", label: "Compare with a related compound",
-          text: `Compare ${who} with a closely related compound and draw both structures side by side.` },
-        { id: "quiz", label: quizLabel, text: `Quiz me on ${who}: ask one question at a time and wait for my answer.` },
-      ];
+  // Gehostet nur, was der Server dort registriert hat (utils/remoteTools.js).
+  const has = (tool) => canUseTool({ remote, remoteTools }, tool);
+  const mech = has("generate_mechanism") ? mechanismFor(groups, atoms) : null;
+  const general = [
+    ...(mech ? [mechanismAction(mech, who)] : []),
+    ...(has("predict_spectrum")
+      ? [{ id: "ir", label: "Predict the IR bands", text: `Predict the IR bands of ${who}.` }] : []),
+    ...(has("compare_molecules")
+      ? [{ id: "compare", label: "Compare with a related compound",
+          text: `Compare ${who} with a closely related compound and draw both structures side by side.` }] : []),
+    { id: "quiz", label: quizLabel, text: `Quiz me on ${who}: ask one question at a time and wait for my answer.` },
+  ];
   const group = pinned?.kind === "group" ? (groups || []).find((g) => g.name === pinned.name) : null;
   if (group) {
     const label = groupInfo(group.name).label.toLowerCase();
@@ -195,7 +198,7 @@ export function reactionFollowUps(data) {
   const { left, right } = sides(data);
   const equation = `${left.join(" + ")} → ${right.join(" + ")}`;
   const actions = [];
-  const mech = mechanismFromReactionName(data.name);
+  const mech = canUseTool(data, "generate_mechanism") ? mechanismFromReactionName(data.name) : null;
   if (mech && left.length) {
     actions.push({ id: "mechanism", label: "Show the mechanism",
       text: `Show me the ${mech.label} mechanism for ${left.join(" and ")}, step by step.` });
@@ -218,7 +221,7 @@ export function mechanismFollowUps(data, { mode, step }) {
         text: `Explain ${item} ${step + 1} of ${steps.length} in the mechanism "${name}": ${steps[step].label}.` }
     : { id: "overview", label: "Explain this mechanism",
         text: concerted ? `Explain the concerted step in "${name}" using the views shown.` : `Explain the mechanism "${name}" step by step.` };
-  const energy = ENERGY_SHAPE[data.reaction_type];
+  const energy = canUseTool(data, "generate_energy_profile") ? ENERGY_SHAPE[data.reaction_type] : null;
   return [
     first,
     ...(energy ? [{ id: "energy", label: "Energy profile",

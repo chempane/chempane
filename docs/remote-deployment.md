@@ -6,10 +6,12 @@ Connectors Directory).
 
 It is deliberately separate from the local `chempane` stdio server (`chempane.server`):
 
-- Exposes **only** `generate_molecule` (marked `readOnlyHint: true`) and the embedded
-  panel resource `ui://chem-app/index.html`.
-- Writes **no files** to disk, exposes no local paths, and disables local-only actions
-  (`save_png`, `load_panel_part`, `export_anki_deck`, `lookup_molecule_data`, `generate_3d`).
+- Exposes `generate_molecule` (marked `readOnlyHint: true`) and the embedded panel resource
+  `ui://chem-app/index.html` by default. More tools can be switched on by the operator, see
+  [Additional tools](#additional-tools-chempane_remote_tools); without the switch nothing changes.
+- Writes **no files** to disk, exposes no local paths, and never registers the local-only actions
+  (`save_png`, `load_panel_part`, `export_anki_deck`, `lookup_molecule_data`). `generate_3d` is
+  off by default and can be switched on.
 - Runs stateless HTTP (`stateless_http=True`) with no shared cross-user result cache.
 
 ## Local start
@@ -52,10 +54,51 @@ docker run --rm -p 8080:8080 \
 | `CHEMPANE_REMOTE_PROXY_RANGES` | Cloudflare's published ranges | Networks of the proxy in front of Fly; only from these is `CF-Connecting-IP` read as the client address |
 | `CHEMPANE_REMOTE_MAX_BODY_BYTES` | `65536` | Max HTTP request body size (64 KB) |
 | `CHEMPANE_REMOTE_TRUST_PROXY` | `0` | Set to `1` only behind a trusted reverse proxy (`X-Forwarded-For`) |
+| `CHEMPANE_REMOTE_TOOLS` | *(empty)* | Additional tools, see below. Empty means `generate_molecule` only |
 | `CHEMPANE_REMOTE_OPERATOR` / `CHEMPANE_REMOTE_CONTACT` | *(empty)* | Operator name and contact shown on `/privacy`. Set them on the host (for example as secrets), not in the repository; without both the page returns 404 |
 
 Hard input limits: max 500 characters for `name_or_smiles`, max 120 characters for `label`,
 and max 200 heavy atoms per structure.
+
+## Additional tools (`CHEMPANE_REMOTE_TOOLS`)
+
+Empty or unset: the server is exactly the one-tool server above (frozen in
+`tests/__snapshots__/remote/tools.json`). Otherwise a comma-separated list of tool names, or `all`.
+`generate_molecule` is always included; an unknown name stops the server at startup. The list is
+not set in `fly.toml`; setting it is a deliberate operator step.
+
+| Tool | Limits per call (on top of the 500/120-character input limits) |
+|---|---|
+| `generate_molecule` | as without the switch (200 heavy atoms) |
+| `generate_3d` | 80 heavy atoms; embedding stops after 10 s plus a 5 s fallback |
+| `generate_reaction` | 6 species, 60 heavy atoms in total, conditions 200 characters each, no file formats |
+| `generate_energy_profile` | 9 points (also for the catalyzed path), labels and unit 40 characters, title 120 |
+| `generate_titration_curve` | 6 pKa values, indicator name 40 characters; number ranges as locally |
+| `generate_species_distribution` | 6 pKa values, labels 40 characters; number ranges as locally |
+| `predict_spectrum` | 200 heavy atoms; text answer |
+| `calculate_ph` | 6 pKa values; number ranges as locally; text answer |
+
+What changes with the switch:
+
+- Every panel result is one compact JSON block under 110,000 characters, measured like
+  `tests/test_result_size.py`. A result above that is refused with a message, never shortened;
+  `load_panel_part` does not exist here. `generate_molecule` keeps its own limits.
+- Panel results carry `remote: true` and `remoteTools` (the active list). The panel shows a button
+  that calls a tool only when that tool is in the list (3D, Apply coefficients, follow-up buttons);
+  the data tab, Anki and "save as file" stay off. Without the switch the field does not exist.
+- `generate_3d`, `generate_reaction` and `predict_spectrum` accept compound names and resolve them
+  like `generate_molecule` (same recipients, see below); the other tools take numbers only.
+  A protein name is refused instead of being looked up.
+- The server instructions describe the areas of the active tools; the log filter keeps the names of
+  the active tools only.
+- `compare_molecules` and `generate_mechanism` are not offered: everyday cases measured
+  130,000–200,000 characters (two opioids side by side; a textbook esterification), above what the
+  panel shows in one piece.
+
+A new hosted tool needs its own description in `chempane/remote.py` (through `_tool_description`,
+no reference to local files), per-call limits whose largest case stays under 120,000 characters,
+a payload builder in `chempane/server.py` that writes no files, and a re-blessed `all` snapshot
+(`UPDATE_REMOTESNAP_ALL=1 uv run pytest tests/test_remote_tools.py`).
 
 ## Data flow (privacy summary)
 
@@ -74,6 +117,7 @@ and max 200 heavy atoms per structure.
 ## Verification
 
 ```bash
-uv run pytest tests/test_remote_server.py
-npm --prefix chempane/ui run test:remote
+uv run pytest tests/test_remote_server.py tests/test_remote_freeze.py tests/test_remote_tools.py
+npm --prefix chempane/ui run test:remote        # without the switch
+npm --prefix chempane/ui run test:remote:tools  # CHEMPANE_REMOTE_TOOLS=all, every tool once in the panel
 ```

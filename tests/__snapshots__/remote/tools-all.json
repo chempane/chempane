@@ -1,0 +1,1595 @@
+[
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "Draw a structure"
+    },
+    "description": "Draw one compound as an interactive 2D chemical structure with functional groups.\n\nRenders a 2D skeletal formula (or requested projection) on the server with RDKit\nand returns an interactive panel showing the drawing, formula, molar mass and\nhighlighted functional groups. Read-only: writes no files.\n\nInput is an English or IUPAC compound name or a SMILES string; a name in another\nlanguage belongs in `label`.\n\nArgs:\n    name_or_smiles: English/IUPAC compound name or SMILES string (max 500 chars).\n    label: Optional display name below the structure (may be localized).\n    annotate_stereo: True prints CIP stereodescriptors (R/S, E/Z).\n    abbreviate_groups: True contracts common substituents (Ph, OAc, Boc).\n    render_style: \"\", \"compact\", \"presentation\" or \"grayscale\".\n    stereo_variants: True lists stereoisomers (max 3 open centers) as a pick list.\n    view: Optional view (\"all_h\", \"fischer\", \"haworth\", \"chair\").\n",
+    "inputSchema": {
+      "properties": {
+        "abbreviate_groups": {
+          "default": false,
+          "title": "Abbreviate Groups",
+          "type": "boolean"
+        },
+        "annotate_stereo": {
+          "default": false,
+          "title": "Annotate Stereo",
+          "type": "boolean"
+        },
+        "label": {
+          "default": "",
+          "title": "Label",
+          "type": "string"
+        },
+        "name_or_smiles": {
+          "title": "Name Or Smiles",
+          "type": "string"
+        },
+        "render_style": {
+          "default": "",
+          "title": "Render Style",
+          "type": "string"
+        },
+        "stereo_variants": {
+          "default": false,
+          "title": "Stereo Variants",
+          "type": "boolean"
+        },
+        "view": {
+          "default": "",
+          "title": "View",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name_or_smiles"
+      ],
+      "title": "remote_generate_moleculeArguments",
+      "type": "object"
+    },
+    "name": "generate_molecule",
+    "outputSchema": {
+      "$defs": {
+        "AtomData": {
+          "properties": {
+            "charge": {
+              "default": 0,
+              "title": "Charge",
+              "type": "integer"
+            },
+            "el": {
+              "title": "El",
+              "type": "string"
+            },
+            "hCount": {
+              "default": 0,
+              "title": "Hcount",
+              "type": "integer"
+            },
+            "idx": {
+              "title": "Idx",
+              "type": "integer"
+            },
+            "x": {
+              "title": "X",
+              "type": "number"
+            },
+            "y": {
+              "title": "Y",
+              "type": "number"
+            }
+          },
+          "required": [
+            "idx",
+            "el",
+            "x",
+            "y"
+          ],
+          "title": "AtomData",
+          "type": "object"
+        },
+        "FunctionalGroup": {
+          "properties": {
+            "atomIndices": {
+              "default": [],
+              "items": {
+                "type": "integer"
+              },
+              "title": "Atomindices",
+              "type": "array"
+            },
+            "color": {
+              "default": "#999999",
+              "title": "Color",
+              "type": "string"
+            },
+            "count": {
+              "default": 1,
+              "title": "Count",
+              "type": "integer"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "title": "FunctionalGroup",
+          "type": "object"
+        },
+        "IsomerCandidate": {
+          "description": "One structure a family name (\"xylene\", \"Glucose\") can mean.",
+          "properties": {
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "name": {
+              "default": "",
+              "title": "Name",
+              "type": "string"
+            },
+            "smiles": {
+              "title": "Smiles",
+              "type": "string"
+            },
+            "svg": {
+              "default": "",
+              "title": "Svg",
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "smiles"
+          ],
+          "title": "IsomerCandidate",
+          "type": "object"
+        },
+        "LipinskiData": {
+          "properties": {
+            "hba": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Hba"
+            },
+            "hbd": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Hbd"
+            },
+            "logP": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Logp"
+            },
+            "mw": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Mw"
+            },
+            "passes": {
+              "default": false,
+              "title": "Passes",
+              "type": "boolean"
+            },
+            "violations": {
+              "default": 0,
+              "title": "Violations",
+              "type": "integer"
+            }
+          },
+          "title": "LipinskiData",
+          "type": "object"
+        },
+        "ProteinView": {
+          "description": "Protein cartoon for the panel (backbone N/Cα/O, secondary structure, bound groups).",
+          "properties": {
+            "chains": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Chains",
+              "type": "array"
+            },
+            "citation": {
+              "default": "",
+              "title": "Citation",
+              "type": "string"
+            },
+            "colorBy": {
+              "default": "ss",
+              "title": "Colorby",
+              "type": "string"
+            },
+            "identifier": {
+              "default": "",
+              "title": "Identifier",
+              "type": "string"
+            },
+            "ligands": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Ligands",
+              "type": "array"
+            },
+            "plddtMean": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Plddtmean"
+            },
+            "scheme": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Scheme"
+            },
+            "source": {
+              "default": "",
+              "title": "Source",
+              "type": "string"
+            },
+            "ssSource": {
+              "default": "deposited",
+              "title": "Sssource",
+              "type": "string"
+            },
+            "subtitle": {
+              "default": "",
+              "title": "Subtitle",
+              "type": "string"
+            },
+            "title": {
+              "default": "",
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "title": "ProteinView",
+          "type": "object"
+        },
+        "StereoWarning": {
+          "description": "Ein Stereoelement, dessen Konfiguration die Eingabe offen lässt.",
+          "properties": {
+            "atoms": {
+              "default": [],
+              "items": {
+                "type": "integer"
+              },
+              "title": "Atoms",
+              "type": "array"
+            },
+            "kind": {
+              "title": "Kind",
+              "type": "string"
+            },
+            "label": {
+              "default": "",
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "title": "StereoWarning",
+          "type": "object"
+        }
+      },
+      "description": "2D structure for the panel, with the tools this server offers (panel buttons follow them).",
+      "properties": {
+        "atoms": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AtomData"
+          },
+          "title": "Atoms",
+          "type": "array"
+        },
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/IsomerCandidate"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "cdxml_path": {
+          "default": "",
+          "title": "Cdxml Path",
+          "type": "string"
+        },
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "foundAs": {
+          "default": "",
+          "title": "Foundas",
+          "type": "string"
+        },
+        "functionalGroups": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FunctionalGroup"
+          },
+          "title": "Functionalgroups",
+          "type": "array"
+        },
+        "initialView": {
+          "default": "",
+          "title": "Initialview",
+          "type": "string"
+        },
+        "lipinski": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LipinskiData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "message": {
+          "default": "",
+          "title": "Message",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "projectionNote": {
+          "default": "",
+          "title": "Projectionnote",
+          "type": "string"
+        },
+        "properties": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Properties",
+          "type": "object"
+        },
+        "protein": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProteinView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "stereoNote": {
+          "default": "",
+          "title": "Stereonote",
+          "type": "string"
+        },
+        "stereoWarnings": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/StereoWarning"
+          },
+          "title": "Stereowarnings",
+          "type": "array"
+        },
+        "subtitle": {
+          "default": "",
+          "title": "Subtitle",
+          "type": "string"
+        },
+        "svg": {
+          "default": "",
+          "title": "Svg",
+          "type": "string"
+        },
+        "type": {
+          "default": "molecule",
+          "title": "Type",
+          "type": "string"
+        },
+        "viewAtoms": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AtomData"
+          },
+          "title": "Viewatoms",
+          "type": "array"
+        },
+        "viewRequest": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Viewrequest",
+          "type": "object"
+        },
+        "viewSvg": {
+          "default": "",
+          "title": "Viewsvg",
+          "type": "string"
+        },
+        "views": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Views",
+          "type": "array"
+        }
+      },
+      "title": "RemoteMoleculeToolsPayload",
+      "type": "object"
+    },
+    "title": "Draw a structure"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "Show a 3D structure"
+    },
+    "description": "Generate a 3D conformer of one compound, shown as a rotatable ball-and-stick model.\n\nEmbeds the molecule in 3D on the server (RDKit ETKDGv3 with force-field\noptimization, explicit hydrogens) and returns its atoms and bonds for the\ninteractive panel. Read-only: writes no files.\n\nInput is an English or IUPAC compound name or a SMILES string; a name in another\nlanguage belongs in `label`. Small molecules only, up to 80 heavy atoms; the\nembedding stops after 15 seconds.\n\nArgs:\n    name_or_smiles: English/IUPAC compound name or SMILES string (max 500 chars).\n    label: Optional display name (max 120 chars).\n",
+    "inputSchema": {
+      "properties": {
+        "label": {
+          "default": "",
+          "title": "Label",
+          "type": "string"
+        },
+        "name_or_smiles": {
+          "title": "Name Or Smiles",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name_or_smiles"
+      ],
+      "title": "remote_generate_3dArguments",
+      "type": "object"
+    },
+    "name": "generate_3d",
+    "outputSchema": {
+      "$defs": {
+        "ProteinView": {
+          "description": "Protein cartoon for the panel (backbone N/Cα/O, secondary structure, bound groups).",
+          "properties": {
+            "chains": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Chains",
+              "type": "array"
+            },
+            "citation": {
+              "default": "",
+              "title": "Citation",
+              "type": "string"
+            },
+            "colorBy": {
+              "default": "ss",
+              "title": "Colorby",
+              "type": "string"
+            },
+            "identifier": {
+              "default": "",
+              "title": "Identifier",
+              "type": "string"
+            },
+            "ligands": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Ligands",
+              "type": "array"
+            },
+            "plddtMean": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Plddtmean"
+            },
+            "scheme": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Scheme"
+            },
+            "source": {
+              "default": "",
+              "title": "Source",
+              "type": "string"
+            },
+            "ssSource": {
+              "default": "deposited",
+              "title": "Sssource",
+              "type": "string"
+            },
+            "subtitle": {
+              "default": "",
+              "title": "Subtitle",
+              "type": "string"
+            },
+            "title": {
+              "default": "",
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "title": "ProteinView",
+          "type": "object"
+        }
+      },
+      "description": "3D conformer from the hosted server (atoms and bonds only, no files).",
+      "properties": {
+        "atoms": {
+          "default": [],
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Atoms",
+          "type": "array"
+        },
+        "bonds": {
+          "default": [],
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Bonds",
+          "type": "array"
+        },
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "formula": {
+          "default": "",
+          "title": "Formula",
+          "type": "string"
+        },
+        "message": {
+          "default": "",
+          "title": "Message",
+          "type": "string"
+        },
+        "molar_mass": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Molar Mass"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "protein": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProteinView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "subtitle": {
+          "default": "",
+          "title": "Subtitle",
+          "type": "string"
+        },
+        "type": {
+          "default": "molecule3d",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "RemoteMolecule3DPayload",
+      "type": "object"
+    },
+    "title": "Show a 3D structure"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "Draw a reaction scheme"
+    },
+    "description": "Draw a reaction scheme (reactants → products) in the interactive panel.\n\nDraws each species on the server with RDKit, the arrow with conditions above\nand below it, and checks the atom and charge balance of the equation as drawn.\nRead-only: writes no files.\n\nReactants and products are English or IUPAC names or SMILES strings. At most\n6 species with 60 heavy atoms in total. A drawing too large to display\n(over 110,000 characters) is refused, not shortened.\n\nArgs:\n    reactants: English/IUPAC reactant names or SMILES (max 500 chars each).\n    products: English/IUPAC product names or SMILES (max 500 chars each).\n    conditions: Text above the arrow, e.g. \"H2SO4, 0-5 °C\" (max 200 chars).\n    name: Optional display name (max 120 chars).\n    abbreviate_groups: True draws common substituents as labels (Ph, OAc, tBu).\n    render_style: \"\", \"compact\", \"presentation\" or \"grayscale\".\n    arrow: \"forward\" (→), \"equilibrium\" (⇌) or \"retro\" (⇒).\n    conditions_below: Text under the arrow, e.g. \"reflux, 2 h\" (max 200 chars).\n    coefficients: One whole number per species, reactants then products.\n",
+    "inputSchema": {
+      "properties": {
+        "abbreviate_groups": {
+          "default": false,
+          "title": "Abbreviate Groups",
+          "type": "boolean"
+        },
+        "arrow": {
+          "default": "forward",
+          "enum": [
+            "forward",
+            "equilibrium",
+            "retro"
+          ],
+          "title": "Arrow",
+          "type": "string"
+        },
+        "coefficients": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Coefficients"
+        },
+        "conditions": {
+          "default": "",
+          "title": "Conditions",
+          "type": "string"
+        },
+        "conditions_below": {
+          "default": "",
+          "title": "Conditions Below",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "products": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Products",
+          "type": "array"
+        },
+        "reactants": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reactants",
+          "type": "array"
+        },
+        "render_style": {
+          "default": "",
+          "title": "Render Style",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reactants",
+        "products"
+      ],
+      "title": "remote_generate_reactionArguments",
+      "type": "object"
+    },
+    "name": "generate_reaction",
+    "outputSchema": {
+      "$defs": {
+        "MolEntry": {
+          "properties": {
+            "coefficient": {
+              "default": 1,
+              "title": "Coefficient",
+              "type": "integer"
+            },
+            "name": {
+              "default": "",
+              "title": "Name",
+              "type": "string"
+            },
+            "svg": {
+              "default": "",
+              "title": "Svg",
+              "type": "string"
+            }
+          },
+          "title": "MolEntry",
+          "type": "object"
+        },
+        "ReactionBalance": {
+          "description": "Atom and charge balance of the equation as drawn (all coefficients 1).",
+          "properties": {
+            "balanced": {
+              "title": "Balanced",
+              "type": "boolean"
+            },
+            "chargeDifference": {
+              "default": 0,
+              "title": "Chargedifference",
+              "type": "integer"
+            },
+            "difference": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "default": {},
+              "title": "Difference",
+              "type": "object"
+            },
+            "formulas": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Formulas",
+              "type": "array"
+            },
+            "note": {
+              "default": "",
+              "title": "Note",
+              "type": "string"
+            },
+            "suggestedCoefficients": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Suggestedcoefficients"
+            },
+            "suggestedEquation": {
+              "default": "",
+              "title": "Suggestedequation",
+              "type": "string"
+            },
+            "summary": {
+              "default": "",
+              "title": "Summary",
+              "type": "string"
+            }
+          },
+          "required": [
+            "balanced"
+          ],
+          "title": "ReactionBalance",
+          "type": "object"
+        }
+      },
+      "description": "Reaction scheme from the hosted server (no files).",
+      "properties": {
+        "arrow": {
+          "default": "forward",
+          "title": "Arrow",
+          "type": "string"
+        },
+        "balance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReactionBalance"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cdxml_path": {
+          "default": "",
+          "title": "Cdxml Path",
+          "type": "string"
+        },
+        "coefficients": {
+          "default": [],
+          "items": {
+            "type": "integer"
+          },
+          "title": "Coefficients",
+          "type": "array"
+        },
+        "conditions": {
+          "default": "",
+          "title": "Conditions",
+          "type": "string"
+        },
+        "conditions_below": {
+          "default": "",
+          "title": "Conditions Below",
+          "type": "string"
+        },
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "products": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/MolEntry"
+          },
+          "title": "Products",
+          "type": "array"
+        },
+        "reactants": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/MolEntry"
+          },
+          "title": "Reactants",
+          "type": "array"
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "request": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Request",
+          "type": "object"
+        },
+        "type": {
+          "default": "reaction",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "RemoteReactionPayload",
+      "type": "object"
+    },
+    "title": "Draw a reaction scheme"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Draw an energy profile"
+    },
+    "description": "Draw a reaction's energy profile: energy against the reaction coordinate.\n\nReactants, transition states (‡) and intermediates joined by a smooth curve,\nwith each step's activation energy and the overall change as labelled arrows;\nnames the rate-determining step. Optionally a catalyzed path next to the\nuncatalyzed one. Drawn on the server; read-only, writes no files.\n\nGive either `energies` (the stationary points in order, reactants first and\nproducts last, maxima and minima alternating; at most 9 points) or a\n`template` for a schematic textbook shape without numbers.\n\nArgs:\n    energies: Relative energy of each stationary point, in order.\n    labels: One name per point (max 40 chars each); default Reactants, TS1, I1, …, Products.\n    template: \"exothermic\", \"endothermic\", \"sn1_e1\", \"sn2_e2\" or \"catalysis\".\n    catalyzed_energies: A catalyzed path with the same first and last value.\n    quantity: \"E\" potential energy, \"H\" enthalpy or \"G\" Gibbs energy.\n    unit: Energy unit of the values (max 40 chars).\n    title: Display name (max 120 chars).\n",
+    "inputSchema": {
+      "properties": {
+        "catalyzed_energies": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Catalyzed Energies"
+        },
+        "energies": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Energies"
+        },
+        "labels": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Labels"
+        },
+        "quantity": {
+          "default": "E",
+          "enum": [
+            "E",
+            "H",
+            "G"
+          ],
+          "title": "Quantity",
+          "type": "string"
+        },
+        "template": {
+          "anyOf": [
+            {
+              "enum": [
+                "exothermic",
+                "endothermic",
+                "sn1_e1",
+                "sn2_e2",
+                "catalysis"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Template"
+        },
+        "title": {
+          "default": "",
+          "title": "Title",
+          "type": "string"
+        },
+        "unit": {
+          "default": "kJ/mol",
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "title": "remote_generate_energy_profileArguments",
+      "type": "object"
+    },
+    "name": "generate_energy_profile",
+    "outputSchema": {
+      "description": "Rendered diagram from the hosted server (no files).",
+      "properties": {
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "notes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "subtitle": {
+          "default": "",
+          "title": "Subtitle",
+          "type": "string"
+        },
+        "svg": {
+          "default": "",
+          "title": "Svg",
+          "type": "string"
+        },
+        "type": {
+          "default": "plot",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "RemotePlotPayload",
+      "type": "object"
+    },
+    "title": "Draw an energy profile"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Plot a titration curve"
+    },
+    "description": "Draw a titration curve: weak (or polyprotic) acid against a strong base.\n\nComputes pH against titrant volume from the exact charge balance on the server\nand marks the equivalence points, the buffer points (pH = pKa at\nhalf-equivalence) and optionally an indicator's transition range. Read-only:\nwrites no files. The pKa values and concentrations are supplied by the caller.\n\nArgs:\n    substance: Display name, e.g. \"Acetic acid with NaOH\" (max 120 chars).\n    pka_values: pKa per protolysis step, ascending (1-6 values).\n    c_acid: Acid concentration in mol/L.\n    v_acid_ml: Initial acid volume in mL.\n    c_titrant: Titrant (strong base) concentration in mol/L.\n    indicator: Optional {\"name\": \"...\", \"ph_range\": [low, high]} (name max 40 chars).\n",
+    "inputSchema": {
+      "properties": {
+        "c_acid": {
+          "title": "C Acid",
+          "type": "number"
+        },
+        "c_titrant": {
+          "title": "C Titrant",
+          "type": "number"
+        },
+        "indicator": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Indicator"
+        },
+        "pka_values": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Pka Values",
+          "type": "array"
+        },
+        "substance": {
+          "title": "Substance",
+          "type": "string"
+        },
+        "v_acid_ml": {
+          "title": "V Acid Ml",
+          "type": "number"
+        }
+      },
+      "required": [
+        "substance",
+        "pka_values",
+        "c_acid",
+        "v_acid_ml",
+        "c_titrant"
+      ],
+      "title": "remote_generate_titration_curveArguments",
+      "type": "object"
+    },
+    "name": "generate_titration_curve",
+    "outputSchema": {
+      "description": "Rendered diagram from the hosted server (no files).",
+      "properties": {
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "notes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "subtitle": {
+          "default": "",
+          "title": "Subtitle",
+          "type": "string"
+        },
+        "svg": {
+          "default": "",
+          "title": "Svg",
+          "type": "string"
+        },
+        "type": {
+          "default": "plot",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "RemotePlotPayload",
+      "type": "object"
+    },
+    "title": "Plot a titration curve"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Plot a species distribution"
+    },
+    "description": "Draw the species distribution of an acid over pH (Henderson-Hasselbalch).\n\nPlots the fraction α of every protonation species against pH with the pKa\nvalues marked, computed on the server. Read-only: writes no files. The pKa\nvalues are supplied by the caller.\n\nArgs:\n    substance: Display name, e.g. \"Phosphoric acid\" (max 120 chars).\n    pka_values: pKa per protolysis step, ascending (1-6 values).\n    labels: Optional species labels, most protonated first\n        (len = len(pka_values) + 1, max 40 chars each).\n",
+    "inputSchema": {
+      "properties": {
+        "labels": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Labels"
+        },
+        "pka_values": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Pka Values",
+          "type": "array"
+        },
+        "substance": {
+          "title": "Substance",
+          "type": "string"
+        }
+      },
+      "required": [
+        "substance",
+        "pka_values"
+      ],
+      "title": "remote_generate_species_distributionArguments",
+      "type": "object"
+    },
+    "name": "generate_species_distribution",
+    "outputSchema": {
+      "description": "Rendered diagram from the hosted server (no files).",
+      "properties": {
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "notes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "subtitle": {
+          "default": "",
+          "title": "Subtitle",
+          "type": "string"
+        },
+        "svg": {
+          "default": "",
+          "title": "Svg",
+          "type": "string"
+        },
+        "type": {
+          "default": "plot",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "RemotePlotPayload",
+      "type": "object"
+    },
+    "title": "Plot a species distribution"
+  },
+  {
+    "_meta": null,
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "Predict IR bands and NMR signals"
+    },
+    "description": "Say what an IR or ¹H NMR spectrum of a structure should show, or assign a measured IR band.\n\n- \"ir_bands\": expected IR bands for `structure`, with range, intensity and band\n  shape, high wavenumber first.\n- \"assign_wavenumber\": which groups absorb at `wavenumber` (cm⁻¹), best match first.\n- \"nmr_signals\": number of ¹H signals of `structure` and their integral ratio.\n\nDeterministic and computed on the server: bands come from a curated table\nmatched to the structure, signals from the topological equivalence of the\nprotons. It does not predict chemical shifts in ppm.\n\nArgs:\n    topic: \"ir_bands\", \"assign_wavenumber\" or \"nmr_signals\".\n    structure: English/IUPAC name or SMILES (max 500 chars, 200 heavy atoms).\n    wavenumber: Measured band position in cm⁻¹ (\"assign_wavenumber\").\n",
+    "inputSchema": {
+      "properties": {
+        "structure": {
+          "default": "",
+          "title": "Structure",
+          "type": "string"
+        },
+        "topic": {
+          "enum": [
+            "ir_bands",
+            "assign_wavenumber",
+            "nmr_signals"
+          ],
+          "title": "Topic",
+          "type": "string"
+        },
+        "wavenumber": {
+          "default": 0.0,
+          "title": "Wavenumber",
+          "type": "number"
+        }
+      },
+      "required": [
+        "topic"
+      ],
+      "title": "remote_predict_spectrumArguments",
+      "type": "object"
+    },
+    "name": "predict_spectrum",
+    "outputSchema": {
+      "properties": {
+        "result": {
+          "title": "Result",
+          "type": "string"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "remote_predict_spectrumOutput",
+      "type": "object"
+    },
+    "title": "Predict IR bands and NMR signals"
+  },
+  {
+    "_meta": null,
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Calculate a pH"
+    },
+    "description": "Calculate pH, buffer composition and buffer recipes, with the working.\n\nSolves the exact charge balance on the server and puts the textbook\napproximation next to it; where the two disagree, the answer says so. The pKa\nvalues are supplied by the caller.\n\nTopics and their inputs:\n- \"weak_acid\": concentration and pka (or pka_values, up to 6, for a polyprotic acid).\n- \"weak_base\": concentration and pkb, or pka of the conjugate acid.\n- \"strong_acid\" / \"strong_base\": concentration (includes water autoprotolysis).\n- \"buffer\": acid_concentration, base_concentration, pka.\n- \"buffer_recipe\": target_ph, pka, total_concentration, volume_ml; molar masses\n  turn moles into masses.\n- \"ionisation\": pka, target_ph, drug_type \"acid\" or \"base\".\n\nArgs:\n    topic: Which case to solve.\n    concentration: Concentration in mol/L.\n    pka: pKa of the acid, or of the conjugate acid of a base.\n    pkb: pKb of the base.\n    pka_values: All pKa values of a polyprotic acid, in order.\n    acid_concentration: [HA] in mol/L.\n    base_concentration: [A⁻] in mol/L.\n    target_ph: Wanted pH (\"buffer_recipe\") or medium pH (\"ionisation\").\n    total_concentration: [HA] + [A⁻] in mol/L.\n    volume_ml: Buffer volume in mL.\n    acid_molar_mass: Acid component, g/mol.\n    base_molar_mass: Base component, g/mol.\n    drug_type: \"acid\" or \"base\" (\"ionisation\").\n",
+    "inputSchema": {
+      "properties": {
+        "acid_concentration": {
+          "default": 0.0,
+          "title": "Acid Concentration",
+          "type": "number"
+        },
+        "acid_molar_mass": {
+          "default": 0.0,
+          "title": "Acid Molar Mass",
+          "type": "number"
+        },
+        "base_concentration": {
+          "default": 0.0,
+          "title": "Base Concentration",
+          "type": "number"
+        },
+        "base_molar_mass": {
+          "default": 0.0,
+          "title": "Base Molar Mass",
+          "type": "number"
+        },
+        "concentration": {
+          "default": 0.0,
+          "title": "Concentration",
+          "type": "number"
+        },
+        "drug_type": {
+          "default": "acid",
+          "enum": [
+            "acid",
+            "base"
+          ],
+          "title": "Drug Type",
+          "type": "string"
+        },
+        "pka": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pka"
+        },
+        "pka_values": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pka Values"
+        },
+        "pkb": {
+          "default": 0.0,
+          "title": "Pkb",
+          "type": "number"
+        },
+        "target_ph": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Ph"
+        },
+        "topic": {
+          "enum": [
+            "weak_acid",
+            "weak_base",
+            "strong_acid",
+            "strong_base",
+            "buffer",
+            "buffer_recipe",
+            "ionisation"
+          ],
+          "title": "Topic",
+          "type": "string"
+        },
+        "total_concentration": {
+          "default": 0.0,
+          "title": "Total Concentration",
+          "type": "number"
+        },
+        "volume_ml": {
+          "default": 0.0,
+          "title": "Volume Ml",
+          "type": "number"
+        }
+      },
+      "required": [
+        "topic"
+      ],
+      "title": "remote_calculate_phArguments",
+      "type": "object"
+    },
+    "name": "calculate_ph",
+    "outputSchema": {
+      "properties": {
+        "result": {
+          "title": "Result",
+          "type": "string"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "remote_calculate_phOutput",
+      "type": "object"
+    },
+    "title": "Calculate a pH"
+  }
+]

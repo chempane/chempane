@@ -7,6 +7,7 @@ import PlotFigure from "./components/PlotFigure";
 import { Facts, Hint, Panel, PanelFoot, PanelHead, PanelState } from "./components/Panel";
 import { useModelContextReport } from "./ModelContext";
 import { plotFollowUps } from "./utils/followUps.js";
+import { canUseTool } from "./utils/remoteTools.js";
 import { genericContext } from "./utils/modelContext.js";
 
 // Notizen tragen Markdown-Fettdruck (**4.616**) — für Claude und die Exportdatei; das
@@ -61,7 +62,8 @@ export default function PlotView({ data }) {
       {sentences.map((note, i) => <Hint key={i} className="plot-note">{noteParts(note)}</Hint>)}
       <ContinueRow actions={plotFollowUps(data)} flush={flush} />
       <PanelFoot files={fileEntries(data.files)}>
-        <ExportPngButton svg={data.svg} filename={data.name || "plot"} size="sm" />
+        <ExportPngButton svg={data.svg} filename={data.name || "plot"} size="sm"
+          allowServerSave={canUseTool(data, "save_png")} />
       </PanelFoot>
     </Panel>
   );
