@@ -193,6 +193,12 @@
 .group-formula { padding: 0 6px; border-radius: var(--radius-s); background: color-mix(in srgb, var(--group-color) 14%, transparent); color: var(--text); font-size: var(--text-meta); line-height: 20px; }
 
 /* Kernwerte + Stereo-Satz in einer Zeile; der Satz sitzt auf der Grundlinie der Werte. */
+/* Newman-Ansicht: Bindungs-Chips und Drehen; Chips ohne Gruppenpunkt (keine Gruppenfarbe). */
+.newman-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-6); min-width: 0; }
+.newman-bonds, .newman-rotate { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.newman-bond { --group-color: var(--text-2); }
+.newman-bond .chip-dot { display: none; }
+.newman-conformation { font-size: var(--text-meta); line-height: var(--lh-meta); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .facts-line { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-8); min-width: 0; }
 .facts-line > .panel-facts { flex: 0 1 auto; }
 @media (max-width: 619px) { .facts-line > .panel-facts { flex-basis: 100%; } }

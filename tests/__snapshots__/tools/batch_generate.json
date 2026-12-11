@@ -287,6 +287,17 @@
             "title": "Name",
             "type": "string"
           },
+          "newman": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/NewmanView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "projectionNote": {
             "default": "",
             "title": "Projectionnote",
@@ -368,6 +379,117 @@
           }
         },
         "title": "MoleculePayload",
+        "type": "object"
+      },
+      "NewmanAtom": {
+        "description": "Front or rear atom of a Newman projection.",
+        "properties": {
+          "locant": {
+            "title": "Locant",
+            "type": "integer"
+          },
+          "reference": {
+            "default": "",
+            "title": "Reference",
+            "type": "string"
+          },
+          "substituents": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/NewmanSubstituent"
+            },
+            "title": "Substituents",
+            "type": "array"
+          },
+          "unspecified": {
+            "default": false,
+            "title": "Unspecified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "locant"
+        ],
+        "title": "NewmanAtom",
+        "type": "object"
+      },
+      "NewmanSubstituent": {
+        "description": "One substituent in a Newman projection.",
+        "properties": {
+          "angle": {
+            "title": "Angle",
+            "type": "number"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "angle"
+        ],
+        "title": "NewmanSubstituent",
+        "type": "object"
+      },
+      "NewmanView": {
+        "description": "Newman projection along one C–C bond of the main chain.",
+        "properties": {
+          "bond": {
+            "title": "Bond",
+            "type": "string"
+          },
+          "bonds": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Bonds",
+            "type": "array"
+          },
+          "conformation": {
+            "default": "",
+            "title": "Conformation",
+            "type": "string"
+          },
+          "defaultBond": {
+            "default": "",
+            "title": "Defaultbond",
+            "type": "string"
+          },
+          "dihedral": {
+            "title": "Dihedral",
+            "type": "integer"
+          },
+          "eclipsed": {
+            "default": false,
+            "title": "Eclipsed",
+            "type": "boolean"
+          },
+          "front": {
+            "$ref": "#/$defs/NewmanAtom"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "rear": {
+            "$ref": "#/$defs/NewmanAtom"
+          },
+          "staggered": {
+            "default": false,
+            "title": "Staggered",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "bond",
+          "front",
+          "rear",
+          "dihedral"
+        ],
+        "title": "NewmanView",
         "type": "object"
       },
       "ProteinView": {

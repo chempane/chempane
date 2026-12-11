@@ -146,3 +146,25 @@ def test_ergebnis_traegt_nur_die_bekannten_felder():
     payload = _call({"name_or_smiles": "CCCC"})
     schema_fields = set(_tool_list()[0]["outputSchema"]["properties"])
     assert set(payload) <= schema_fields
+
+
+def test_beschreibung_haengt_nicht_an_der_python_version():
+    """3.11/3.12 behalten die Docstring-Einrückung, 3.13 entfernt sie beim Kompilieren.
+
+    Der Snapshot oben vergleicht nur unter dem laufenden Interpreter. Hier wird
+    der Docstring so eingerückt, wie ihn 3.11 liefert — die Beschreibung muss
+    trotzdem die eingefrorene sein.
+    """
+    from chempane import remote
+
+    frozen = json.loads(SNAPSHOT.read_text(encoding="utf-8"))[0]["description"]
+
+    def wie_311():
+        pass
+
+    wie_311.__doc__ = "\n".join(
+        (("    " + line) if line and i else line) for i, line in enumerate(frozen.split("\n"))
+    )
+    assert wie_311.__doc__ != frozen
+    assert remote._tool_description(wie_311) == frozen
+    assert remote._tool_description(remote.remote_generate_molecule) == frozen

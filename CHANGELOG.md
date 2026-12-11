@@ -22,6 +22,16 @@ Output fixes. No tool, schema or panel change.
 
 ## [Unreleased]
 
+### Added
+
+- Newman projection as a view of `generate_molecule` (`view="newman"`, local server only): the view along a C–C
+  single bond of the main chain, chosen by locants (`newman_bond="2-3"`) and turned to any dihedral angle
+  (`newman_dihedral`, default 180° anti, 60° when an atom has no reference group). Substituents and their clockwise
+  order come from the molecule's own stereochemistry; an open stereocentre is drawn and reported as open. The result
+  names front and rear atom, the dihedral, the Klyne–Prelog conformation name and the other selectable bonds. The
+  panel gets a **Newman** button, bond chips and a control that turns the rear carbon in 60° steps.
+- The hosted connector keeps its own list of four views and is unaffected.
+
 ### Fixed
 
 - Hosted connector: the server log no longer contains compound names or structures. Failed tool calls

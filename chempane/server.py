@@ -69,6 +69,9 @@ from chempane.payloads import (
     MechanismStepPayload,
     Molecule3DPayload,
     MoleculePayload,
+    NewmanAtom,
+    NewmanSubstituent,
+    NewmanView,
     PlotPayload,
     Protein3DPayload,
     ProteinPayload,
@@ -393,8 +396,9 @@ groups). A bare compound name ("caffeine") also
 means this tool, and so does a question about why one compound behaves as it
 does (acidity, solubility) — the answer is in its structure.
 A Fischer or Haworth projection of a sugar or amino acid, a chair
-conformation of a cyclohexane or pyranose ring, or a drawing with all H
-atoms, is this tool too: set view to "fischer", "haworth", "chair" or "all_h".
+conformation of a cyclohexane or pyranose ring, a Newman projection
+(staggered, eclipsed, anti/gauche), or a drawing with all H atoms, is this
+tool too: set view to "fischer", "haworth", "chair", "newman" or "all_h".
 All stereoisomers of one compound are this tool too: set stereo_variants=True
 (meso forms counted once).
 
@@ -944,6 +948,23 @@ def _projection_views(mol: Chem.Mol) -> list[str]:
         return []
 
 
+def _newman_view(mol: Chem.Mol) -> list[str]:
+    """["newman"], wenn es eine wählbare Bindung gibt — nur der lokale Server fragt.
+
+    Eigener Schutz: ein Fehler hier kostet den Newman-Knopf, nicht Fischer,
+    Haworth und Sessel (und der gehostete Server führt den Code gar nicht aus).
+    """
+    from chempane import newman
+
+    try:
+        return ["newman"] if newman.newman_bonds(mol) else []
+    except Exception:  # noqa: BLE001 — Zusatzansicht, die Zeichnung geht vor
+        import logging
+
+        logging.getLogger(__name__).exception("Newman-Bindungen fehlgeschlagen")
+        return []
+
+
 def _projection_note(mol: Chem.Mol) -> str:
     from chempane import projection
 
@@ -953,8 +974,42 @@ def _projection_note(mol: Chem.Mol) -> str:
         return ""
 
 
-_VIEWS = ("all_h", "fischer", "haworth", "chair")
-_UNKNOWN_VIEW = "Unknown view '{view}' — use all_h, fischer, haworth or chair."
+_VIEWS = ("all_h", "fischer", "haworth", "chair", "newman")
+_UNKNOWN_VIEW = "Unknown view '{view}' — use all_h, fischer, haworth, chair or newman."
+
+
+def _newman_drawing(query: str, mol: Chem.Mol, bond: str, dihedral: int | None):
+    """Newman-Zeichnung und das Objekt fürs Modell und die Panel-Knöpfe."""
+    from chempane.newman import newman_note, newman_projection, newman_svg
+
+    proj = newman_projection(mol, bond, dihedral)
+    if proj is None:
+        raise ValueError(
+            f"'{query}' has no bond for a Newman projection: it needs a C–C single "
+            "bond between two sp3 carbons of the main chain, outside any ring."
+        )
+
+    def side(locant, subs, unspecified):
+        return NewmanAtom(
+            locant=locant,
+            substituents=[NewmanSubstituent(label=lab, angle=ang) for _, lab, ang in subs],
+            reference=subs[0][1],
+            unspecified=unspecified,
+        )
+
+    info = NewmanView(
+        bond=proj.bond,
+        front=side(proj.front_locant, proj.front, proj.front_unspecified),
+        rear=side(proj.rear_locant, proj.rear, proj.rear_unspecified),
+        dihedral=proj.dihedral,
+        conformation=proj.conformation,
+        staggered=proj.staggered,
+        eclipsed=proj.eclipsed,
+        bonds=proj.bonds,
+        defaultBond=proj.default_bond,
+        note=newman_note(proj),
+    )
+    return newman_svg(proj), info
 
 
 def _view_drawing(
@@ -1261,6 +1316,8 @@ def generate_molecule(
     render_style: str = "",
     stereo_variants: bool = False,
     view: str = "",
+    newman_bond: str = "",
+    newman_dihedral: int | None = None,
 ) -> MoleculePayload:
     """Draw one compound as a 2D structure — the default for a single substance.
 
@@ -1285,18 +1342,17 @@ def generate_molecule(
 
     Args:
         name_or_smiles: English/IUPAC name or SMILES. Peptides:
-            "Ala-Gly-Ser" (D-Ala, Ac-, -NH2, cyclo(…)); one-letter only as
-            "peptide:AGS" (lowercase = D).
-        label: Display name below the structure (may be localized).
-        formats: any of "png", "svg", "cdxml" (default png + svg; cdxml
-            only for ChemDraw).
+            "Ala-Gly-Ser" (D-Ala, Ac-, -NH2, cyclo(…)), "peptide:AGS" (a = D-Ala).
+        label: Display name (may be localized).
+        formats: "png", "svg", "cdxml" (default png + svg).
         annotate_stereo: True prints CIP descriptors (R/S, E/Z).
-        abbreviate_groups: True draws substituents as labels (Ph, OAc, Boc).
+        abbreviate_groups: True writes Ph, OAc, Boc as labels.
         render_style: "", "compact", "presentation" or "grayscale".
-        stereo_variants: True lists all stereoisomers (max 3 open centers)
-            as a pick list; only when the user asks for them.
-        view: "fischer"/"haworth"/"chair"/"all_h" opens on that drawing,
-            only if the user names it.
+        stereo_variants: True lists all stereoisomers as a pick list;
+            only on request.
+        view: "fischer"/"haworth"/"chair"/"newman"/"all_h", only if named.
+        newman_bond: chain locants, e.g. "2-3"; "" = default.
+        newman_dihedral: degrees, reference groups (180 = anti).
     """
     from chempane.svg_renderer import (
         extract_atom_data,
@@ -1330,8 +1386,12 @@ def generate_molecule(
     found_as = _found_as(resolved)
     if stereo_variants:
         return _stereo_variants_payload(name_or_smiles, label, smiles, mol)
+    if (newman_bond or newman_dihedral is not None) and not view:
+        view = "newman"  # Bindung oder Winkel genannt: gemeint ist die Newman-Ansicht
     if view and view not in _VIEWS:
         raise ValueError(_UNKNOWN_VIEW.format(view=view))
+    if view != "newman" and (newman_bond or newman_dihedral is not None):
+        raise ValueError("newman_bond and newman_dihedral belong to view='newman'.")
     mol = generate_2d(mol)
 
     input_issues = validate_input(mol)
@@ -1347,13 +1407,18 @@ def generate_molecule(
 
     # Eine Zusatzansicht (Panel-Klick oder Modell) bleibt lokal: keine
     # Dateien, kein PubChem — der Klick muss in unter einer Sekunde stehen.
-    view_svg, view_atoms = "", []
+    view_svg, view_atoms, newman = "", [], None
     if view:
         if view == "all_h" and abbreviate_groups:
             raise ValueError("All H is not available for abbreviated drawings.")
-        view_svg, view_atoms = _view_drawing(
-            view, name_or_smiles, mol, annotate_stereo, render_style
-        )
+        if view == "newman":
+            view_svg, newman = _newman_drawing(
+                name_or_smiles, mol, newman_bond, newman_dihedral
+            )
+        else:
+            view_svg, view_atoms = _view_drawing(
+                view, name_or_smiles, mol, annotate_stereo, render_style
+            )
         from rdkit.Chem import Descriptors, rdMolDescriptors
 
         files, cdxml_path = {}, ""
@@ -1380,7 +1445,7 @@ def generate_molecule(
     # Molekül — falsch platzierte Overlays wären schlimmer als keine.
     atoms = [] if abbreviate_groups else extract_atom_data(mol)
     views = [] if abbreviate_groups else ["all_h"]
-    views += _projection_views(mol)
+    views += _projection_views(mol) + _newman_view(mol)
     view_request: dict[str, object] = {"name_or_smiles": smiles}
     if annotate_stereo:
         view_request["annotate_stereo"] = True
@@ -1410,6 +1475,7 @@ def generate_molecule(
         initialView=view,
         viewSvg=view_svg,
         viewAtoms=view_atoms,
+        newman=newman,
     )
 
 
@@ -2314,7 +2380,7 @@ def generate_3d(name_or_smiles: str, label: str = "") -> Molecule3DPayload:
     Use this when the user asks about 3D structure, molecular geometry
     (tetrahedral, planar...), conformation or spatial arrangement.
 
-    Not this tool for: a flat 2D structure drawing, a Fischer/Haworth
+    Not this tool for: a flat 2D structure drawing, a Fischer/Haworth/Newman
     projection or a chair drawing — use generate_molecule. Nor for a
     protein, enzyme or antibody, also its 3D structure — use generate_protein_or_antibody
     (its panel rotates); its function or EC number — use lookup, "biochem".

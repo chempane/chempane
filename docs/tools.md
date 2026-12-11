@@ -26,8 +26,8 @@ functional groups; tabs switch between Structure, Data (the PubChem data
 sheet) and Study, the drawing bar offers a rotatable 3D model, and the footer
 holds PNG export and an Anki card. When the name was found under another
 spelling, a "Found as" line says which. Fischer and Haworth projections, the chair conformation of a
-cyclohexane or pyranose ring and all-H drawings are a `view` option and
-panel buttons.
+cyclohexane or pyranose ring, the Newman projection along a C–C bond (`newman_bond`, `newman_dihedral`) and
+all-H drawings are a `view` option and panel buttons.
 
 **Peptides.** A three-letter sequence is built offline, even when no database
 knows it: `Ala-Trp-Lys-Ser-Gly`, `ala-gly`, `D-Ala-Gly`, `Ac-Ala-Gly-NH2`,

@@ -30,7 +30,23 @@ const DRAWINGS = {
   fischer: "Fischer projection",
   haworth: "Haworth projection",
   chair: "chair conformation",
+  newman: "Newman projection",
 };
+
+const dash = (bond) => String(bond || "").replace("-", "–");
+
+/** Newman-Ansicht als Satz: Bindung, vorderes und hinteres Atom, Winkel, Konformation. */
+export function newmanLine(n) {
+  if (!n?.bond) return DRAWINGS.newman;
+  const atom = (a) => `C${a.locant} (${(a.substituents || []).map((s) => s.label).join(", ")})`;
+  const name = n.conformation || (n.staggered ? "staggered" : n.eclipsed ? "eclipsed" : "no named conformation");
+  const others = (n.bonds || []).filter((b) => b !== n.bond).map(dash);
+  const open = [n.front, n.rear].filter((a) => a?.unspecified).map((a) => `C${a.locant}`);
+  return `Newman projection along ${dash(n.bond)}, front ${atom(n.front)}, rear ${atom(n.rear)} `
+    + `(clockwise, reference first), dihedral ${n.dihedral}°, ${name}`
+    + (others.length ? `; other bonds: ${others.join(", ")}` : "")
+    + (open.length ? `; configuration at ${open.join(", ")} not specified by the input` : "");
+}
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -104,7 +120,7 @@ function studyLines(data, revealed) {
 // --- Views ----------------------------------------------------------------------
 
 /**
- * MoleculeView. `state`: { view: "structure"|"data"|"study", drawing, is3d,
+ * MoleculeView. `state`: { view: "structure"|"data"|"study", drawing, is3d, newman (Newman-Objekt),
  * pinned: {kind:"group",name} | {kind:"atom",idx,el} | null, revealed: [keys] }.
  */
 export function moleculeContext(data, state = {}) {
@@ -122,7 +138,9 @@ export function moleculeContext(data, state = {}) {
     const sources = (state.sources || []).map((src) => src.source || src.type).filter(Boolean);
     lines.push(sources.length ? `View: Data sheet — sources ${sources.join(", ")}` : "View: Data sheet (database entries for the compound)");
   } else {
-    const drawing = state.is3d ? "rotatable 3D ball-and-stick model" : DRAWINGS[state.drawing || "skeletal"] || state.drawing;
+    const drawing = state.is3d ? "rotatable 3D ball-and-stick model"
+      : state.drawing === "newman" ? newmanLine(state.newman)
+        : DRAWINGS[state.drawing || "skeletal"] || state.drawing;
     lines.push(`View: Structure — ${drawing}`);
   }
   const groups = data.functionalGroups || [];

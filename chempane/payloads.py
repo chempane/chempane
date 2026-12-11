@@ -77,7 +77,45 @@ class ProteinView(BaseModel):
     scheme: dict[str, str] | None = None
 
 
-class MoleculePayload(BaseModel):
+class NewmanSubstituent(BaseModel):
+    """One substituent in a Newman projection."""
+
+    label: str
+    # Winkel im Uhrzeigersinn von oben, wie der Betrachter (vor dem vorderen Atom) sieht.
+    angle: float
+
+
+class NewmanAtom(BaseModel):
+    """Front or rear atom of a Newman projection."""
+
+    locant: int
+    # Reihenfolge im Uhrzeigersinn aus Betrachtersicht, Bezugssubstituent zuerst.
+    substituents: list[NewmanSubstituent] = []
+    reference: str = ""
+    # True, wenn die Eingabe die Konfiguration an diesem Atom offen lässt.
+    unspecified: bool = False
+
+
+class NewmanView(BaseModel):
+    """Newman projection along one C–C bond of the main chain."""
+
+    bond: str  # z. B. "C2-C3"; vorn steht der kleinere Lokant
+    front: NewmanAtom
+    rear: NewmanAtom
+    # Torsionswinkel Bezug vorn → Bezug hinten, Vorzeichen nach IUPAC, (-180, 180].
+    dihedral: int
+    conformation: str = ""  # z. B. "antiperiplanar (anti)"; "" bei anderen Winkeln
+    staggered: bool = False
+    eclipsed: bool = False
+    bonds: list[str] = []  # alle wählbaren Bindungen, z. B. ["C1-C2", "C2-C3"]
+    defaultBond: str = ""
+    note: str = ""
+
+
+class MoleculeCore(BaseModel):
+    # Kern mit genau den Feldern, die der gehostete Server ausliefert
+    # (RemoteMoleculePayload, eingefroren in tests/test_remote_freeze.py).
+    # Neue lokale Felder gehören in MoleculePayload, nie hierher.
     type: str = "molecule"
     svg: str = ""
     atoms: list[AtomData] = []
@@ -124,6 +162,12 @@ class MoleculePayload(BaseModel):
     # Nur bei type="protein" gefüllt (ProteinPayload, E8): ein Protein- oder
     # Antikörpername, gezeichnet als Rückgratspur statt Strukturformel.
     protein: ProteinView | None = None
+
+
+class MoleculePayload(MoleculeCore):
+    # Lokaler Server: Kern plus Felder, die der gehostete Server nicht kennt.
+    # Nur bei generate_molecule(view="newman") gefüllt.
+    newman: NewmanView | None = None
 
 
 class ProteinPayload(MoleculePayload):

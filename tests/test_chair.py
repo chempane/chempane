@@ -336,4 +336,4 @@ def test_unsuitable_chair_request_names_the_reason(server):
     with pytest.raises(ValueError, match="aromatic"):
         server.generate_molecule("Cc1ccccc1", view="chair")
     with pytest.raises(ValueError, match="chair"):
-        server.generate_molecule("CCO", view="newman")
+        server.generate_molecule("CCO", view="sawhorse")

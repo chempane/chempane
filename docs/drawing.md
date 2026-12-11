@@ -1,7 +1,7 @@
 # Drawing structures
 
 How to ask for a structure (names, SMILES, abbreviations, German names), how
-stereochemistry is shown, the extra views (All H, Fischer, Haworth, Chair, 3D),
+stereochemistry is shown, the extra views (All H, Fischer, Haworth, Chair, Newman, 3D),
 the styles and the file formats. The tools behind this page are
 `generate_molecule`, `batch_generate`, `compare_molecules` and `generate_3d`;
 the parameter reference is in [tools.md](tools.md#draw).
@@ -67,9 +67,10 @@ and p-xylene.
 
 ## Views
 
-Every structure panel has `2D`, `All H` and `3D`. `Fischer`, `Haworth` and
-`Chair` appear where they apply. You can also ask for a view directly; Claude
-then sets `view` to `all_h`, `fischer`, `haworth` or `chair`.
+Every structure panel has `2D`, `All H` and `3D`. `Fischer`, `Haworth`,
+`Chair` and `Newman` appear where they apply. You can also ask for a view
+directly; Claude then sets `view` to `all_h`, `fischer`, `haworth`, `chair` or
+`newman`.
 
 | Prompt | Result |
 |---|---|
@@ -92,6 +93,24 @@ then sets `view` to `all_h`, `fischer`, `haworth` or `chair`.
   "open-chain form"; glycosides have no Fischer view and say why.
 - **Haworth** is for sugar rings whose stereocentres are all set; an open
   anomeric centre is drawn as a wavy bond.
+- **Newman** looks along a C–C single bond between two sp³ carbons of the main
+  chain (*"Newman projection of butane along C2–C3, gauche"*). The front carbon
+  is the point where three bonds meet, the rear carbon the circle; in eclipsed
+  positions the rear bonds are drawn slightly turned so both stay visible.
+  Bonds are named by locants along the longest carbon chain, numbered by the
+  lowest-locant rule (`newman_bond="2-3"`, the front atom is the lower locant);
+  the default is the most substituted bond, then the one nearest the middle of
+  the chain. `newman_dihedral` sets the torsion angle between the reference
+  groups (the continuing main chain, else the group of highest CIP priority),
+  signed as in IUPAC: positive when the front bond turns clockwise to eclipse
+  the rear one. 180° is antiperiplanar (anti), ±60° synclinal (gauche), ±120°
+  anticlinal and 0° synperiplanar (both eclipsed); other angles are drawn
+  without a name. The clockwise order of the substituents follows the
+  molecule's stereochemistry, so meso- and (2R,3R)-2,3-dibromobutane look
+  different; an open stereocentre is drawn and reported as open. The panel
+  offers bond chips and turns the rear carbon in 60° steps. C–O and C–N bonds
+  are not offered: oxygen and nitrogen carry a lone pair instead of a third
+  substituent.
 - **3D** computes one conformer (RDKit ETKDGv3, then MMFF or UFF) and shows it
   as a ball-and-stick model with explicit hydrogens. Drag to rotate. The SDF
   file goes to `~/chempane-output/3d/`. `generate_3d` opens the 3D model
@@ -141,7 +160,8 @@ validated, but PNG and SVG are the outputs the pixel tests cover.
   ([Peptides and proteins](peptides-and-proteins.md)). A SMILES you pass is
   always drawn.
 - Chair: one saturated six-membered ring only. Fischer: open chains, and ring
-  sugars as their open-chain form; no glycosides.
+  sugars as their open-chain form; no glycosides. Newman: C–C single bonds of
+  the main chain outside rings only; the hosted connector has no Newman view.
 - The chair view places every substituent axial or equatorial, also when the
   input leaves a stereocentre open; the panel then reports the unspecified
   stereocentres. Pass a SMILES with stereo marks when the conformation matters.

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import html
+import inspect
 import ipaddress
 import logging
 import os
@@ -34,7 +35,7 @@ from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Route
 
 from chempane.generator import generate_2d
-from chempane.payloads import FunctionalGroup, MoleculePayload
+from chempane.payloads import FunctionalGroup, MoleculeCore
 from chempane.render_style import condense_groups, get_style
 from chempane.resolver import (
     _ROUTE_CACHE_MAX,
@@ -45,8 +46,6 @@ from chempane.resolver import (
 from chempane.server import (
     _RESOURCE_URI,
     _UI_META,
-    _UNKNOWN_VIEW,
-    _VIEWS,
     _ambiguous_payload,
     _found_as,
     _projection_note,
@@ -115,10 +114,21 @@ Input is an English or IUPAC compound name or a SMILES string; a name in another
 language goes in `label`."""
 
 
-class RemoteMoleculePayload(MoleculePayload):
+class RemoteMoleculePayload(MoleculeCore):
     """MoleculePayload mit Remote-Flag für das Panel (keine lokalen Aktionen)."""
 
     remote: bool = True
+
+
+# Eigene Ansichtenliste: angeboten und gezeichnet wird nur, was hier steht —
+# egal, was der lokale Server künftig kann (tests/test_remote_freeze.py).
+_REMOTE_VIEWS = ("all_h", "fischer", "haworth", "chair")
+_REMOTE_UNKNOWN_VIEW = "Unknown view '{view}' — use all_h, fischer, haworth or chair."
+
+
+def _core_fields(payload) -> dict:
+    """Nur die Felder des eingefrorenen Kerns — lokale Zusatzfelder bleiben draußen."""
+    return payload.model_dump(include=set(MoleculeCore.model_fields))
 
 
 @dataclass(frozen=True)
@@ -251,7 +261,7 @@ def remote_generate_molecule(
         if exc.kind != "ambiguous":
             raise
         ambig = _ambiguous_payload(cleaned, exc.candidates)
-        return RemoteMoleculePayload(**ambig.model_dump(), remote=True)
+        return RemoteMoleculePayload(**_core_fields(ambig), remote=True)
 
     smiles, mol = resolved
     heavy = mol.GetNumHeavyAtoms()
@@ -263,9 +273,9 @@ def remote_generate_molecule(
     found_as = _found_as(resolved)
     if stereo_variants:
         variants = _stereo_variants_payload(cleaned, clean_label, smiles, mol)
-        return RemoteMoleculePayload(**variants.model_dump(), remote=True)
-    if view and view not in _VIEWS:
-        raise ValueError(_UNKNOWN_VIEW.format(view=view))
+        return RemoteMoleculePayload(**_core_fields(variants), remote=True)
+    if view and view not in _REMOTE_VIEWS:
+        raise ValueError(_REMOTE_UNKNOWN_VIEW.format(view=view))
 
     mol = generate_2d(mol)
     for issue in validate_input(mol):
@@ -285,7 +295,7 @@ def remote_generate_molecule(
     groups = [FunctionalGroup(**g) for g in extract_functional_groups(mol)]
     atoms = [] if abbreviate_groups else extract_atom_data(mol)
     views = [] if abbreviate_groups else ["all_h"]
-    views += _projection_views(mol)
+    views += [v for v in _projection_views(mol) if v in _REMOTE_VIEWS]
     view_request: dict[str, object] = {"name_or_smiles": smiles}
     if annotate_stereo:
         view_request["annotate_stereo"] = True
@@ -341,6 +351,17 @@ def remote_app_ui() -> str:
     return html[:start] + _NOTICES_OPEN + html[code : notices_end + 2] + html[end:]
 
 
+def _tool_description(fn) -> str:
+    """Docstring als Werkzeugbeschreibung, unabhängig von der Python-Version.
+
+    Python 3.13 entfernt die Einrückung des Docstrings beim Kompilieren, 3.11 und
+    3.12 nicht. Ohne Angleichung hinge die Beschreibung im öffentlichen Eintrag am
+    Interpreter. Der abschließende Zeilenumbruch gehört zum ausgelieferten Stand
+    (3.13 auf dem Host) und bleibt deshalb erhalten.
+    """
+    return inspect.cleandoc(fn.__doc__ or "") + "\n"
+
+
 def create_remote_server() -> MCPServer:
     """Build the minimal, read-only remote MCP server (1 tool + UI resource)."""
     instance = MCPServer(
@@ -352,6 +373,7 @@ def create_remote_server() -> MCPServer:
     instance.tool(
         name="generate_molecule",
         title="Draw a structure",
+        description=_tool_description(remote_generate_molecule),
         structured_output=True,
         meta=_UI_META,
         annotations=ToolAnnotations(

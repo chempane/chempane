@@ -282,7 +282,7 @@ def test_unknown_or_missing_view_is_an_error(server):
     with pytest.raises(ValueError, match="view"):
         server.generate_molecule(NOT_PROJECTABLE["ethanol"], view="fischer")
     with pytest.raises(ValueError, match="view"):
-        server.generate_molecule(D_GLUCOSE, view="newman")
+        server.generate_molecule(D_GLUCOSE, view="sawhorse")
 
 
 def test_a_broken_projection_never_breaks_the_drawing(server, monkeypatch):

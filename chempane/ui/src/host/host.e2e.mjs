@@ -1958,6 +1958,43 @@ try {
     await p.close();
   }
 
+  // 3g. Newman (11.12.2026): Knopf, Bindungs-Chips und Drehen über den echten Server, lokal ohne Netz.
+  {
+    const input = { name_or_smiles: "C[C@@H](Br)[C@H](C)Br", label: "meso-2,3-Dibromobutane" };
+    const result = await client.callTool({ name: "generate_molecule", arguments: input });
+    if (result.isError) throw new Error("generate_molecule Newman: " + JSON.stringify(result.content).slice(0, 300));
+    const p = await browser.newPage({ viewport: { width: 700, height: 760 } });
+    await p.exposeFunction("__callTool", (req) => client.callTool(req));
+    await p.setContent("<body></body>");
+    await p.addScriptTag({ path: out });
+    await p.evaluate((a) => window.__startHost(a), { html, toolInput: input, toolResult: result });
+    await p.locator("iframe").evaluate((el) => { el.style.width = "680px"; el.style.height = "740px"; });
+    const f = p.frames().find((x) => x !== p.mainFrame());
+    await f.getByRole("button", { name: "Newman", exact: true }).click();
+    const controls = f.locator("[data-newman-controls]");
+    await controls.waitFor({ timeout: 5000 });
+    const chips = await f.locator(".newman-bond").allTextContents();
+    prüfe(chips.join(",") === "C1–C2,C2–C3,C3–C4", `Newman: drei Bindungs-Chips (${chips.join(",")})`);
+    prüfe((await controls.innerText()).includes("antiperiplanar (anti) · 180°"), "Newman: Standard anti, 180°");
+    const labels = await f.locator(".structure-drawing svg text").allTextContents();
+    prüfe(labels.filter((t) => t === "Br").length === 2 && labels.some((t) => t.includes("C2–C3")), `Newman: Zeichnung mit 2 Br und Unterschrift (${labels.join("|")})`);
+    for (let i = 0; i < 3; i++) {
+      await f.locator("[data-newman-rotate='+60']").click();
+      // Ganzer Text: „0°“ steckt auch in „−60°“.
+      const soll = ["anticlinal (eclipsed) · −120°", "synclinal (gauche) · −60°", "synperiplanar (eclipsed) · 0°"][i];
+      await controls.locator(".newman-conformation").filter({ hasText: new RegExp(`^${soll.replace(/[()]/g, "\\$&")}$`) }).waitFor({ timeout: 5000 });
+    }
+    prüfe((await controls.innerText()).includes("synperiplanar (eclipsed) · 0°"), "Newman: drei Drehungen → 0°, synperiplanar");
+    await p.screenshot({ path: join(tmpdir(), "panel-host-newman.png") });
+    await f.getByRole("button", { name: "C1–C2" }).click();
+    await f.locator(".newman-bond[aria-pressed='true']", { hasText: "C1–C2" }).waitFor({ timeout: 5000 });
+    prüfe((await f.locator(".structure-drawing svg text").allTextContents()).some((t) => t.includes("C1–C2")), "Newman: Chip C1–C2 zeichnet die andere Bindung");
+    await p.emulateMedia({ colorScheme: "dark" });
+    const stroke = await f.evaluate(() => getComputedStyle(document.querySelector(".structure-drawing svg path")).stroke);
+    prüfe(stroke !== "rgb(0, 0, 0)", `Newman: Kreis im Dunkelmodus hell (${stroke})`);
+    await p.close();
+  }
+
   // 4. Spalten-Ansicht (Vergleich → PlotView): Die Überschrift darf nicht in die Höhe wachsen,
   // sonst schrumpft das Bild auf einen Streifen (Regression aus adccc04, gefunden per Demo-Aufnahme)
   const cmpInput = { structures: ["ibuprofen", "naproxen", "ketoprofen"] };

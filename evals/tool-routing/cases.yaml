@@ -139,6 +139,27 @@ cases:
       Sessel ist eine Zeichnung im Molekül-Panel (view=chair), kein drehbares
       3D-Modell — der Zaun steht in beiden Beschreibungen.
 
+  - id: newman-projection-named
+    prompt: "Zeichne die Newman-Projektion von Butan entlang C2–C3, gestaffelt"
+    expect: generate_molecule
+    forbidden: [generate_3d, batch_generate]
+    required_args: {view: newman}
+    why: >
+      Newman (11.12.2026): eine genannte Newman-Projektion ist eine Ansicht im
+      Molekül-Panel (view=newman), kein drehbares 3D-Modell — „gestaffelt“ und
+      „Konformation“ ziehen sonst zu generate_3d. Der Zaun steht in beiden
+      Beschreibungen.
+
+  - id: newman-projection-english-anti
+    prompt: "Show meso-2,3-dibromobutane in a Newman projection with the bromines anti"
+    expect: generate_molecule
+    forbidden: [generate_3d, compare_molecules]
+    required_args: {view: newman}
+    why: >
+      Englische Fassung derselben Grenze, mit Stereodeskriptor im Namen: die
+      Projektion liest die Konfiguration aus dem Molekül, das Modell wählt nur
+      Ansicht, Bindung und Winkel.
+
   - id: draw-racemate-as-typed
     prompt: "Zeichne Ibuprofen"
     expect: generate_molecule

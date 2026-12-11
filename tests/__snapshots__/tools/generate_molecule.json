@@ -5,7 +5,7 @@
     "openWorldHint": true,
     "readOnlyHint": false
   },
-  "description": "Draw one compound as a 2D structure — the default for a single substance.\n\nWrites print-ready PNG/SVG to the output folder and returns a panel with\nthe drawing, properties and functional groups. No ChemDraw needed.\n\nUse this tool when the request names structural formulas, molecular\nstructures or chemical drawings — \"draw aspirin\", \"structure of caffeine\".\nA bare compound name with no further request (\"caffeine\", \"aspirin\")\nalso means this tool: show the substance, and the panel carries its data.\n\nNot this tool for: several products of one reaction with yields (use\ngenerate_scope_table); several unrelated structures at once (use\nbatch_generate); differences between structures (use compare_molecules);\nan equation with an arrow (use generate_reaction); a named single value\nsuch as melting point, CAS number or GHS hazards (use lookup); a protein,\nenzyme or antibody (use generate_protein_or_antibody).\n\nIMPORTANT: Always pass English or IUPAC compound names, never localized\nnames — 'Aspirin' not 'Acetylsalicylsäure', 'Caffeine' not 'Coffein'.\nSMILES are always safe; use `label` for the localized display name.\n\nArgs:\n    name_or_smiles: English/IUPAC name or SMILES. Peptides:\n        \"Ala-Gly-Ser\" (D-Ala, Ac-, -NH2, cyclo(…)); one-letter only as\n        \"peptide:AGS\" (lowercase = D).\n    label: Display name below the structure (may be localized).\n    formats: any of \"png\", \"svg\", \"cdxml\" (default png + svg; cdxml\n        only for ChemDraw).\n    annotate_stereo: True prints CIP descriptors (R/S, E/Z).\n    abbreviate_groups: True draws substituents as labels (Ph, OAc, Boc).\n    render_style: \"\", \"compact\", \"presentation\" or \"grayscale\".\n    stereo_variants: True lists all stereoisomers (max 3 open centers)\n        as a pick list; only when the user asks for them.\n    view: \"fischer\"/\"haworth\"/\"chair\"/\"all_h\" opens on that drawing,\n        only if the user names it.",
+  "description": "Draw one compound as a 2D structure — the default for a single substance.\n\nWrites print-ready PNG/SVG to the output folder and returns a panel with\nthe drawing, properties and functional groups. No ChemDraw needed.\n\nUse this tool when the request names structural formulas, molecular\nstructures or chemical drawings — \"draw aspirin\", \"structure of caffeine\".\nA bare compound name with no further request (\"caffeine\", \"aspirin\")\nalso means this tool: show the substance, and the panel carries its data.\n\nNot this tool for: several products of one reaction with yields (use\ngenerate_scope_table); several unrelated structures at once (use\nbatch_generate); differences between structures (use compare_molecules);\nan equation with an arrow (use generate_reaction); a named single value\nsuch as melting point, CAS number or GHS hazards (use lookup); a protein,\nenzyme or antibody (use generate_protein_or_antibody).\n\nIMPORTANT: Always pass English or IUPAC compound names, never localized\nnames — 'Aspirin' not 'Acetylsalicylsäure', 'Caffeine' not 'Coffein'.\nSMILES are always safe; use `label` for the localized display name.\n\nArgs:\n    name_or_smiles: English/IUPAC name or SMILES. Peptides:\n        \"Ala-Gly-Ser\" (D-Ala, Ac-, -NH2, cyclo(…)), \"peptide:AGS\" (a = D-Ala).\n    label: Display name (may be localized).\n    formats: \"png\", \"svg\", \"cdxml\" (default png + svg).\n    annotate_stereo: True prints CIP descriptors (R/S, E/Z).\n    abbreviate_groups: True writes Ph, OAc, Boc as labels.\n    render_style: \"\", \"compact\", \"presentation\" or \"grayscale\".\n    stereo_variants: True lists all stereoisomers as a pick list;\n        only on request.\n    view: \"fischer\"/\"haworth\"/\"chair\"/\"newman\"/\"all_h\", only if named.\n    newman_bond: chain locants, e.g. \"2-3\"; \"\" = default.\n    newman_dihedral: degrees, reference groups (180 = anti).",
   "inputSchema": {
     "properties": {
       "abbreviate_groups": {
@@ -41,6 +41,23 @@
       "name_or_smiles": {
         "title": "Name Or Smiles",
         "type": "string"
+      },
+      "newman_bond": {
+        "default": "",
+        "title": "Newman Bond",
+        "type": "string"
+      },
+      "newman_dihedral": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Newman Dihedral"
       },
       "render_style": {
         "default": "",
@@ -229,6 +246,117 @@
         "title": "LipinskiData",
         "type": "object"
       },
+      "NewmanAtom": {
+        "description": "Front or rear atom of a Newman projection.",
+        "properties": {
+          "locant": {
+            "title": "Locant",
+            "type": "integer"
+          },
+          "reference": {
+            "default": "",
+            "title": "Reference",
+            "type": "string"
+          },
+          "substituents": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/NewmanSubstituent"
+            },
+            "title": "Substituents",
+            "type": "array"
+          },
+          "unspecified": {
+            "default": false,
+            "title": "Unspecified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "locant"
+        ],
+        "title": "NewmanAtom",
+        "type": "object"
+      },
+      "NewmanSubstituent": {
+        "description": "One substituent in a Newman projection.",
+        "properties": {
+          "angle": {
+            "title": "Angle",
+            "type": "number"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "angle"
+        ],
+        "title": "NewmanSubstituent",
+        "type": "object"
+      },
+      "NewmanView": {
+        "description": "Newman projection along one C–C bond of the main chain.",
+        "properties": {
+          "bond": {
+            "title": "Bond",
+            "type": "string"
+          },
+          "bonds": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Bonds",
+            "type": "array"
+          },
+          "conformation": {
+            "default": "",
+            "title": "Conformation",
+            "type": "string"
+          },
+          "defaultBond": {
+            "default": "",
+            "title": "Defaultbond",
+            "type": "string"
+          },
+          "dihedral": {
+            "title": "Dihedral",
+            "type": "integer"
+          },
+          "eclipsed": {
+            "default": false,
+            "title": "Eclipsed",
+            "type": "boolean"
+          },
+          "front": {
+            "$ref": "#/$defs/NewmanAtom"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "rear": {
+            "$ref": "#/$defs/NewmanAtom"
+          },
+          "staggered": {
+            "default": false,
+            "title": "Staggered",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "bond",
+          "front",
+          "rear",
+          "dihedral"
+        ],
+        "title": "NewmanView",
+        "type": "object"
+      },
       "ProteinView": {
         "description": "Protein cartoon for the panel (backbone N/Cα/O, secondary structure, bound groups).",
         "properties": {
@@ -412,6 +540,17 @@
         "default": "",
         "title": "Name",
         "type": "string"
+      },
+      "newman": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/NewmanView"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
       },
       "projectionNote": {
         "default": "",

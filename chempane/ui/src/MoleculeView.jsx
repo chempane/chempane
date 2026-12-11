@@ -13,7 +13,7 @@ import ViewToggle from "./components/ViewToggle";
 import ExpandButton from "./components/ExpandButton";
 import ContinueRow from "./components/ContinueRow";
 import StudyPanel from "./components/StudyPanel";
-import { Button, Facts, Hint, Panel, PanelBody, PanelFoot, PanelHead, PanelState, Stage, StageBar } from "./components/Panel";
+import { Button, Chip, Facts, Hint, Panel, PanelBody, PanelFoot, PanelHead, PanelState, Stage, StageBar } from "./components/Panel";
 import { useModelContextReport } from "./ModelContext";
 import { moleculeFollowUps, studyFollowUps } from "./utils/followUps.js";
 import { moleculeContext, moleculeSummary, studyItems } from "./utils/modelContext.js";
@@ -63,7 +63,14 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
   // im Payload: das Panel startet dort und lädt sie nicht noch einmal.
   const [drawing, setDrawing] = useState(() => (data.initialView && data.viewSvg ? data.initialView : "skeletal"));
   const [drawingCache, setDrawingCache] = useState(() => (data.initialView && data.viewSvg
-    ? { [data.initialView]: { svg: data.viewSvg, atoms: data.viewAtoms || [] } } : {}));
+    ? { [data.initialView]: { svg: data.viewSvg, atoms: data.viewAtoms || [], newman: data.newman } } : {}));
+  // Newman: drawingCache.newman ist die gezeigte Zeichnung; dieser Cache hält jede
+  // geholte Bindung × Winkel ("C2-C3|180", "C2-C3|default" für den Standardwinkel).
+  const [newmanCache, setNewmanCache] = useState(() => (data.initialView === "newman" && data.viewSvg && data.newman
+    ? newmanEntries({ svg: data.viewSvg, atoms: [], newman: data.newman }) : {}));
+  const [newmanBusy, setNewmanBusy] = useState("");
+  const newmanInFlight = useRef(new Set());
+  const wantedNewman = useRef("");
   const [drawingBusy, setDrawingBusy] = useState("");
   const [drawingFailed, setDrawingFailed] = useState(false);
   // Je Ansicht ein eigener Flug: ein zweiter Klick auf eine andere Ansicht,
@@ -161,7 +168,10 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
       });
       const payload = await loadToolData(app, result);
       if (!payload?.viewSvg) throw new Error("keine Zeichnung");
-      setDrawingCache((c) => ({ ...c, [next]: { svg: payload.viewSvg, atoms: payload.viewAtoms || [] } }));
+      const entry = { svg: payload.viewSvg, atoms: payload.viewAtoms || [], newman: payload.newman };
+      setDrawingCache((c) => ({ ...c, [next]: entry }));
+      // Der Knopf fragt ohne Bindung und Winkel: das ist der Standardwinkel dieser Bindung.
+      if (payload.newman) setNewmanCache((c) => ({ ...c, ...newmanEntries(entry, true) }));
       // Wer inzwischen anderswohin geklickt hat, behält seine Ansicht.
       if (wantedDrawing.current === next) setDrawing(next);
     } catch {
@@ -171,6 +181,38 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
       drawingInFlight.current.delete(next);
       const still = wantedDrawing.current;
       setDrawingBusy(drawingInFlight.current.has(still) ? still : "");
+    }
+  }
+
+  // Newman: andere Bindung (dihedral undefined = Standardwinkel) oder anderer Winkel.
+  // Je Bindung × Winkel ein Flug; der zuletzt gewünschte Zustand gewinnt.
+  async function loadNewman(bond, dihedral) {
+    const key = `${bond}|${dihedral ?? "default"}`;
+    wantedNewman.current = key;
+    setDrawingFailed(false);
+    const hit = newmanCache[key];
+    if (hit) {
+      setDrawingCache((c) => ({ ...c, newman: hit }));
+      return;
+    }
+    if (newmanInFlight.current.has(key)) return;
+    newmanInFlight.current.add(key);
+    setNewmanBusy(key);
+    try {
+      if (!app?.callServerTool) throw new Error("keine App-Bruecke");
+      const args = { ...data.viewRequest, view: "newman", newman_bond: bond };
+      if (dihedral != null) args.newman_dihedral = dihedral;
+      const result = await app.callServerTool({ name: "generate_molecule", arguments: args });
+      const payload = await loadToolData(app, result);
+      if (!payload?.viewSvg || !payload.newman) throw new Error("keine Zeichnung");
+      const entry = { svg: payload.viewSvg, atoms: [], newman: payload.newman };
+      setNewmanCache((c) => ({ ...c, ...newmanEntries(entry), [key]: entry }));
+      if (wantedNewman.current === key) setDrawingCache((c) => ({ ...c, newman: entry }));
+    } catch {
+      if (wantedNewman.current === key) setDrawingFailed(true);
+    } finally {
+      newmanInFlight.current.delete(key);
+      setNewmanBusy(newmanInFlight.current.has(wantedNewman.current) ? wantedNewman.current : "");
     }
   }
 
@@ -308,7 +350,8 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
   // sie nichts — sonst läse Claude die Ausgangsstruktur samt alter Auswahl.
   const hiddenByVariants = showVariants && Boolean(variants);
   const { flush, canAsk } = useModelContextReport(
-    hiddenByVariants ? "" : moleculeContext(data, { view, drawing: shown, is3d: show3d && Boolean(conformer), pinned, revealed, sources: sheet?.sources }),
+    hiddenByVariants ? "" : moleculeContext(data, { view, drawing: shown, is3d: show3d && Boolean(conformer), pinned, revealed, sources: sheet?.sources,
+      newman: shown === "newman" ? drawingCache.newman?.newman : undefined }),
     hiddenByVariants ? "" : moleculeSummary(data),
   );
   const remote = Boolean(data.remote);
@@ -339,7 +382,8 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
   const axis = (views.length > 0 || (!remote && query)) && <div className="seg view-axis" data-view-axis="" role="group" aria-label="Drawing">
     <AxisButton pressed={!show3d && shown === "skeletal"} onClick={showSkeletal}
       title="Skeletal formula">2D</AxisButton>
-    {DRAWING_TOGGLES.filter((t) => views.includes(t.key)).map((t) =>
+    {/* Newman nur lokal: der gehostete Server zeichnet ihn nicht. */}
+    {DRAWING_TOGGLES.filter((t) => views.includes(t.key) && !(remote && t.key === "newman")).map((t) =>
       <AxisButton key={t.key} pressed={!show3d && shown === t.key} busy={drawingBusy === t.key}
         onClick={() => toggleDrawing(t.key)}
         title={!show3d && shown === t.key ? "Back to the skeletal formula" : t.title}>{t.label}</AxisButton>)}
@@ -386,6 +430,8 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
                 hoveredGroup={hoveredGroup || (pinned?.kind === "group" ? pinned.name : null)}
                 pinnedAtom={pinned?.kind === "atom" ? pinned.idx : undefined}
                 onHoverGroup={setHoveredGroup} onPickAtom={pickAtom} highlightAtoms={stereo.highlightAtoms} />}
+          {!is3d && shown === "newman" && drawingCache.newman?.newman
+            && <NewmanControls info={drawingCache.newman.newman} busy={newmanBusy} onLoad={loadNewman} />}
           {/* Kernwerte und Stereo-Satz teilen eine umbrechende Zeile: im Chat steht der Satz rechts neben
               den Werten (spart eine Zeile, Methylphenidat 741 → ~693 px bei 860), schmal bricht er darunter um. */}
           <div className="facts-line">
@@ -447,7 +493,48 @@ const DRAWING_TOGGLES = [
   { key: "fischer", label: "Fischer", title: "Fischer projection" },
   { key: "haworth", label: "Haworth", title: "Haworth projection" },
   { key: "chair", label: "Chair", title: "Chair conformation" },
+  { key: "newman", label: "Newman", title: "Newman projection along a C–C bond" },
 ];
+
+// Cache-Einträge einer geholten Newman-Zeichnung: unter Bindung × Winkel und,
+// beim Standardwinkel der Bindung, zusätzlich unter "…|default".
+function newmanEntries(entry, isDefault = false) {
+  const n = entry.newman;
+  const out = { [`${n.bond}|${n.dihedral}`]: entry };
+  if (isDefault) out[`${n.bond}|default`] = entry;
+  return out;
+}
+
+// (-180, 180], wie der Server den Winkel meldet.
+function wrapAngle(a) {
+  const r = ((a % 360) + 360) % 360;
+  return r > 180 ? r - 360 : r;
+}
+
+const angleText = (a) => `${a < 0 ? "−" : ""}${Math.abs(a)}°`;
+const bondText = (b) => b.replace("-", "–");
+
+// Unter der Newman-Zeichnung: Bindungs-Chips (bei mehr als einer Bindung) und
+// das Drehen des hinteren Atoms in 60°-Schritten, daneben Name und Winkel.
+function NewmanControls({ info, busy, onLoad }) {
+  const name = info.conformation || (info.staggered ? "staggered" : info.eclipsed ? "eclipsed" : "no named conformation");
+  const rotate = (step) => onLoad(info.bond, wrapAngle(info.dihedral + step));
+  const busyKey = (step) => `${info.bond}|${wrapAngle(info.dihedral + step)}`;
+  return <div className="newman-controls" data-newman-controls="" role="group" aria-label="Newman projection">
+    {(info.bonds || []).length > 1 && <div className="newman-bonds" role="group" aria-label="Bond">
+      {info.bonds.map((b) => <Chip key={b} className="newman-bond" pressed={b === info.bond}
+        aria-busy={busy === `${b}|default`} title={`View along ${bondText(b)}`}
+        onClick={() => b !== info.bond && onLoad(b)}>{bondText(b)}</Chip>)}
+    </div>}
+    <div className="newman-rotate">
+      <Button data-newman-rotate="-60" aria-busy={busy === busyKey(-60)} onClick={() => rotate(-60)}
+        title="Turn the rear carbon 60° counterclockwise">−60°</Button>
+      <span className="newman-conformation" role="status">{name} · {angleText(info.dihedral)}</span>
+      <Button data-newman-rotate="+60" aria-busy={busy === busyKey(60)} onClick={() => rotate(60)}
+        title="Turn the rear carbon 60° clockwise">+60°</Button>
+    </div>
+  </div>;
+}
 
 // Ein Knopf der Ansicht-Achse. Lädt er, dreht sich derselbe Spinner wie am
 // Daten-Reiter — aria-busy allein sähe aus wie ein toter Klick.
