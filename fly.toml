@@ -7,8 +7,10 @@ primary_region = "fra"
   dockerfile = "Dockerfile"
 
 [env]
-  CHEMPANE_REMOTE_ALLOWED_HOSTS = "mcp.chempane.com,chempane.fly.dev"
+  CHEMPANE_REMOTE_ALLOWED_HOSTS = "mcp.chempane.com"
   CHEMPANE_REMOTE_TRUST_PROXY = "1"
+  # Nur über Cloudflare: chempane.fly.dev führt sonst am Proxy vorbei. Netze: cloudflare.com/ips
+  CHEMPANE_REMOTE_REQUIRE_PROXY = "1"
   # Vorsichtiger Wert: jeder nicht offline lesbare Name geht an PubChem, das Vielnutzer drosselt
   # (Antwortkopf x-throttling-control; genaue Grenzwerte am 25.11.2026 nicht nachgeprüft).
   CHEMPANE_REMOTE_SHARED_RATE_LIMIT = "300"

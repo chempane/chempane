@@ -360,6 +360,37 @@ def test_remote_nutzungszaehler_eine_zeile_je_stunde_ohne_eingaben(caplog):
     assert "CCCC" not in zeile and ASPIRIN_SMILES not in zeile
 
 
+def test_remote_ipv6_zaehlt_je_64er_netz():
+    # Ein Anschluss bekommt meist ein ganzes /64: je Adresse gezählt wäre das Limit wirkungslos.
+    cfg = RemoteConfig(rate_limit_requests=2, rate_limit_window_seconds=60.0, trust_proxy=True)
+    headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+    with TestClient(create_remote_app(cfg)) as client:
+        codes = [
+            client.post("/mcp", json=_init_req(), headers={**headers, "X-Forwarded-For": f"2001:db8:1:2::{i:x}"})
+            .status_code
+            for i in range(1, 4)
+        ]
+        assert codes == [200, 200, 429]
+        anderes_netz = {**headers, "X-Forwarded-For": "2001:db8:1:3::1"}
+        assert client.post("/mcp", json=_init_req(), headers=anderes_netz).status_code == 200
+
+
+def test_remote_tagesbudget_zaehlt_nur_mcp_und_trennt_den_claude_bereich():
+    # Ein Direktclient darf das Tagesbudget weder mit 404-Anfragen leeren noch die Nutzer aussperren,
+    # die über Claudes gemeinsamen Ausgang kommen: der Bereich hat ein eigenes Tagesbudget.
+    cfg = RemoteConfig(rate_limit_requests=100, daily_limit_requests=2, trust_proxy=True)
+    headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+    fremd = {**headers, "X-Forwarded-For": "203.0.113.9"}
+    claude = {**headers, "X-Forwarded-For": "160.79.104.17"}
+    with TestClient(create_remote_app(cfg)) as client:
+        for _ in range(5):
+            assert client.get("/irgendwas", headers=fremd).status_code == 404
+        for _ in range(2):
+            assert client.post("/mcp", json=_init_req(), headers=fremd).status_code == 200
+        assert client.post("/mcp", json=_init_req(), headers=fremd).status_code == 429
+        assert client.post("/mcp", json=_init_req(), headers=claude).status_code == 200
+
+
 def test_remote_tagesbudget_deckelt_die_kosten():
     # Fly.io kennt kein Ausgabenlimit: das Tagesbudget ist die Obergrenze für ausgehende Daten.
     cfg = RemoteConfig(rate_limit_requests=100, daily_limit_requests=3)
@@ -700,3 +731,26 @@ def test_remote_datenschutzseite_nennt_jeden_empfaenger_und_den_zwischenspeicher
     assert "for at most 24 hours" in seite
     for falsch in ("cannot be read offline", "outlives a request", "discarded afterwards"):
         assert falsch not in seite, falsch
+
+
+def test_remote_nur_ueber_den_proxy_wenn_verlangt():
+    # Die Adresse des Hosts (chempane.fly.dev) führt am vorgeschalteten Proxy vorbei. Mit
+    # CHEMPANE_REMOTE_REQUIRE_PROXY nimmt der Server nur an, was aus den Proxy-Netzen kommt.
+    cfg = RemoteConfig(trust_proxy=True, require_proxy=True, proxy_ranges=("198.51.100.0/24",))
+    headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+    with TestClient(create_remote_app(cfg)) as client:
+        direkt = {**headers, "Fly-Client-IP": "203.0.113.9"}
+        assert client.post("/mcp", json=_init_req(), headers=direkt).status_code == 403
+        assert client.get("/privacy", headers=direkt).status_code == 403
+        ueber_proxy = {**headers, "Fly-Client-IP": "198.51.100.7", "CF-Connecting-IP": "203.0.113.9"}
+        assert client.post("/mcp", json=_init_req(), headers=ueber_proxy).status_code == 200
+        # Die Health-Prüfung des Hosts kommt nicht über den Proxy und bleibt erreichbar.
+        assert client.get("/healthz", headers=direkt).status_code == 200
+    # Ohne den Schalter bleibt alles wie bisher.
+    with TestClient(create_remote_app(RemoteConfig(trust_proxy=True))) as client:
+        assert client.post("/mcp", json=_init_req(), headers=direkt).status_code == 200
+
+
+def test_remote_config_liest_proxy_pflicht_aus_der_umgebung(monkeypatch):
+    monkeypatch.setenv("CHEMPANE_REMOTE_REQUIRE_PROXY", "1")
+    assert RemoteConfig.from_env().require_proxy is True

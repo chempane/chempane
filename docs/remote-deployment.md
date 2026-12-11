@@ -47,12 +47,14 @@ docker run --rm -p 8080:8080 \
 | `CHEMPANE_REMOTE_RATE_WINDOW` | `60` | Rate-limit window in seconds |
 | `CHEMPANE_REMOTE_SHARED_RANGES` | `160.79.104.0/21` | Networks that many users share (Claude proxies tool calls through Anthropic's published egress range); counted as one client |
 | `CHEMPANE_REMOTE_SHARED_RATE_LIMIT` | `600` | Max requests per window for the shared networks together |
-| `CHEMPANE_REMOTE_DAILY_LIMIT` | `50000` | Max requests of all clients together per 24 hours; a cost ceiling for hosts without a spending limit (`429 daily_limit_reached`) |
+| `CHEMPANE_REMOTE_DAILY_LIMIT` | `50000` | Max requests to the MCP path per 24 hours, once for the shared networks and once for all other clients; a cost ceiling for hosts without a spending limit (`429 daily_limit_reached`) |
 | `CHEMPANE_REMOTE_MAX_CONCURRENT` | `4` | Max concurrent requests; further ones wait for a free slot |
 | `CHEMPANE_REMOTE_QUEUE_WAIT` | `10` | Seconds a request waits for a free slot before it gets `503` |
 | `CHEMPANE_REMOTE_MAX_QUEUED` | `32` | Requests that may wait at once; beyond that `503` at once |
 | `CHEMPANE_REMOTE_PROXY_RANGES` | Cloudflare's published ranges | Networks of the proxy in front of Fly; only from these is `CF-Connecting-IP` read as the client address |
 | `CHEMPANE_REMOTE_MAX_BODY_BYTES` | `65536` | Max HTTP request body size (64 KB) |
+| `CHEMPANE_REMOTE_BODY_TIMEOUT` | `5` | Seconds a client may take to send its request body (`408` after that) |
+| `CHEMPANE_REMOTE_REQUIRE_PROXY` | `0` | Set to `1` to answer only requests that arrive from `CHEMPANE_REMOTE_PROXY_RANGES` (`403` otherwise, `/healthz` excepted). Closes the host's own address (`<app>.fly.dev`), which bypasses the proxy. Keep the ranges current: a proxy network missing from the list is locked out |
 | `CHEMPANE_REMOTE_TRUST_PROXY` | `0` | Set to `1` only behind a trusted reverse proxy (`X-Forwarded-For`) |
 | `CHEMPANE_REMOTE_TOOLS` | *(empty)* | Additional tools, see below. Empty means `generate_molecule` only |
 | `CHEMPANE_REMOTE_OPERATOR` / `CHEMPANE_REMOTE_CONTACT` | *(empty)* | Operator name and contact shown on `/privacy`. Set them on the host (for example as secrets), not in the repository; without both the page returns 404 |
@@ -61,6 +63,12 @@ The OAuth discovery requests a client sends while connecting (`/.well-known/…`
 with 404) have their own window of four times the rate limits above and count against neither the
 per-IP limit nor the daily limit. Clients send them in bursts of about 11 per second, and before
 this change they used up the per-IP limit before the first tool call.
+
+Rate limits count IPv6 clients per /64 network (IPv4 per address). The daily limit counts only requests to
+the MCP path, with separate budgets for the shared networks and for everyone else, so direct clients cannot
+use up the budget of users who come through Claude. A POST body must arrive completely within
+`CHEMPANE_REMOTE_BODY_TIMEOUT` seconds (default 5, else `408`) and within the body size limit (else `413`)
+before the request takes one of the concurrent slots.
 
 Usage: once an hour the server logs one line per tool, for example
 `usage hour=2026-12-11T19Z tool=generate_molecule ok=12 error=1 crash=0 limited=0 error_kinds=not_found:1`.

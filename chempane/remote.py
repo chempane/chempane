@@ -35,7 +35,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from starlette.applications import Starlette
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.requests import Request
+from starlette.requests import ClientDisconnect, Request
 from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Route
 
@@ -237,7 +237,11 @@ class RemoteConfig:
     max_queued: int = 32
     proxy_ranges: tuple[str, ...] = _CLOUDFLARE_RANGES
     max_request_body_bytes: int = 65_536
+    # So lange darf ein Client für seinen Body brauchen, bevor er einen Rechenplatz bekommt.
+    body_timeout_seconds: float = 5.0
     trust_proxy: bool = False
+    # Nur annehmen, was aus den Proxy-Netzen kommt: die Adresse des Hosts führt sonst am Proxy vorbei.
+    require_proxy: bool = False
     path: str = "/mcp"
     # Betreiber und Kontakt der Datenschutzseite: nur aus der Umgebung des Hosts, nie im Repo.
     operator: str = ""
@@ -279,7 +283,9 @@ class RemoteConfig:
             max_queued=max(0, int(env("REMOTE_MAX_QUEUED", "32"))),
             proxy_ranges=proxy_ranges,
             max_request_body_bytes=max(4096, int(env("REMOTE_MAX_BODY_BYTES", "65536"))),
+            body_timeout_seconds=max(0.5, float(env("REMOTE_BODY_TIMEOUT", "5"))),
             trust_proxy=env("REMOTE_TRUST_PROXY").strip().lower() in {"1", "true", "yes"},
+            require_proxy=env("REMOTE_REQUIRE_PROXY").strip().lower() in {"1", "true", "yes"},
             operator=env("REMOTE_OPERATOR").strip(),
             contact=env("REMOTE_CONTACT").strip(),
             tools=active_remote_tools(),
@@ -1006,6 +1012,21 @@ def create_remote_server(tools: tuple[str, ...] | None = None, usage: _UsageCoun
     return instance
 
 
+class _BodyTooLarge(Exception):
+    pass
+
+
+async def _read_body_capped(request: Request, cap: int) -> bytes:
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > cap:
+            raise _BodyTooLarge
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 class _UsageCounter:
     """Zählt je Stunde Werkzeugaufrufe nach Ausgang und abgewiesene Anfragen; eine Logzeile je Stunde.
 
@@ -1146,6 +1167,28 @@ def _client_ip(request: Request, trust_proxy: bool, proxy_networks: _Networks = 
             if parts:
                 return parts[-1]
     return request.client.host if request.client else "unknown"
+
+
+def _peer_ip(request: Request, trust_proxy: bool) -> str:
+    """Die Gegenstelle der Verbindung zum Host: hinter Fly steht sie in Fly-Client-IP."""
+    if trust_proxy:
+        fly_ip = request.headers.get("fly-client-ip", "").strip()
+        if fly_ip:
+            return fly_ip
+    return request.client.host if request.client else "unknown"
+
+
+def _limit_key(ip: str) -> str:
+    """Zählschlüssel des Limits: IPv4 je Adresse, IPv6 je /64 (so viel bekommt ein Anschluss meist)."""
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if addr.version == 6:
+        if addr.ipv4_mapped:  # ::ffff:a.b.c.d ist eine IPv4-Adresse und zählt einzeln
+            return str(addr.ipv4_mapped)
+        return str(ipaddress.ip_network(f"{addr}/64", strict=False))
+    return ip
 
 
 def _is_ip(text: str) -> bool:
@@ -1370,6 +1413,12 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
 
     async def pilot_guards(request: Request, call_next):
         path = request.url.path
+        if (
+            cfg.require_proxy
+            and path != "/healthz"
+            and not _in_ranges(_peer_ip(request, cfg.trust_proxy), proxy_networks)
+        ):
+            return JSONResponse({"error": "forbidden"}, status_code=403)
         if path in {"/healthz", "/privacy", "/favicon.ico"} or path.startswith("/assets/"):
             return await call_next(request)
         ip = _client_ip(request, cfg.trust_proxy, proxy_networks)
@@ -1378,7 +1427,7 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
             if shared:
                 allowed, retry_after = shared_discovery_limiter.allow(_SHARED_KEY)
             else:
-                allowed, retry_after = discovery_limiter.allow(ip)
+                allowed, retry_after = discovery_limiter.allow(_limit_key(ip))
             if not allowed:
                 return JSONResponse(
                     {"error": "rate_limit_exceeded", "retry_after_seconds": retry_after},
@@ -1389,7 +1438,7 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
         if shared:
             allowed, retry_after = shared_limiter.allow(_SHARED_KEY)
         else:
-            allowed, retry_after = limiter.allow(ip)
+            allowed, retry_after = limiter.allow(_limit_key(ip))
         if not allowed:
             usage.limited()
             return JSONResponse(
@@ -1397,7 +1446,30 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
                 status_code=429,
                 headers={"Retry-After": str(retry_after)},
             )
-        allowed, retry_after = daily_limiter.allow("all")
+        if request.method == "POST":
+            # Erst den ganzen Body lesen, dann einen Rechenplatz nehmen: ein Client, der den Body
+            # zurückhält, darf keinen der wenigen Plätze blockieren. Eigene Größengrenze, weil der
+            # Body hier vor der Prüfung der MCP-Bibliothek ankommt (auch chunked, ohne Länge).
+            declared = request.headers.get("content-length", "")
+            if declared.isdigit() and int(declared) > cfg.max_request_body_bytes:
+                return JSONResponse({"error": "payload_too_large"}, status_code=413)
+            try:
+                body = await asyncio.wait_for(
+                    _read_body_capped(request, cfg.max_request_body_bytes), cfg.body_timeout_seconds
+                )
+            except TimeoutError:
+                return JSONResponse({"error": "request_timeout"}, status_code=408)
+            except _BodyTooLarge:
+                return JSONResponse({"error": "payload_too_large"}, status_code=413)
+            except ClientDisconnect:
+                return Response(status_code=400)
+            request._body = body  # Starlette reicht den gelesenen Body an die App weiter
+        # Das Tagesbudget deckelt die Kosten der Werkzeuge: es zählt nur Anfragen an den MCP-Pfad,
+        # und Claudes gemeinsamer Ausgang hat ein eigenes, das Direktclients nicht leeren können.
+        if path == cfg.path:
+            allowed, retry_after = daily_limiter.allow(_SHARED_KEY if shared else "direct")
+        else:
+            allowed, retry_after = True, 0
         if not allowed:
             usage.limited()
             return JSONResponse(
