@@ -546,6 +546,14 @@
         "title": "Files",
         "type": "object"
       },
+      "followUpMechanisms": {
+        "default": [],
+        "items": {
+          "type": "string"
+        },
+        "title": "Followupmechanisms",
+        "type": "array"
+      },
       "foundAs": {
         "default": "",
         "title": "Foundas",

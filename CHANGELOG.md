@@ -103,6 +103,11 @@ Output fixes. No tool, schema or panel change.
   `503` at once.
 - Hosted connector: the privacy policy and the plugin README now name Cloudflare, the reverse proxy in
   front of the server.
+- Mechanism buttons in the molecule panel offer only what `generate_mechanism` draws. They used to be guessed in
+  the panel and offered cases the server refuses: dichloromethane and other halides with two leaving groups,
+  diacids, lactones, allylic tertiary halides, alkenes whose cation rearranges, and halides or alkenes that give a
+  mixture. `generate_molecule` and `batch_generate` now report `followUpMechanisms` (only when there is one),
+  worked out with the partner each button names; the panel shows exactly those.
 
 ## [0.12.0] — 2026-11-24
 

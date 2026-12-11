@@ -394,7 +394,7 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
   const canSave = canUseTool(data, "save_png");
   const followUps = view === "study"
     ? studyFollowUps({ name: data.name, smiles, nameRevealed: nameOpen })
-    : moleculeFollowUps({ name: data.name, smiles, groups, atoms: data.atoms, hybridization: data.hybridization, pinned, remote, remoteTools: data.remoteTools });
+    : moleculeFollowUps({ name: data.name, smiles, groups, mechanisms: data.followUpMechanisms, pinned, remote, remoteTools: data.remoteTools });
 
   if (showVariants && variants) {
     return (

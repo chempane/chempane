@@ -17,88 +17,50 @@ import {
   proteinFollowUps,
 } from "./followUps.js";
 
-// Atome im Bindungsabstand 10: C0–C1–X2 bzw. C0–C1–O2
-const chain = (third, hOfMiddle) => [
-  { idx: 0, el: "C", x: 0, y: 0, hCount: 3 },
-  { idx: 1, el: "C", x: 10, y: 0, hCount: hOfMiddle },
-  { idx: 2, el: third, x: 20, y: 0, hCount: third === "O" ? 1 : 0 },
-];
-
-// tert-Butylchlorid: C1 trägt drei Methylgruppen und das Chlor
-const TERT_BUTYL_CL = [
-  { idx: 0, el: "C", x: 0, y: 0, hCount: 3 },
-  { idx: 1, el: "C", x: 10, y: 0, hCount: 0 },
-  { idx: 2, el: "Cl", x: 20, y: 0, hCount: 0 },
-  { idx: 3, el: "C", x: 10, y: 10, hCount: 3 },
-  { idx: 4, el: "C", x: 10, y: -10, hCount: 3 },
-];
-
 const ASPIRIN_GROUPS = [
   { name: "Ester", atomIndices: [0, 1, 2], count: 1, color: "#d35400" },
   { name: "Carbonsäure", atomIndices: [3, 4, 5], count: 1, color: "#e74c3c" },
   { name: "Aromat", atomIndices: [6, 7, 8, 9, 10, 11], count: 1, color: "#2980b9" },
 ];
 
-test("Mechanismus: Carbonsäure → Fischer-Veresterung", () => {
-  assert.equal(mechanismFor(ASPIRIN_GROUPS, [])?.type, "fischer_ester");
+// Welche Mechanismen lieferbar sind, rechnet der Server (followUpMechanisms im Payload,
+// mechanism_substrate.follow_up_mechanisms); ob er für echte Stoffe recht hat, prüft
+// tests/test_mechanism_follow_ups.py. Hier nur: Liste → Knopf und Satz.
+test("Mechanismus: nur aus der Serverliste, sonst kein Knopf", () => {
+  assert.equal(mechanismFor(undefined), null);
+  assert.equal(mechanismFor([]), null);
+  assert.equal(mechanismFor(["unbekannt"]), null);
+  assert.deepEqual(mechanismFor(["fischer_ester:acid"]), { type: "fischer_ester", role: "acid" });
+  assert.deepEqual(mechanismFor(["fischer_ester:alcohol"]), { type: "fischer_ester", role: "alcohol" });
+  assert.deepEqual(mechanismFor(["ester_hydrolysis_base"]), { type: "ester_hydrolysis_base", role: "ester" });
+  assert.deepEqual(mechanismFor(["addition_hx"]), { type: "addition_hx", role: "alkene" });
+  assert.equal(eliminationFor(undefined), null);
+  assert.equal(eliminationFor(["sn2"]), null);
+  assert.equal(eliminationFor(["sn2", "e2"])?.type, "e2");
 });
 
-test("Mechanismus: primärer/sekundärer Alkohol → Fischer, tertiärer nicht", () => {
-  const groups = [{ name: "Hydroxyl", atomIndices: [1, 2], count: 1 }];
-  assert.equal(mechanismFor(groups, chain("O", 2))?.type, "fischer_ester");
-  assert.equal(mechanismFor(groups, chain("O", 0)), null);
+test("Mechanismus: Reihenfolge — Säure vor Alkohol vor SN2 vor SN1 vor Ester vor Alken", () => {
+  assert.equal(mechanismFor(["addition_hx", "fischer_ester:alcohol", "fischer_ester:acid"])?.role, "acid");
+  assert.equal(mechanismFor(["sn1", "fischer_ester:alcohol"])?.role, "alcohol");
+  assert.equal(mechanismFor(["sn1", "sn2", "e2"])?.type, "sn2");
+  assert.equal(mechanismFor(["addition_hx", "ester_hydrolysis_base", "sn1"])?.type, "sn1");
+  assert.equal(mechanismFor(["addition_hx", "ester_hydrolysis_base"])?.type, "ester_hydrolysis_base");
 });
 
-test("Mechanismus: Polyol (Zucker) bekommt keinen Fischer-Vorschlag", () => {
-  // beta-D-Glucose: fünf Hydroxylgruppen in einer Gruppe — welche verestert würde,
-  // ist offen, und für Zucker ist die Fischer-Veresterung nicht die Lehrbuchreaktion.
-  const groups = [{ name: "Hydroxyl", atomIndices: [1, 2, 3, 4], count: 5 }];
-  assert.equal(mechanismFor(groups, chain("O", 2)), null);
-});
-
-test("Mechanismus: Phenol ist kein Alkohol für die Fischer-Veresterung", () => {
-  assert.equal(mechanismFor([{ name: "Phenol", atomIndices: [1, 2], count: 1 }], chain("O", 0)), null);
-});
-
-test("Mechanismus: Alkylhalogenid → SN2 (C mit H) bzw. SN1 (tertiär)", () => {
-  const halide = [{ name: "Halogenid", atomIndices: [1, 2], count: 1 }];
-  assert.equal(mechanismFor(halide, chain("Br", 2))?.type, "sn2");
-  assert.equal(mechanismFor(halide, TERT_BUTYL_CL)?.type, "sn1");
-});
-
-test("Mechanismus: Halogen an sp2-Kohlenstoff (Vinyl-, Säurechlorid) — kein Knopf", () => {
-  // Codex-Review 12.11.: der Server verlangt sp3 (mechanism_substrate.build_steps);
-  // vier Bindungspartner (schwere Nachbarn + H) sind das Kriterium.
-  const halide = [{ name: "Halogenid", atomIndices: [1, 2], count: 1 }];
-  const vinyl = [ // C=C–Cl: C1 hat zwei schwere Nachbarn und ein H
-    { idx: 0, el: "C", x: 0, y: 0, hCount: 2 },
-    { idx: 1, el: "C", x: 10, y: 0, hCount: 1 },
-    { idx: 2, el: "Cl", x: 20, y: 0, hCount: 0 },
-  ];
-  assert.equal(mechanismFor(halide, vinyl), null);
-  const acyl = [ // CC(=O)Cl: C1 hat drei schwere Nachbarn, kein H
-    { idx: 0, el: "C", x: 0, y: 0, hCount: 3 },
-    { idx: 1, el: "C", x: 10, y: 0, hCount: 0 },
-    { idx: 2, el: "Cl", x: 20, y: 0, hCount: 0 },
-    { idx: 3, el: "O", x: 10, y: 10, hCount: 0 },
-  ];
-  assert.equal(mechanismFor(halide, acyl), null);
-});
-
-test("Mechanismus: Fluorid und Arylhalogenid kann der Server nicht — kein Knopf", () => {
-  const halide = [{ name: "Halogenid", atomIndices: [1, 2], count: 1 }];
-  assert.equal(mechanismFor(halide, chain("F", 2)), null);
-  const aryl = [...halide, { name: "Aromat", atomIndices: [0, 1], count: 1 }];
-  assert.equal(mechanismFor(aryl, chain("Cl", 0)), null);
-});
-
-test("Mechanismus: ohne passende Gruppe kein Knopf", () => {
-  assert.equal(mechanismFor([{ name: "Keton", atomIndices: [0, 1, 2], count: 1 }], chain("O", 0)), null);
-  assert.equal(mechanismFor([], []), null);
+test("Mechanismus: Gruppen allein bringen keinen Knopf (Dichlormethan, Bernsteinsäure)", () => {
+  // Vorher geschätzt aus Gruppen und Atomabständen: SN2 für CH2Cl2, Fischer für eine
+  // Disäure — beides lehnt der Server ab. Ohne Serverliste bleibt der Knopf weg.
+  const halide = [{ name: "Halogenid", atomIndices: [0, 1, 2], count: 2 }];
+  const dcm = moleculeFollowUps({ name: "Dichloromethane", smiles: "ClCCl", groups: halide, mechanisms: [] });
+  assert.ok(!dcm.some((a) => a.id === "mechanism" || a.id === "elimination"));
+  const acid = [{ name: "Carbonsäure", atomIndices: [0, 1, 2, 5, 6, 7], count: 2 }];
+  const succinic = moleculeFollowUps({ name: "Succinic acid", smiles: "OC(=O)CCC(=O)O", groups: acid });
+  assert.ok(!succinic.some((a) => a.id === "mechanism"));
 });
 
 test("Molekül ohne Auswahl: Struktur erklären, Mechanismus, IR, Vergleich, Quiz", () => {
-  const actions = moleculeFollowUps({ name: "Aspirin", smiles: "CC(=O)Oc1ccccc1C(=O)O", groups: ASPIRIN_GROUPS, atoms: [] });
+  const actions = moleculeFollowUps({ name: "Aspirin", smiles: "CC(=O)Oc1ccccc1C(=O)O", groups: ASPIRIN_GROUPS,
+    mechanisms: ["fischer_ester:acid"] });
   assert.deepEqual(actions.map((a) => a.label), [
     "Explain the structure",
     "Fischer esterification mechanism",
@@ -115,7 +77,7 @@ test("Molekül ohne Auswahl: Struktur erklären, Mechanismus, IR, Vergleich, Qui
 
 test("Molekül mit festgehaltener Gruppe: zwei Knöpfe zur Gruppe vorn, mit Gruppenfarbe", () => {
   const actions = moleculeFollowUps({
-    name: "Aspirin", smiles: "x", groups: ASPIRIN_GROUPS, atoms: [], pinned: { kind: "group", name: "Ester" },
+    name: "Aspirin", smiles: "x", groups: ASPIRIN_GROUPS, pinned: { kind: "group", name: "Ester" },
   });
   assert.equal(actions[0].label, "Explain this ester");
   assert.equal(actions[1].label, "Reactions of this group");
@@ -128,7 +90,7 @@ test("Molekül mit festgehaltener Gruppe: zwei Knöpfe zur Gruppe vorn, mit Grup
 
 test("Ohne Namen nennt der Satz das SMILES; langer Name nicht im Knopf", () => {
   const smiles = "CN1CCC23C4C1CC5=C2C(=C(C=C5)O)OC3C(C=C4)O";
-  const actions = moleculeFollowUps({ name: "", smiles, groups: [], atoms: [] });
+  const actions = moleculeFollowUps({ name: "", smiles, groups: [] });
   assert.ok(actions.every((a) => a.text.includes(smiles)));
   assert.equal(actions.at(-1).label, "Quiz me on this compound");
 });
@@ -221,70 +183,25 @@ test("batchFollowUps: Vergleich nur für 2–4 Stoffe (compare_molecules), Quiz 
 
 // --- Vier neue Familien (11.12.2026): E2, E1, HX-Addition, basische Esterhydrolyse ---------
 
-// Propen C0H3–C1H=C2H2 im Bindungsabstand 10, Hybridisierung wie im Payload
-const PROPENE = [
-  { idx: 0, el: "C", x: 0, y: 0, hCount: 3 },
-  { idx: 1, el: "C", x: 10, y: 0, hCount: 1 },
-  { idx: 2, el: "C", x: 15, y: 8.66, hCount: 2 },
-];
-const PROPENE_HYB = [
-  { name: "sp³", atomIndices: [0], count: 1 },
-  { name: "sp²", atomIndices: [1, 2], count: 2 },
-];
-
-test("Mechanismus: Alken (Kohlenwasserstoff, eine C=C) → HX-Addition", () => {
-  assert.equal(mechanismFor([], PROPENE, PROPENE_HYB)?.type, "addition_hx");
-  // Ethen: ein primäres Kation — der Server lehnt ab, also kein Knopf
-  const ethene = PROPENE.slice(1).map((a) => ({ ...a, hCount: 2 }));
-  assert.equal(mechanismFor([], ethene, [{ name: "sp²", atomIndices: [1, 2], count: 2 }]), null);
-  // Heteroatom im Molekül (Enolether, Allylverbindungen): kein Knopf
-  const ether = [...PROPENE, { idx: 3, el: "O", x: -5, y: 8.66, hCount: 0 }];
-  assert.equal(mechanismFor([], ether, PROPENE_HYB), null);
-  // Zwei C=C (Butadien): konjugiert, kein Knopf
-  const diene = [...PROPENE, { idx: 3, el: "C", x: -5, y: 8.66, hCount: 2 }];
-  assert.equal(mechanismFor([], diene, [{ name: "sp²", atomIndices: [0, 1, 2, 3], count: 4 }]), null);
-  // Ohne Hybridisierung (Datenblatt) nicht prüfbar: kein Knopf
-  assert.equal(mechanismFor([], PROPENE, undefined), null);
-});
-
-test("Mechanismus: Alkylester → basische Esterhydrolyse", () => {
-  // Ethylacetat: C0–C1(=O2)–O3–C4–C5
-  const atoms = [
-    { idx: 0, el: "C", x: 0, y: 0, hCount: 3 },
-    { idx: 1, el: "C", x: 10, y: 0, hCount: 0 },
-    { idx: 2, el: "O", x: 15, y: 8.66, hCount: 0 },
-    { idx: 3, el: "O", x: 15, y: -8.66, hCount: 0 },
-    { idx: 4, el: "C", x: 25, y: -8.66, hCount: 2 },
-    { idx: 5, el: "C", x: 30, y: 0, hCount: 3 },
-  ];
-  const ester = [{ name: "Ester", atomIndices: [0, 1, 2, 3, 4], count: 1 }];
-  assert.equal(mechanismFor(ester, atoms)?.type, "ester_hydrolysis_base");
-  // Zwei Estergruppen: offen, welche — kein Knopf
-  assert.equal(mechanismFor([{ ...ester[0], count: 2 }], atoms), null);
-  // Arylester (Alkoxy-C aromatisch): der Server zeichnet nur Alkylester
-  const aryl = [...ester, { name: "Aromat", atomIndices: [4, 5], count: 1 }];
-  assert.equal(mechanismFor(aryl, atoms), null);
-  // Vinylacetat: das Alkoxy-C ist sp² (drei Partner) — der Server verlangt ein sp³-C
-  const vinyl = atoms.map((a) => (a.idx === 4 ? { ...a, hCount: 1 } : a.idx === 5 ? { ...a, hCount: 2 } : a));
-  assert.equal(mechanismFor(ester, vinyl), null);
-});
-
-test("Mechanismus: Halogenid mit β-H bekommt zusätzlich E2", () => {
-  const halide = [{ name: "Halogenid", atomIndices: [1, 2], count: 1 }];
-  assert.equal(eliminationFor(halide, chain("Br", 2))?.type, "e2");
-  assert.equal(eliminationFor(halide, TERT_BUTYL_CL)?.type, "e2");
-  // Brommethan: kein β-C
-  const methyl = [{ idx: 1, el: "C", x: 10, y: 0, hCount: 3 }, { idx: 2, el: "Br", x: 20, y: 0, hCount: 0 }];
-  assert.equal(eliminationFor(halide, methyl), null);
-  // β-C ohne H (Neopentyl-Typ: das Nachbar-C ist quartär)
-  const neo = chain("Br", 2).map((a) => (a.idx === 0 ? { ...a, hCount: 0 } : a));
-  assert.equal(eliminationFor(halide, neo), null);
-  assert.equal(eliminationFor(halide, chain("F", 2)), null);
-  const actions = moleculeFollowUps({ name: "2-bromopropane", smiles: "CC(C)Br", groups: halide, atoms: chain("Br", 2) });
-  const e2 = actions.find((a) => a.id === "elimination");
-  assert.equal(e2?.label, "E2 mechanism");
-  assert.match(e2.text, /E2 elimination of 2-bromopropane with ethoxide/);
-  assert.equal(actions.find((a) => a.id === "mechanism")?.label, "SN2 mechanism");
+test("Mechanismus: Sätze für HX-Addition, Verseifung, SN1 und E2 nennen ihren Partner", () => {
+  const texts = (mechanisms, name) => moleculeFollowUps({ name, smiles: "x", groups: [], mechanisms })
+    .filter((a) => a.id === "mechanism" || a.id === "elimination");
+  const [hx] = texts(["addition_hx"], "Propene");
+  assert.equal(hx.label, "HBr addition mechanism");
+  assert.equal(hx.text, "Show me the mechanism of the addition of HBr to Propene, step by step.");
+  const [sap] = texts(["ester_hydrolysis_base"], "ethyl acetate");
+  assert.equal(sap.label, "Saponification mechanism");
+  assert.match(sap.text, /hydrolysis \(saponification\) of ethyl acetate with hydroxide/);
+  const [sn1, e2] = texts(["sn1", "e2"], "tert-butyl chloride");
+  assert.equal(sn1.label, "SN1 mechanism");
+  assert.match(sn1.text, /SN1 mechanism of tert-butyl chloride in water/);
+  assert.equal(e2.label, "E2 mechanism");
+  assert.match(e2.text, /E2 elimination of tert-butyl chloride with ethoxide/);
+  const [sn2] = texts(["sn2"], "2-bromopropane");
+  assert.equal(sn2.label, "SN2 mechanism");
+  assert.match(sn2.text, /SN2 mechanism of 2-bromopropane with hydroxide/);
+  const [alc] = texts(["fischer_ester:alcohol"], "ethanol");
+  assert.match(alc.text, /Fischer esterification mechanism for acetic acid with ethanol/);
 });
 
 test("Mechanismus aus dem Reaktionsnamen: die neuen Familien", () => {

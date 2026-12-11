@@ -202,12 +202,19 @@ class MoleculePayload(MoleculeCore):
     # Nur bei generate_molecule(highlight=…). Ohne Bestellung fehlt der Schlüssel
     # ganz (Serializer unten): das Ergebnis bleibt feldgleich zu vorher.
     highlight: MoleculeHighlight | None = None
+    # Mechanismus-Knöpfe, die der Server für diesen Stoff zeichnet
+    # (mechanism_substrate.follow_up_mechanisms); das Panel bietet nur diese an.
+    # Leer → Schlüssel fehlt (Serializer unten), wie bei highlight.
+    followUpMechanisms: list[str] = []
 
     @model_serializer(mode="wrap")
     def _ohne_leeres_highlight(self, handler):
         data = handler(self)
-        if isinstance(data, dict) and data.get("highlight", 0) is None:
-            del data["highlight"]
+        if isinstance(data, dict):
+            if data.get("highlight", 0) is None:
+                del data["highlight"]
+            if data.get("followUpMechanisms", 0) == []:
+                del data["followUpMechanisms"]
         return data
 
 

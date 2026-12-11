@@ -167,7 +167,7 @@ test("Stapel: Übersicht mit einer Weiter-Zeile, im Detail spricht nur der geöf
 
 // HX-Addition (11.12.2026): der Knopf hängt an der Hybridisierung im Payload — das
 // Molekül-Panel muss sie an die Regel durchreichen, sonst erscheint er nie.
-test("Alken: Knopf „HBr addition mechanism“ aus der Hybridisierung des Payloads", async () => {
+test("Alken: Knopf „HBr addition mechanism“, wenn der Server ihn freigibt (followUpMechanisms)", async () => {
   const propene = {
     ...MOLECULE,
     name: "Propene",
@@ -182,6 +182,7 @@ test("Alken: Knopf „HBr addition mechanism“ aus der Hybridisierung des Paylo
       { name: "sp²", atomIndices: [0, 1], count: 2 },
       { name: "sp³", atomIndices: [2], count: 1 },
     ],
+    followUpMechanisms: ["addition_hx"],
   };
   const app = fakeApp();
   const view = mount(app, React.createElement(MoleculeView, { data: propene }));

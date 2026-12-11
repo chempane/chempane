@@ -762,6 +762,13 @@ def _descriptors(mol: Chem.Mol) -> dict:
     return local_descriptors(mol)
 
 
+def _follow_up_mechanisms(smiles: str) -> list[str]:
+    """Welche Mechanismus-Knöpfe das Panel anbieten darf: nur, was generate_mechanism zeichnet."""
+    from chempane.mechanism_substrate import follow_up_mechanisms
+
+    return follow_up_mechanisms(smiles)
+
+
 def _hybridization(mol: Chem.Mol) -> list:
     from chempane.hybridization import hybridization_groups
     from chempane.payloads import HybridizationGroup
@@ -1509,6 +1516,7 @@ def generate_molecule(
         functionalGroups=groups,
         hybridization=_hybridization(mol),
         descriptors=_descriptors(mol),
+        followUpMechanisms=_follow_up_mechanisms(smiles),
         **_stereo_fields(mol, atoms),
         foundAs=found_as,
         lipinski=lipinski,
@@ -4970,6 +4978,7 @@ def batch_generate(
                 lipinski=lipinski,
                 files=files,
                 cdxml_path=cdxml_path,
+                followUpMechanisms=_follow_up_mechanisms(smiles),
             )
         )
 

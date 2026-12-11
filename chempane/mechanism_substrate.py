@@ -1638,3 +1638,42 @@ def build_steps(reaction_type: str, smiles_list: list[str]) -> list[MechanismSte
     if reaction_type not in _BUILDERS:
         raise UnsupportedSubstrates(f"unknown mechanism '{reaction_type}'")
     return _BUILDERS[reaction_type](_fragments(smiles_list))
+
+
+# --- Folgeknöpfe des Molekül-Panels ---------------------------------------------------
+# Ein Knopf „… mechanism“ schreibt einen Satz an Claude (ui/src/utils/followUps.js) und
+# nennt darin den Partner. Ob der Server den Wunsch erfüllt, entscheidet nur er selbst:
+# das Panel kennt keine Bindungen und keine Stereochemie, Gemische, Umlagerungen oder
+# Lactone sieht es nicht. Deshalb rechnet der Server die Knöpfe mit genau diesen Partnern
+# vor (11.12.2026). Schlüssel → (reaction_type, Partner-SMILES, Partner zuerst).
+# tests/test_mechanism_follow_ups.py prüft, dass Satz und Partner zusammenpassen.
+FOLLOW_UP_PARTNERS: dict[str, tuple[str, str, bool]] = {
+    "fischer_ester:acid": ("fischer_ester", "CO", False),  # „… with methanol“
+    "fischer_ester:alcohol": ("fischer_ester", "CC(=O)O", True),  # „… for acetic acid with …“
+    "sn2": ("sn2", "[OH-]", False),  # „… with hydroxide as the nucleophile“
+    "sn1": ("sn1", "O", False),  # „… in water“
+    "e2": ("e2", "CC[O-]", False),  # „… with ethoxide as the base“
+    "ester_hydrolysis_base": ("ester_hydrolysis_base", "[OH-]", False),  # „… with hydroxide“
+    "addition_hx": ("addition_hx", "Br", False),  # „addition of HBr to …“
+}
+
+
+def follow_up_mechanisms(smiles: str) -> list[str]:
+    """Schlüssel aus FOLLOW_UP_PARTNERS, deren Mechanismus der Server für diesen Stoff zeichnet.
+
+    Nur was build_steps ohne Ausnahme ableitet: eine Ablehnung ebenso wie ein
+    Ableitungsfehler (dann käme nur die Lehrbuchvorlage) heißt „kein Knopf“.
+    """
+    from rdkit import rdBase
+
+    keys = []
+    # Probeläufe für Stoffe außerhalb der Grenze: RDKit-Warnungen dabei sind kein Befund.
+    _quiet = rdBase.BlockLogs()  # noqa: F841 — wirkt, solange das Objekt lebt
+    for key, (reaction_type, partner, partner_first) in FOLLOW_UP_PARTNERS.items():
+        pair = [partner, smiles] if partner_first else [smiles, partner]
+        try:
+            build_steps(reaction_type, pair)
+        except Exception:  # noqa: BLE001 — jeder Fehlschlag heißt: nicht lieferbar
+            continue
+        keys.append(key)
+    return keys

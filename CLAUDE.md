@@ -319,9 +319,10 @@ and are therefore built differently:
 **The panel talks to Claude through two channels, both gated on host capabilities (12.11.2026).**
 `components/ContinueRow.jsx` sends one user message per click (`app.sendMessage`, only inside the click
 handler) and does not render at all without the host capability `message`; its sentences are pure functions in
-`utils/followUps.js` and offer only what the server can deliver (a mechanism button needs a carboxylic acid, a
-primary/secondary alcohol, a halide on an sp3 carbon — plus E2 with a β-H —, one alkyl ester, or a hydrocarbon
-with one C=C). `ModelContext.jsx` is the **single owner** of
+`utils/followUps.js` and offer only what the server can deliver. Mechanism buttons come only from the payload's
+`followUpMechanisms`, which the server computes with the partner each sentence names
+(`mechanism_substrate.follow_up_mechanisms`); `tests/test_mechanism_follow_ups.py` runs the real buttons for real
+compounds through `build_steps`. No list (data sheet, hosted, older payload) means no mechanism button. `ModelContext.jsx` is the **single owner** of
 `app.updateModelContext`: views only report their text (`utils/modelContext.js`), the provider sends the full
 state, debounced, because the host keeps only the last update — a second sender would overwrite the first. A
 view that is hidden (parent structure behind the stereo-variant list) must report `""`, and the view that

@@ -7,6 +7,7 @@ import { canUseTool } from "./remoteTools.js";
 import { mechanismFollowUps, moleculeFollowUps, reactionFollowUps } from "./followUps.js";
 
 const ACID = { name: "Carbonsäure", atomIndices: [0, 1, 2], count: 1 };
+const MECH = ["fischer_ester:acid"]; // followUpMechanisms, wie der lokale Server es für Essigsäure liefert
 const ids = (actions) => actions.map((a) => a.id);
 
 test("canUseTool: lokal alles, gehostet nur die gelisteten Werkzeuge", () => {
@@ -17,20 +18,20 @@ test("canUseTool: lokal alles, gehostet nur die gelisteten Werkzeuge", () => {
 });
 
 test("Molekül gehostet ohne Liste: nur Erklären und Quiz, wie bisher", () => {
-  const actions = moleculeFollowUps({ name: "Aspirin", smiles: "CC(=O)O", groups: [ACID], remote: true });
+  const actions = moleculeFollowUps({ name: "Aspirin", smiles: "CC(=O)O", groups: [ACID], mechanisms: MECH, remote: true });
   assert.deepEqual(ids(actions), ["explain", "quiz"]);
 });
 
 test("Molekül gehostet mit predict_spectrum: IR-Knopf, aber kein Mechanismus und kein Vergleich", () => {
   const actions = moleculeFollowUps({
-    name: "Aspirin", smiles: "CC(=O)O", groups: [ACID], remote: true,
+    name: "Aspirin", smiles: "CC(=O)O", groups: [ACID], mechanisms: MECH, remote: true,
     remoteTools: ["generate_molecule", "generate_3d", "predict_spectrum"],
   });
   assert.deepEqual(ids(actions), ["explain", "ir", "quiz"]);
 });
 
 test("Molekül lokal: Mechanismus, IR und Vergleich unverändert", () => {
-  const actions = moleculeFollowUps({ name: "Aspirin", smiles: "CC(=O)O", groups: [ACID] });
+  const actions = moleculeFollowUps({ name: "Aspirin", smiles: "CC(=O)O", groups: [ACID], mechanisms: MECH });
   assert.deepEqual(ids(actions), ["explain", "mechanism", "ir", "compare", "quiz"]);
 });
 

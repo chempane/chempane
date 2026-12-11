@@ -38,7 +38,7 @@ function SheetOnly({ data }) {
         <SourceList sources={data.sources} />
       </PanelBody>
       {(data.name || data.smiles) && <ContinueRow flush={flush}
-        actions={moleculeFollowUps({ name: data.name, smiles: data.smiles, groups: [], atoms: [], pinned: null })} />}
+        actions={moleculeFollowUps({ name: data.name, smiles: data.smiles, groups: [], pinned: null })} />}
       {/* §5.2: Add to Anki im Fuß wie beim Molekül; Dateien gibt es beim Datenblatt keine. */}
       {data.smiles && <PanelFoot hideFiles>
         <AddToAnkiButton smiles={data.smiles} name={data.name} />
