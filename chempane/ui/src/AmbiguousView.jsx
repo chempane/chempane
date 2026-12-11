@@ -25,6 +25,7 @@ export default function AmbiguousView({ data, subtitle, backBar }) {
   const [drawn, setDrawn] = useState(null); // gezeichnetes MoleculePayload
   const [pending, setPending] = useState(""); // Label des laufenden Aufrufs
   const [failed, setFailed] = useState("");
+  const [missedMark, setMissedMark] = useState(null); // {highlight, label}: Markierung passte nicht
   // Die Auswahl meldet sich selbst; ist ein Kandidat gezeichnet, spricht dessen MoleculeView.
   // Auch unter einer Zurück-Leiste (Stereo-Varianten): die Elternansicht schweigt
   // dort, und ohne eigene Meldung bliebe beim Host ihr letzter Text stehen.
@@ -38,13 +39,27 @@ export default function AmbiguousView({ data, subtitle, backBar }) {
     setFailed("");
     try {
       if (!app?.callServerTool) throw new Error("keine App-Bruecke");
-      const result = await app.callServerTool({
-        name: "generate_molecule",
-        arguments: { name_or_smiles: candidate.smiles, label: candidate.label },
-      });
-      const payload = await loadToolData(app, result);
-      if (!payload || payload.type !== "molecule") throw new Error("kein Molekuel-Payload");
+      const draw = async (extra) => {
+        const result = await app.callServerTool({
+          name: "generate_molecule",
+          arguments: { name_or_smiles: candidate.smiles, label: candidate.label, ...extra },
+        });
+        const payload = await loadToolData(app, result);
+        return payload?.type === "molecule" ? payload : null;
+      };
+      // Bestellte Markierung (generate_molecule highlight=…) reist mit der Auswahl. Passt sie
+      // nicht zum gewählten Isomer, lehnt der Server ab: dann ohne sie zeichnen und es sagen,
+      // statt still zu verlieren oder in „click again“ zu enden.
+      const highlight = data.viewRequest?.highlight;
+      let payload = await draw(highlight ? { highlight } : {});
+      let missed = "";
+      if (!payload && highlight) {
+        payload = await draw({});
+        missed = highlight;
+      }
+      if (!payload) throw new Error("kein Molekuel-Payload");
       setDrawn(payload);
+      setMissedMark(missed ? { highlight: missed, label: candidate.label } : null);
     } catch {
       setFailed(candidate.label);
     } finally {
@@ -62,6 +77,9 @@ export default function AmbiguousView({ data, subtitle, backBar }) {
             All candidates
           </Button>
         </div>
+        {missedMark && <Hint tone="warn" className="panel-note" role="status">
+          “{missedMark.highlight}” is not in {missedMark.label}, so nothing is marked.
+        </Hint>}
         <MoleculeView key={drawn.properties?.smiles || drawn.name} data={drawn} />
       </div>
     );

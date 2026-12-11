@@ -111,6 +111,9 @@ Output fixes. No tool, schema or panel change.
 - **Export PNG** in the molecule panel keeps a mark ordered with `highlight` while the panel shows it, in the
   same colour as the glow; after **Clear**, or without `highlight`, the export is the plain drawing as before.
   The PNG and SVG files `generate_molecule` writes already carried the mark.
+- `highlight` on an ambiguous name ("xylene") is no longer dropped: the isomer picker draws the chosen isomer
+  with the mark, and the answer tells the model to pass `highlight` along. If the mark does not exist in the
+  chosen isomer, the panel draws it without and says so in a line.
 
 ## [0.12.0] — 2026-11-24
 

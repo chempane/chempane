@@ -280,3 +280,23 @@ def test_batch_generate_lists_a_family_name_as_failed(_isolated, monkeypatch):
     assert entry.startswith("xylene")
     for label in PINNED["xylene"]:
         assert label in entry
+
+
+# --- highlight + mehrdeutiger Name (11.12.2026) -------------------------------------
+# Vorher ging die bestellte Markierung bei der Isomer-Auswahl still verloren: weder das
+# Panel noch das Modell erfuhren davon. Jetzt trägt viewRequest sie zum gewählten Isomer.
+
+
+def test_highlight_reist_mit_der_auswahl(_isolated):
+    result = _call("mvp", "generate_molecule", {"name_or_smiles": "Xylol", "highlight": "aromatic ring"})
+    assert not result.is_error, _text(result)
+    data = result.structured_content
+    assert data["type"] == "ambiguous"
+    assert data["viewRequest"] == {"highlight": "aromatic ring"}
+    assert "highlight='aromatic ring'" in data["message"]
+
+
+def test_ohne_highlight_bleibt_die_auswahl_wie_bisher(_isolated):
+    data = _call("mvp", "generate_molecule", {"name_or_smiles": "Xylol"}).structured_content
+    assert data["viewRequest"] == {}
+    assert "highlight" not in data["message"]

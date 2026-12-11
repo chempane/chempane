@@ -130,3 +130,24 @@ test("App leitet type=ambiguous auf die Auswahl", async () => {
   assert.equal(view.container.querySelectorAll("button.candidate").length, 3);
   view.unmount();
 });
+
+// highlight + mehrdeutiger Name: die Markierung reist per viewRequest zum gewählten Isomer.
+test("bestellte Markierung geht mit dem Klick an generate_molecule", async () => {
+  const data = { ...AMBIGUOUS, viewRequest: { highlight: "aromatic ring" } };
+  const { calls, candidate, unmount } = setup(() => lookupSuccess(MOLECULE), data);
+  await click(candidate("m-xylene"));
+  assert.deepEqual(calls[0].arguments, { name_or_smiles: "Cc1cccc(C)c1", label: "m-xylene", highlight: "aromatic ring" });
+  unmount();
+});
+
+test("Markierung passt nicht zum Isomer: gezeichnet ohne sie, mit sichtbarem Satz", async () => {
+  const data = { ...AMBIGUOUS, viewRequest: { highlight: "ester" } };
+  const { container, calls, candidate, unmount } = setup(
+    (req) => (req.arguments.highlight ? lookupFailure() : lookupSuccess(MOLECULE)), data);
+  await click(candidate("o-xylene"));
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].arguments.highlight, undefined);
+  assert.ok(container.querySelector("[data-view='structure']"), "kein Molekuel-Panel");
+  assert.match(textOf(container), /“ester” is not in o-xylene, so nothing is marked/);
+  unmount();
+});

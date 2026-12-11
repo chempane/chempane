@@ -878,7 +878,7 @@ def _molecule_slug(display_name: str, smiles: str) -> str:
     return slug
 
 
-def _ambiguous_payload(query: str, candidates: list) -> AmbiguousPayload:
+def _ambiguous_payload(query: str, candidates: list, highlight: str = "") -> AmbiguousPayload:
     """Familienname → Auswahl: je Kandidat ein kleines Vorschaubild.
 
     Keine Dateien, kein PubChem — gezeichnet wird erst das gewählte Isomer,
@@ -904,7 +904,15 @@ def _ambiguous_payload(query: str, candidates: list) -> AmbiguousPayload:
         f"meant; the panel shows all of them and draws the one the user clicks. "
         f"To draw one from the chat, call generate_molecule with its SMILES."
     )
-    return AmbiguousPayload(name=query.strip(), message=message, candidates=entries)
+    # Bestellte Markierung: reist mit der Auswahl (Panel-Klick ruft generate_molecule mit
+    # viewRequest), statt still verloren zu gehen. Der gehostete Server kennt highlight nicht.
+    view_request: dict[str, str] = {}
+    if highlight:
+        view_request["highlight"] = highlight
+        message += f" Pass highlight={highlight!r} with it to keep the requested mark."
+    return AmbiguousPayload(
+        name=query.strip(), message=message, candidates=entries, viewRequest=view_request
+    )
 
 
 def _stereo_variants_payload(
@@ -1414,7 +1422,7 @@ def generate_molecule(
         # Erfolgsantwort statt Fehler: Das Panel zeigt isError-Antworten zwar
         # als Text an (toolData.js, ToolError.jsx), die Isomer-Auswahl mit
         # ihren Vorschaubildern braucht aber ein Payload.
-        return _ambiguous_payload(name_or_smiles, exc.candidates)
+        return _ambiguous_payload(name_or_smiles, exc.candidates, highlight=highlight)
     smiles, mol = resolved
     if (
         not getattr(resolved, "user_structure", True)
