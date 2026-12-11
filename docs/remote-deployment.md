@@ -57,6 +57,11 @@ docker run --rm -p 8080:8080 \
 | `CHEMPANE_REMOTE_TOOLS` | *(empty)* | Additional tools, see below. Empty means `generate_molecule` only |
 | `CHEMPANE_REMOTE_OPERATOR` / `CHEMPANE_REMOTE_CONTACT` | *(empty)* | Operator name and contact shown on `/privacy`. Set them on the host (for example as secrets), not in the repository; without both the page returns 404 |
 
+The OAuth discovery requests a client sends while connecting (`/.well-known/…`, `/register`, all answered
+with 404) have their own window of four times the rate limits above and count against neither the
+per-IP limit nor the daily limit. Clients send them in bursts of about 11 per second, and before
+this change they used up the per-IP limit before the first tool call.
+
 Hard input limits: max 500 characters for `name_or_smiles`, max 120 characters for `label`,
 and max 200 heavy atoms per structure.
 

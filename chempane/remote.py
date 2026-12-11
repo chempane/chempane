@@ -96,6 +96,8 @@ _MAX_TRACKED_CLIENTS = 10_000
 # gemeinsamer Deckel für alle Nutzer, deshalb zählt der Bereich als ein Schlüssel mit eigenem Limit.
 _ANTHROPIC_EGRESS = ("160.79.104.0/21",)
 _SHARED_KEY = "shared-egress"
+# Deckel der OAuth-Erkundungspfade als Vielfaches des Werkzeuglimits (30/min je IP → 120/min).
+_DISCOVERY_FACTOR = 4
 # mcp.chempane.com läuft über Cloudflare: Fly sieht dann eine Cloudflare-Adresse als Gegenstelle, die echte
 # steht in CF-Connecting-IP. Dem Kopf wird nur geglaubt, wenn die Gegenstelle aus diesen Bereichen kommt
 # (https://www.cloudflare.com/ips-v4 und /ips-v6, gelesen am 26.11.2026) — chempane.fly.dev ist auch direkt
@@ -1256,15 +1258,38 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
     shared_limiter = _SlidingWindowLimiter(cfg.shared_rate_limit_requests, cfg.rate_limit_window_seconds)
     shared_networks = tuple(ipaddress.ip_network(r, strict=False) for r in cfg.shared_ranges)
     proxy_networks = tuple(ipaddress.ip_network(r, strict=False) for r in cfg.proxy_ranges)
+    # OAuth-Erkundung beim Verbinden (/.well-known/…, /register): billige 404, kommen im Schwall von
+    # ~11 je Sekunde. Eigener, größerer Deckel, damit sie weder das Werkzeuglimit noch das Tagesbudget
+    # aufbrauchen; ohne Warteschlange, weil sie nichts rechnen.
+    discovery_limiter = _SlidingWindowLimiter(
+        cfg.rate_limit_requests * _DISCOVERY_FACTOR, cfg.rate_limit_window_seconds
+    )
+    shared_discovery_limiter = _SlidingWindowLimiter(
+        cfg.shared_rate_limit_requests * _DISCOVERY_FACTOR, cfg.rate_limit_window_seconds
+    )
     daily_limiter = _SlidingWindowLimiter(cfg.daily_limit_requests, 86_400.0)
     semaphore = asyncio.Semaphore(cfg.max_concurrent)
     waiting = [0]
 
     async def pilot_guards(request: Request, call_next):
-        if request.url.path in {"/healthz", "/privacy", "/favicon.ico"} or request.url.path.startswith("/assets/"):
+        path = request.url.path
+        if path in {"/healthz", "/privacy", "/favicon.ico"} or path.startswith("/assets/"):
             return await call_next(request)
         ip = _client_ip(request, cfg.trust_proxy, proxy_networks)
-        if _in_ranges(ip, shared_networks):
+        shared = _in_ranges(ip, shared_networks)
+        if path.startswith("/.well-known/") or path == "/register":
+            if shared:
+                allowed, retry_after = shared_discovery_limiter.allow(_SHARED_KEY)
+            else:
+                allowed, retry_after = discovery_limiter.allow(ip)
+            if not allowed:
+                return JSONResponse(
+                    {"error": "rate_limit_exceeded", "retry_after_seconds": retry_after},
+                    status_code=429,
+                    headers={"Retry-After": str(retry_after)},
+                )
+            return await call_next(request)
+        if shared:
             allowed, retry_after = shared_limiter.allow(_SHARED_KEY)
         else:
             allowed, retry_after = limiter.allow(ip)

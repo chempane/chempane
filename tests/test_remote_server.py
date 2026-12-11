@@ -292,6 +292,32 @@ def test_remote_config_liest_betreiber_aus_der_umgebung(monkeypatch):
     assert (cfg.operator, cfg.contact) == ("Erika Mustermann", "kontakt-platzhalter")
 
 
+def test_remote_oauth_erkundung_verbraucht_kein_werkzeugbudget():
+    # Beim Verbinden fragt Claude zuerst /.well-known/… und /register ab, ~11 Anfragen pro Sekunde
+    # (Fly-Logs 04.–11.12.2026: 274 Mal 429, bevor ein Werkzeug lief). Diese billigen 404 dürfen das
+    # Limit je IP und das Tagesbudget nicht aufbrauchen, bleiben aber selbst gedeckelt.
+    cfg = RemoteConfig(rate_limit_requests=2, daily_limit_requests=3, rate_limit_window_seconds=60.0)
+    headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+    erkundung = (
+        "/.well-known/oauth-protected-resource",
+        "/.well-known/oauth-protected-resource/mcp",
+        "/.well-known/oauth-authorization-server",
+        "/.well-known/openid-configuration",
+        "/register",
+    )
+    with TestClient(create_remote_app(cfg)) as client:
+        for pfad in erkundung:
+            antwort = client.post(pfad) if pfad == "/register" else client.get(pfad)
+            assert antwort.status_code != 429, pfad
+        for _ in range(2):
+            assert client.post("/mcp", json=_init_req(), headers=headers).status_code == 200
+        assert client.post("/mcp", json=_init_req(), headers=headers).status_code == 429
+
+        # Eigener Deckel: ein Schwall auf die Erkundungspfade endet ebenfalls bei 429.
+        codes = [client.get("/.well-known/oauth-authorization-server").status_code for _ in range(40)]
+        assert 429 in codes
+
+
 def test_remote_tagesbudget_deckelt_die_kosten():
     # Fly.io kennt kein Ausgabenlimit: das Tagesbudget ist die Obergrenze für ausgehende Daten.
     cfg = RemoteConfig(rate_limit_requests=100, daily_limit_requests=3)
