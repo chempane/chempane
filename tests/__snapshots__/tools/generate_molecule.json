@@ -5,7 +5,7 @@
     "openWorldHint": true,
     "readOnlyHint": false
   },
-  "description": "Draw one compound as a 2D structure — the default for a single substance.\n\nWrites print-ready PNG/SVG to the output folder and returns a panel with\nthe drawing, properties and functional groups. No ChemDraw needed.\n\nUse this tool when the request names structural formulas, molecular\nstructures or chemical drawings — \"draw aspirin\", \"structure of caffeine\".\nA bare compound name with no further request (\"caffeine\", \"aspirin\")\nalso means this tool: show the substance, and the panel carries its data.\n\nNot this tool for: several products of one reaction with yields (use\ngenerate_scope_table); several unrelated structures at once (use\nbatch_generate); differences between structures (use compare_molecules);\nan equation with an arrow (use generate_reaction); a named single value\nsuch as melting point, CAS number or GHS hazards (use lookup); a protein,\nenzyme or antibody (use generate_protein_or_antibody).\n\nIMPORTANT: Always pass English or IUPAC compound names, never localized\nnames — 'Aspirin' not 'Acetylsalicylsäure', 'Caffeine' not 'Coffein'.\nSMILES are always safe; use `label` for the localized display name.\n\nArgs:\n    name_or_smiles: English/IUPAC name or SMILES. Peptides:\n        \"Ala-Gly-Ser\" (D-Ala, Ac-, -NH2, cyclo(…)), \"peptide:AGS\" (a = D-Ala).\n    label: Display name (may be localized).\n    formats: \"png\", \"svg\", \"cdxml\" (default png + svg).\n    annotate_stereo: True prints CIP descriptors (R/S, E/Z).\n    abbreviate_groups: True writes Ph, OAc, Boc as labels.\n    render_style: \"\", \"compact\", \"presentation\" or \"grayscale\".\n    stereo_variants: True lists all stereoisomers as a pick list;\n        only on request.\n    view: \"fischer\"/\"haworth\"/\"chair\"/\"newman\"/\"all_h\", only if named.\n    newman_bond: chain locants, e.g. \"2-3\"; \"\" = default.\n    newman_dihedral: degrees, reference groups (180 = anti).",
+  "description": "Draw one compound as a 2D structure — the default for a single substance.\n\nWrites print-ready PNG/SVG to the output folder and returns a panel with\nthe drawing, properties, functional groups and the hybridization of each\nheavy atom. No ChemDraw needed.\n\nUse this tool when the request names structural formulas, molecular\nstructures or chemical drawings — \"draw aspirin\", \"structure of caffeine\".\nA bare compound name with no further request (\"caffeine\", \"aspirin\")\nalso means this tool: show the substance, and the panel carries its data.\n\nNot this tool for: several products of one reaction with yields (use\ngenerate_scope_table); several unrelated structures at once (use\nbatch_generate); differences between structures (use compare_molecules);\nan equation with an arrow (use generate_reaction); a named single value\nsuch as melting point, CAS number or GHS hazards (use lookup); a protein,\nenzyme or antibody (use generate_protein_or_antibody).\n\nIMPORTANT: Always pass English or IUPAC compound names, never localized\nnames — 'Aspirin' not 'Acetylsalicylsäure', 'Caffeine' not 'Coffein'.\nSMILES are always safe; use `label` for the localized display name.\n\nArgs:\n    name_or_smiles: English/IUPAC name or SMILES. Peptides:\n        \"Ala-Gly-Ser\" (D-Ala, Ac-, -NH2, cyclo(…)), \"peptide:AGS\" (a = D-Ala).\n    label: Display name (any language).\n    formats: \"png\", \"svg\", \"cdxml\" (default png + svg).\n    annotate_stereo: True prints CIP descriptors (R/S, E/Z).\n    abbreviate_groups: True writes Ph, OAc, Boc as labels.\n    render_style: \"\", \"compact\", \"presentation\" or \"grayscale\".\n    stereo_variants: True lists all stereoisomers; on request only.\n    view: \"fischer\"/\"haworth\"/\"chair\"/\"newman\"/\"all_h\", only if named.\n    newman_bond: chain locants, e.g. \"2-3\"; \"\" = default.\n    newman_dihedral: degrees, reference groups (180 = anti).",
   "inputSchema": {
     "properties": {
       "abbreviate_groups": {
@@ -151,6 +151,48 @@
           "name"
         ],
         "title": "FunctionalGroup",
+        "type": "object"
+      },
+      "HybridizationGroup": {
+        "description": "Heavy atoms that share a hybridization label, or a caveat about some of them.",
+        "properties": {
+          "atomIndices": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Atomindices",
+            "type": "array"
+          },
+          "color": {
+            "default": "#999999",
+            "title": "Color",
+            "type": "string"
+          },
+          "count": {
+            "default": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "kind": {
+            "default": "label",
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "HybridizationGroup",
         "type": "object"
       },
       "IsomerCandidate": {
@@ -513,6 +555,14 @@
           "$ref": "#/$defs/FunctionalGroup"
         },
         "title": "Functionalgroups",
+        "type": "array"
+      },
+      "hybridization": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/HybridizationGroup"
+        },
+        "title": "Hybridization",
         "type": "array"
       },
       "initialView": {

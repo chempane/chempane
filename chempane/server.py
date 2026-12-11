@@ -395,7 +395,7 @@ _MVP_SUMMARIES = {
     "generate_molecule": """Draw one compound as a 2D structure — the default for a single substance.
 
 Writes PNG/SVG files and an interactive panel (properties, functional
-groups). A bare compound name ("caffeine") also
+groups, hybridization of each atom). A bare compound name ("caffeine") also
 means this tool, and so does a question about why one compound behaves as it
 does (acidity, solubility) — the answer is in its structure.
 A Fischer or Haworth projection of a sugar or amino acid, a chair
@@ -750,6 +750,13 @@ def _found_as(resolved) -> str:
     Test-Attrappen liefern schlichte Tupel → "".
     """
     return getattr(resolved, "found_as", "")
+
+
+def _hybridization(mol: Chem.Mol) -> list:
+    from chempane.hybridization import hybridization_groups
+    from chempane.payloads import HybridizationGroup
+
+    return [HybridizationGroup(**g) for g in hybridization_groups(mol)]
 
 
 def _stereo_fields(mol, atoms: list) -> dict:
@@ -1329,7 +1336,8 @@ def generate_molecule(
     """Draw one compound as a 2D structure — the default for a single substance.
 
     Writes print-ready PNG/SVG to the output folder and returns a panel with
-    the drawing, properties and functional groups. No ChemDraw needed.
+    the drawing, properties, functional groups and the hybridization of each
+    heavy atom. No ChemDraw needed.
 
     Use this tool when the request names structural formulas, molecular
     structures or chemical drawings — "draw aspirin", "structure of caffeine".
@@ -1350,13 +1358,12 @@ def generate_molecule(
     Args:
         name_or_smiles: English/IUPAC name or SMILES. Peptides:
             "Ala-Gly-Ser" (D-Ala, Ac-, -NH2, cyclo(…)), "peptide:AGS" (a = D-Ala).
-        label: Display name (may be localized).
+        label: Display name (any language).
         formats: "png", "svg", "cdxml" (default png + svg).
         annotate_stereo: True prints CIP descriptors (R/S, E/Z).
         abbreviate_groups: True writes Ph, OAc, Boc as labels.
         render_style: "", "compact", "presentation" or "grayscale".
-        stereo_variants: True lists all stereoisomers as a pick list;
-            only on request.
+        stereo_variants: True lists all stereoisomers; on request only.
         view: "fischer"/"haworth"/"chair"/"newman"/"all_h", only if named.
         newman_bond: chain locants, e.g. "2-3"; "" = default.
         newman_dihedral: degrees, reference groups (180 = anti).
@@ -1474,6 +1481,7 @@ def generate_molecule(
         name=display_name,
         properties=properties,
         functionalGroups=groups,
+        hybridization=_hybridization(mol),
         **_stereo_fields(mol, atoms),
         foundAs=found_as,
         lipinski=lipinski,

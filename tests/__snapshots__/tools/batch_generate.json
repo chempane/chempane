@@ -124,6 +124,48 @@
         "title": "FunctionalGroup",
         "type": "object"
       },
+      "HybridizationGroup": {
+        "description": "Heavy atoms that share a hybridization label, or a caveat about some of them.",
+        "properties": {
+          "atomIndices": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Atomindices",
+            "type": "array"
+          },
+          "color": {
+            "default": "#999999",
+            "title": "Color",
+            "type": "string"
+          },
+          "count": {
+            "default": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "kind": {
+            "default": "label",
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "HybridizationGroup",
+        "type": "object"
+      },
       "IsomerCandidate": {
         "description": "One structure a family name (\"xylene\", \"Glucose\") can mean.",
         "properties": {
@@ -259,6 +301,14 @@
               "$ref": "#/$defs/FunctionalGroup"
             },
             "title": "Functionalgroups",
+            "type": "array"
+          },
+          "hybridization": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/HybridizationGroup"
+            },
+            "title": "Hybridization",
             "type": "array"
           },
           "initialView": {

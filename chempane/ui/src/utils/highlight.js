@@ -8,10 +8,12 @@ export const STEREO_COLOR = "#d6336c";
 /** Festgehaltenes Einzelatom: Akzent des Panels (Theme-Variable). */
 export const PIN_COLOR = "var(--accent)";
 
-export function resolveHighlight({ groups, hoveredGroup, atomIndices, pinnedAtom }) {
+export function resolveHighlight({ groups, hoveredGroup, atomIndices, pinnedAtom, overlay }) {
   if (atomIndices?.length) return { atomIndices, color: STEREO_COLOR };
   const group = hoveredGroup && groups ? groups.find((g) => g.name === hoveredGroup) : null;
   if (group) return { atomIndices: group.atomIndices, color: group.color };
+  // Überlagerung von außen (Hybridisierungs-Chip): eigene Atomliste mit eigener Farbe.
+  if (overlay?.atomIndices?.length) return { atomIndices: overlay.atomIndices, color: overlay.color };
   if (Number.isInteger(pinnedAtom)) return { atomIndices: [pinnedAtom], color: PIN_COLOR };
   return null;
 }

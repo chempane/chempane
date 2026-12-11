@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import AmbiguousView from "./AmbiguousView";
 import Formula from "./components/Formula";
 import FunctionalGroupList, { GroupNote } from "./components/FunctionalGroupList";
+import HybridizationRow from "./components/HybridizationRow";
 import ExportPngButton from "./components/ExportPngButton";
 import { fileEntries } from "./components/PanelFooter";
 import AddToAnkiButton from "./components/AddToAnkiButton";
@@ -49,6 +50,13 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
   // Hover, sonst die Auswahl. pinned: {kind:"group",name} | {kind:"atom",idx,el} | null.
   const [hoveredGroup, setHoveredGroup] = useState(null);
   const [pinned, setPinned] = useState(null);
+  // Hybridisierung: eigene Vorschau, aber derselbe eine Pin — eine Gruppe oder ein Atom
+  // festzuhalten löst das Etikett und umgekehrt (nie zwei Festlegungen zugleich).
+  const [hybHover, setHybHover] = useState(null);
+  const [hybPinned, setHybPinned] = useState(null);
+  // Zugeklappt, bis jemand danach fragt: die Zeile kostet Höhe, und das Panel soll ohne sie
+  // aussehen wie vorher (bei 1000×700 rollte der Structure-Reiter sonst).
+  const [hybOpen, setHybOpen] = useState(false);
   const [turn3d, setTurn3d] = useState(0); // „Reset view“ hängt das 3D-Modell neu ein (Etappe 5)
   const [view, setView] = useState(initialSheet ? "data" : "structure");
   // Lernmodus (U4b): Schlüssel der aufgedeckten Stücke ("name", "formula",
@@ -117,6 +125,9 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
     ? `PubChem: ${props.pubchemTitle}${props.cid ? ` (CID ${props.cid})` : ""}`
     : props.cid ? `PubChem CID ${props.cid}` : "";
   const groups = data.functionalGroups || [];
+  // Die Indizes gelten für die Atomliste der Skelettformel; ohne sie (abgekürzte Gruppen) keine Chips.
+  const hybGroups = data.atoms?.length ? data.hybridization || [] : [];
+  const canHyb = hybGroups.length > 0 && !(show3d && conformer) && (drawingCache[drawing] ? drawing : "skeletal") === "skeletal";
   const stereo = useStereoHighlight(data.stereoWarnings || []);
   const formula = data.formula ?? props.formula;
   const smiles = data.smiles ?? props.smiles;
@@ -330,11 +341,22 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
   }, [shown, show3d]);
 
   function pinGroup(name) {
+    setHybPinned(null);
     setPinned((p) => (p?.kind === "group" && p.name === name ? null : { kind: "group", name }));
   }
   function pickAtom(atom, group) {
     if (group) return pinGroup(group.name);
+    setHybPinned(null);
     setPinned((p) => (p?.kind === "atom" && p.idx === atom.idx ? null : { kind: "atom", idx: atom.idx, el: atom.el }));
+  }
+  function toggleHybridization() {
+    setHybOpen((open) => !open);
+    setHybHover(null);
+    setHybPinned(null);
+  }
+  function pinHybridization(name) {
+    setPinned(null);
+    setHybPinned((p) => (p === name ? null : name));
   }
   const clearPin = () => setPinned(null);
 
@@ -352,6 +374,7 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
   const hiddenByVariants = showVariants && Boolean(variants);
   const { flush, canAsk } = useModelContextReport(
     hiddenByVariants ? "" : moleculeContext(data, { view, drawing: shown, is3d: show3d && Boolean(conformer), pinned, revealed, sources: sheet?.sources,
+      hybridization: canHyb && hybOpen ? hybPinned : null,
       newman: shown === "newman" ? drawingCache.newman?.newman : undefined }),
     hiddenByVariants ? "" : moleculeSummary(data),
   );
@@ -431,7 +454,8 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
                 <Ball3DCanvas key={turn3d} atoms={conformer.atoms} bonds={conformer.bonds || []} />
               </Stage>
             : <StructureCanvas svg={svg} atoms={atoms} groups={groups}
-                hoveredGroup={hoveredGroup || (pinned?.kind === "group" ? pinned.name : null)}
+                hoveredGroup={hybHover ? null : hoveredGroup || (pinned?.kind === "group" ? pinned.name : null)}
+                overlay={canHyb && hybOpen ? hybGroups.find((g) => g.name === (hybHover || hybPinned)) : undefined}
                 pinnedAtom={pinned?.kind === "atom" ? pinned.idx : undefined}
                 onHoverGroup={setHoveredGroup} onPickAtom={pickAtom} highlightAtoms={stereo.highlightAtoms} />}
           {!is3d && shown === "newman" && drawingCache.newman?.newman
@@ -455,14 +479,20 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
           {/* Fischer eines Ringzuckers zeigt die offene Kette; die Gruppen stammen aus der
               Ringform (Halbacetal statt Aldehyd) und stünden dort falsch. Das Etikett
               „Functional groups“ lebt nur noch als Name der Sektion (§5.1). */}
-          {!is3d && groups.length > 0 && !(shown === "fischer" && data.projectionNote)
+          {!is3d && (groups.length > 0 || canHyb) && !(shown === "fischer" && data.projectionNote)
             && <section className="group-section" aria-label="Functional groups">
               <div className="group-section-row">
                 <FunctionalGroupList groups={groups} pinnedGroup={pinned?.kind === "group" ? pinned.name : null}
                   onHoverGroup={setHoveredGroup} onPin={pinGroup} />
-                <GroupNote groups={groups} hoveredGroup={hoveredGroup} pinned={pinned} canAsk={canAsk} onClear={clearPin} />
+                {canHyb && <Button className="hybridization-toggle" aria-expanded={hybOpen} onClick={toggleHybridization}
+                  title="Show the hybridization of each heavy atom">Hybridization</Button>}
+                {groups.length > 0
+                  && <GroupNote groups={groups} hoveredGroup={hoveredGroup} pinned={pinned} canAsk={canAsk} onClear={clearPin} />}
               </div>
             </section>}
+          {canHyb && hybOpen
+            && <HybridizationRow groups={hybGroups} hovered={hybHover} pinned={hybPinned}
+              onHover={setHybHover} onPin={pinHybridization} />}
         </PanelBody>
       ) : (
         <PanelBody id={`${uid}-data`} role="tabpanel" aria-labelledby={`${uid}-tab-data`} data-view="data" className="data-panel">

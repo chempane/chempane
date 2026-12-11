@@ -2015,6 +2015,37 @@ try {
     await p.close();
   }
 
+  // 3h. Hybridisierung (11.12.2026): Chips aus dem echten Server, Klick hält fest und markiert Atome.
+  {
+    const input = { name_or_smiles: "CN1C=NC2=C1C(=O)N(C(=O)N2C)C", label: "Caffeine" };
+    const result = await client.callTool({ name: "generate_molecule", arguments: input });
+    if (result.isError) throw new Error("generate_molecule Hybridisierung: " + JSON.stringify(result.content).slice(0, 300));
+    const p = await browser.newPage({ viewport: { width: 1000, height: 900 } });
+    await p.exposeFunction("__callTool", (req) => client.callTool(req));
+    await p.setContent("<body></body>");
+    await p.addScriptTag({ path: out });
+    await p.evaluate((a) => window.__startHost(a), { html, toolInput: input, toolResult: result });
+    await p.locator("iframe").evaluate((el) => { el.style.width = "960px"; el.style.height = "860px"; });
+    const f = p.frames().find((x) => x !== p.mainFrame());
+    const chips = f.locator("button.hybridization-chip");
+    await f.locator("button.hybridization-toggle").waitFor({ timeout: 5000 });
+    prüfe(await chips.count() === 0, "Hybridisierung: Zeile ist zugeklappt, bis jemand sie öffnet");
+    await f.locator("button.hybridization-toggle").click();
+    await chips.first().waitFor({ timeout: 5000 });
+    const labels = await chips.allTextContents();
+    prüfe(labels.join("|") === "sp³3|sp²11|lone pair in conjugation3|terminal atoms2", `Hybridisierung: Koffein-Chips (${labels.join("|")})`);
+    prüfe(await f.locator(".group-glow").count() === 0, "Hybridisierung: ohne Klick keine Markierung");
+    await chips.nth(2).click();
+    const marks = await f.locator(".group-glow circle, .group-glow line").count();
+    prüfe(marks >= 3, `Hybridisierung: „lone pair in conjugation“ markiert Atome (${marks} Zeichen)`);
+    prüfe((await f.locator(".hybridization-note").innerText()).includes("electron domains"), "Hybridisierung: Erklärung nennt die Zählregel");
+    prüfe(await chips.nth(2).getAttribute("aria-pressed") === "true", "Hybridisierung: Chip ist festgehalten");
+    await p.mouse.move(5, 5);
+    prüfe(await f.locator(".group-glow").count() === 1, "Hybridisierung: Markierung bleibt ohne Hover");
+    await p.screenshot({ path: join(tmpdir(), "panel-host-hybridization.png") });
+    await p.close();
+  }
+
   // 4. Spalten-Ansicht (Vergleich → PlotView): Die Überschrift darf nicht in die Höhe wachsen,
   // sonst schrumpft das Bild auf einen Streifen (Regression aus adccc04, gefunden per Demo-Aufnahme)
   const cmpInput = { structures: ["ibuprofen", "naproxen", "ketoprofen"] };

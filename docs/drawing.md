@@ -46,6 +46,24 @@ because the databases index those far better.
 shows the candidates and draws the one you click. For "xylene" that is o-, m-
 and p-xylene.
 
+## Hybridization
+
+The **Hybridization** button next to the functional groups opens a row of
+chips for every heavy atom (**sp³**, **sp²**, **sp**). Hover a chip to see
+its atoms in the drawing, click to pin it; the line under the chips explains
+the label. The answer in the chat carries the same assignment.
+
+- **lone pair in conjugation** marks atoms that are sp² only because their
+  lone pair is delocalised into a neighbouring π system: the N of an amide,
+  aniline or pyrrole, the O of an ester or phenol. Counting electron domains
+  alone gives sp³ there, and some courses expect that answer.
+- **terminal atoms** (halogens, a carbonyl O, a nitrile N) carry a formal
+  label only: with a single bonding partner no bond angle fixes it.
+- **no simple label** covers metals, single ions and centres with five or
+  six bonding partners (PCl₅, SF₆). The sp³d and sp³d² labels are not used.
+
+Local server only; the hosted connector does not report hybridization.
+
 ## Stereochemistry
 
 - **Open stereocentres are flagged, not guessed.** Thalidomide from its name

@@ -81,6 +81,15 @@ cases:
     forbidden: [generate_mechanism, generate_molecule]
     why: Gleichung mit Pfeil, nicht Mechanismus mit Zwischenstufen.
 
+  - id: hybridization-of-atoms
+    prompt: "Welche Hybridisierung haben die Stickstoffatome im Koffein?"
+    expect: generate_molecule
+    forbidden: [lookup, lookup_molecule_data, generate_3d]
+    why: >
+      Die Hybridisierung jedes Schweratoms steht im Ergebnis von
+      generate_molecule (Chips im Panel, mit dem Hinweis auf konjugierte
+      freie Elektronenpaare) — keine Datenbankfrage und kein 3D-Modell.
+
   - id: atom-economy
     prompt: "Wie hoch ist die Atomökonomie der Veresterung von Essigsäure mit Ethanol zu Ethylacetat?"
     expect: generate_reaction

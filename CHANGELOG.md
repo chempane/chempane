@@ -31,6 +31,11 @@ Output fixes. No tool, schema or panel change.
   names front and rear atom, the dihedral, the Klyne–Prelog conformation name and the other selectable bonds. The
   panel gets a **Newman** button, bond chips and a control that turns the rear carbon in 60° steps.
 - The hosted connector keeps its own list of four views and is unaffected.
+- Hybridization in the molecule panel (local server): `generate_molecule` reports sp³, sp² and sp for every heavy
+  atom; the panel's **Hybridization** button opens chips that mark the atoms in the drawing (hover previews, click pins). Two caveat chips carry the
+  convention instead of hiding it: **lone pair in conjugation** (amide, aniline and pyrrole N, ester and phenol O:
+  sp², although counting electron domains gives sp³) and **terminal atoms** (formal label only). Centres with five
+  or six bonding partners, metals and single ions get no label; sp³d/sp³d² is not used.
 - Atom economy on the reaction balance: `generate_reaction` reports it for the first product (with a retro arrow,
   the target on the left) as a percentage with the working, from the drawn coefficients or, when the equation is
   not balanced as drawn, from the suggested ones. Without a balanced form it says so instead of giving a number.

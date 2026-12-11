@@ -117,6 +117,21 @@ function studyLines(data, revealed) {
   return lines;
 }
 
+// Hybridisierung: die Zählung immer, die Atome nur für das festgehaltene Etikett
+// (Element + laufende Nummer der Atomliste) — sonst füllte sie bei großen Molekülen den Text.
+function hybridizationLines(data, pinnedName) {
+  const hyb = data.hybridization || [];
+  if (!hyb.length) return [];
+  const lines = [`Hybridization (heavy atoms): ${hyb.map((g) => `${g.name} ${g.count}`).join(" · ")}`];
+  const pinned = hyb.find((g) => g.name === pinnedName);
+  if (pinned) {
+    const el = new Map((data.atoms || []).map((a) => [a.idx, a.el]));
+    const atoms = pinned.atomIndices.slice(0, 40).map((i) => `${el.get(i) || "?"}${i + 1}`).join(", ");
+    lines.push(`Pinned hybridization group: ${pinned.name} (${atoms}${pinned.atomIndices.length > 40 ? ", …" : ""}) — ${pinned.note}`);
+  }
+  return lines;
+}
+
 // --- Views ----------------------------------------------------------------------
 
 /**
@@ -148,6 +163,7 @@ export function moleculeContext(data, state = {}) {
   if (state.view !== "study") {
     const pin = pinnedLine(state.pinned, groups);
     if (pin) lines.push(pin);
+    lines.push(...hybridizationLines(data, state.hybridization));
   }
   return clip(lines.join("\n"));
 }

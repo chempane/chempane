@@ -26,6 +26,8 @@ export default function StructureCanvas({
   // Festgehaltenes Einzelatom (Index) und Klick-Rückruf (U4).
   pinnedAtom,
   onPickAtom,
+  // Markierung von außen ohne Gruppe der Liste (Hybridisierung): { atomIndices, color }.
+  overlay,
   style,
 }) {
   const [hoveredAtom, setHoveredAtom] = useState(null);
@@ -108,7 +110,7 @@ export default function StructureCanvas({
       )}
       <AtomHighlights
         atoms={atoms}
-        highlight={resolveHighlight({ groups, hoveredGroup, atomIndices: highlightAtoms, pinnedAtom })}
+        highlight={resolveHighlight({ groups, hoveredGroup, atomIndices: highlightAtoms, pinnedAtom, overlay })}
         svgContainerRef={svgContainerRef}
       />
       <AtomTooltip atom={hoveredAtom} position={tooltipPos} />

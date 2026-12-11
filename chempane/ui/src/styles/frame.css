@@ -181,6 +181,9 @@
 /* --- Gruppen: Chips und Hinweis in einer umbrechenden Zeile ------------------------------------ */
 .group-section-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
 .functional-groups { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.group-section-row .hybridization-toggle { height: 28px; min-height: 28px; padding: 0 var(--space-2); }
+.hybridization-note { margin: var(--space-2) 0 0; padding: var(--space-1) var(--space-3); border-radius: var(--radius-s); background: color-mix(in srgb, var(--group-color) 10%, var(--bg)); font-size: var(--text-meta); line-height: var(--lh-meta); color: var(--text-2); }
+.hybridization-note > strong { color: var(--text); font-weight: var(--weight-strong); }
 .group-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--group-color); }
 .group-count { color: var(--text-2); font-size: var(--text-meta); font-variant-numeric: tabular-nums; }
 /* Feste Mindestbreite, kein Umbruch: Hover und Anheften ändern die Höhe nicht. Aktiv = getönte Fläche, keine Kante. */

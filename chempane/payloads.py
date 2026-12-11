@@ -164,10 +164,26 @@ class MoleculeCore(BaseModel):
     protein: ProteinView | None = None
 
 
+class HybridizationGroup(BaseModel):
+    """Heavy atoms that share a hybridization label, or a caveat about some of them."""
+
+    # "sp³" | "sp²" | "sp" | "no simple label" (kind "label": every heavy atom is
+    # in exactly one) · "lone pair in conjugation" | "terminal atoms" (kind "caveat").
+    name: str
+    kind: str = "label"
+    atomIndices: list[int] = []  # Indizes in `atoms` desselben Payloads
+    count: int = 0
+    color: str = "#999999"
+    note: str = ""  # was das Etikett bedeutet bzw. warum der Hinweis dasteht
+
+
 class MoleculePayload(MoleculeCore):
     # Lokaler Server: Kern plus Felder, die der gehostete Server nicht kennt.
     # Nur bei generate_molecule(view="newman") gefüllt.
     newman: NewmanView | None = None
+    # Hybridisierung der Schweratome (chempane.hybridization); leer bei
+    # Zusatzansichten und Proteinen.
+    hybridization: list[HybridizationGroup] = []
 
 
 class ProteinPayload(MoleculePayload):
