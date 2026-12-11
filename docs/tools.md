@@ -25,7 +25,7 @@ shows formula, molar mass and CAS number (with copy buttons) and the
 functional groups; tabs switch between Structure, Data (the PubChem data
 sheet) and Study, the drawing bar offers a rotatable 3D model, and the footer
 holds PNG export and an Anki card. When the name was found under another
-spelling, a "Found as" line says which. Fischer and Haworth projections, the chair conformation of a
+spelling, a "Found as" line says which. The answer also carries descriptors computed locally from the structure: rotatable bonds, fraction of sp³ carbons, rings and aromatic rings, and the number of stereocentres. Fischer and Haworth projections, the chair conformation of a
 cyclohexane or pyranose ring, the Newman projection along a C–C bond (`newman_bond`, `newman_dihedral`) and
 all-H drawings are a `view` option and panel buttons.
 
@@ -345,7 +345,7 @@ The `full` profile adds, and the `pharma` profile holds:
   concentration over time (one-compartment model, single or repeated doses,
   therapeutic window) and the Hill curve with a competitive antagonist.
 - **`calculate_solution`**, **`calculate_content`**,
-  **`calculate_pharmacokinetics`** — what to weigh and how to dilute; content
+  **`calculate_pharmacokinetics`** — what to weigh and how to dilute, and the limiting reactant with theoretical and percent yield (`pharma` and `full` profiles); content
   determinations with Grubbs test, t-test, fat characteristics and Karl
   Fischer; half-life, AUC, steady state and loading dose, each with the working.
 
@@ -462,8 +462,8 @@ writes its setting to `server.log` at startup ("SMILES lookup: off" or "on").
   not densitometry.
 - **Mechanisms are seven families** (SN1, SN2, E1, E2, HX addition, Fischer
   esterification, basic ester hydrolysis), each within a stated substrate limit;
-  allylic halides are refused, because the allyl cation gives two products and
-  drawing one would be wrong, and so are HX additions whose cation would
+  SN1 and E1 refuse allylic halides, because the allyl cation gives two products
+  and drawing one would be wrong, and so are HX additions whose cation would
   rearrange.
 - **Peptides: the 20 standard residues plus Orn, Nle, Nva, Sar and Abu,
   at most 20 residues.** Above 20 the atom labels shrink below 10 px. Not

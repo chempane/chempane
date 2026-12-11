@@ -21,7 +21,7 @@ No sign-in is required. chempane is also listed as a plugin in the Claude direct
 Ask for a structure in your own words:
 
 - `Draw caffeine.`
-- `Draw aspirin and show me its ester group.`
+- `Draw aspirin.`
 - `Draw lactic acid from this SMILES string: C[C@@H](O)C(=O)O`
 - `Show beta-D-glucose as a Haworth projection.`
 

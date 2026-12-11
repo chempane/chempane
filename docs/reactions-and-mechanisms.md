@@ -33,7 +33,7 @@ The panel counts atoms and charge on both sides of the drawn equation
 - **not balanced** without a suggestion when no coefficients can balance the
   species you drew, typically because a by-product is missing.
 
-**Atom economy.** For a balanced equation the result gives the atom economy
+**Atom economy.** For a balanced equation, or with the suggested coefficients when the drawn one is not balanced, the result gives the atom economy
 for the first product: its molar mass times its coefficient, divided by the
 summed molar masses of all reactants times theirs (acetic acid + ethanol →
 ethyl acetate + water: 88.11 / 106.12 = 83.0 %). The panel shows it next to

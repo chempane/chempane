@@ -82,7 +82,7 @@ lowers the activation energy"*.
   axis then carries no numbers and the figure says "schematic, not to scale".
 - `catalyzed_energies` draws a catalyzed path beside the uncatalyzed one; it
   must start and end at the same values.
-- The SN1 and SN2 mechanism panels have an **Energy profile** button that asks
+- The SN1, SN2, E1 and E2 mechanism panels have an **Energy profile** button that asks
   for the matching template.
 
 ## pH as a number
@@ -123,7 +123,7 @@ next to `chempane` — both can stay on. With your own config set
   time and the Hill curve with a competitive antagonist.
 - `generate_scope_table`: the substrate-scope figure of a methods paper.
 - `calculate_solution`, `calculate_content`, `calculate_pharmacokinetics`:
-  weighing and dilution, content determinations (titration, photometry,
+  weighing, dilution and reaction yield, content determinations (titration, photometry,
   Grubbs test, fat values, Karl Fischer) and pharmacokinetic numbers.
 
 Details and pictures: [tools.md](tools.md#profiles).

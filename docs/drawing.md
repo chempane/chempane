@@ -44,7 +44,8 @@ because the databases index those far better.
 **Ambiguous names.** A family name such as "xylene", "cresol", "toluidine",
 "butanol" or "glucose" names several compounds. Nothing is drawn; the panel
 shows the candidates and draws the one you click. For "xylene" that is o-, m-
-and p-xylene.
+and p-xylene. A requested `highlight` travels with your choice; if the chosen
+isomer does not contain it, the panel draws it unmarked and says so.
 
 ## Hybridization
 
@@ -79,8 +80,7 @@ files and in the panel. It accepts, in this order:
 The panel opens with the mark pinned: a functional group's chip is pressed, a
 line names what is marked, and **Clear** releases it. Hovering or clicking
 other chips works as usual. A group, keyword or pattern without a hit is an
-error that lists the groups found and the keywords, so nothing is drawn
-unmarked. The mark refers to the skeletal formula, so `highlight` is refused
+error that lists the groups found and the keywords. The mark refers to the skeletal formula, so `highlight` is refused
 together with `view`, `stereo_variants` and `abbreviate_groups`. Local
 server only.
 

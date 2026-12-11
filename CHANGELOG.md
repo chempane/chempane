@@ -9,7 +9,7 @@ this project uses [Semantic Versioning](https://semver.org/).
 ## [0.13.0] — 2026-12-11
 
 New drawing and study features: Newman projections, energy profiles, highlighting, hybridization, atom economy,
-four more mechanism families and a practice mode. Runs in the local server; the hosted connector is unchanged.
+four more mechanism families and a practice mode. Runs in the local server; the hosted connector keeps its single drawing tool by default.
 
 ### Added
 
@@ -82,6 +82,7 @@ four more mechanism families and a practice mode. Runs in the local server; the 
 
 ### Fixed
 
+- Resolved names stay in memory for at most 24 hours.
 - Hosted connector: the server log no longer contains compound names or structures. Failed tool calls
   and name lookups used to quote the input; the log now keeps the tool name and the kind of error only,
   as the privacy policy states.
