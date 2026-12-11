@@ -1061,6 +1061,18 @@ def _beta_carbons(mol: Chem.Mol, c_idx: int, x_idx: int) -> list[int]:
             and n.GetTotalNumHs() > 0 and all(b.GetBondType() == Chem.BondType.SINGLE for b in n.GetBonds())]
 
 
+def _bredt_forbidden(mol: Chem.Mol, c_idx: int, cb_idx: int) -> bool:
+    """Bredt-Regel (Bredt, Liebigs Ann. 1924, 437, 1): keine Ring-Doppelbindung am Brückenkopf eines
+    verbrückten Bicyclus. Vorsichtig für jede Ringgröße; anti-Bredt-Alkene großer Ringe zeichnen wir nicht."""
+    if not mol.GetBondBetweenAtoms(c_idx, cb_idx).IsInRing():
+        return False
+    from rdkit.Chem import rdMolDescriptors
+
+    koepfe: list[int] = []
+    rdMolDescriptors.CalcNumBridgeheadAtoms(mol, koepfe)
+    return c_idx in koepfe or cb_idx in koepfe
+
+
 def _alkene_from(mol: Chem.Mol, c_idx: int, cb_idx: int, x_idx: int) -> tuple[str, int, bool]:
     """Eliminierungsprodukt Cα=Cβ: (SMILES ohne Stereo, Zahl der C-Substituenten am C=C, konjugiert)."""
     rw = Chem.RWMol(mol)
@@ -1085,6 +1097,12 @@ def _choose_beta(mol: Chem.Mol, c_idx: int, x_idx: int, hofmann: bool = False) -
     Hofmann (H02830: das am wenigsten substituierte). (Index, ob es eine Wahl zwischen
     verschiedenen Alkenen gab). Gleichstand zweier verschiedener Alkene → Gemisch, nicht gezeichnet."""
     betas = _beta_carbons(mol, c_idx, x_idx)
+    erlaubt = [b for b in betas if not _bredt_forbidden(mol, c_idx, b)]
+    if betas and not erlaubt:
+        raise UnsupportedSubstrates(
+            "the only β-hydrogens would give a double bond at a bridgehead of a bridged ring "
+            "(Bredt's rule), so no alkene is drawn")
+    betas = erlaubt
     if not betas:
         raise UnsupportedSubstrates(
             "no β-hydrogen: the carbons next to the C–X carbon carry no hydrogen (or are aromatic), "

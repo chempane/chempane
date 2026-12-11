@@ -2439,6 +2439,8 @@ def generate_energy_profile(
     curve, with each step's activation energy and the overall change as
     labelled arrows; names the rate-determining step. Optionally a catalyzed
     path next to the uncatalyzed one.
+    Only when an energy diagram is asked for: a request for a mechanism
+    or its steps does not need one added (its panel offers one).
 
     Two ways in:
     - energies: the stationary points in order, reactants first, products

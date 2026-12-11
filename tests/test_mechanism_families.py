@@ -384,3 +384,29 @@ def test_verseifung_hinweise():
 def test_verseifung_grenze_mit_grund(subs, grund):
     with pytest.raises(UnsupportedSubstrates, match=grund):
         build_steps("ester_hydrolysis_base", subs)
+
+
+# ── Bredt-Regel: keine Doppelbindung am Brückenkopf kleiner verbrückter Ringe ──
+
+
+@pytest.mark.parametrize("rt, subs", [
+    ("e2", ["BrC12CC3CC(CC(C3)C1)C2", "[OH-]"]),   # 1-Bromadamantan: jedes β-C liegt im Käfig
+    ("e1", ["BrC12CC3CC(CC(C3)C1)C2", "O"]),
+])
+def test_eliminierung_am_brueckenkopf_wird_mit_grund_abgelehnt(rt, subs):
+    with pytest.raises(UnsupportedSubstrates, match="bridgehead"):
+        build_steps(rt, subs)
+
+
+def test_e2_neben_dem_brueckenkopf_nimmt_das_erlaubte_alken():
+    """2-Brom-2-methylnorbornan: der Brückenkopf scheidet als β-C aus, CH₂ und CH₃ bleiben."""
+    steps = build_steps("e2", ["BrC1(C)CC2CCC1C2", "[OH-]"])
+    produkte = {Chem.MolToSmiles(Chem.MolFromSmiles(_ohne_maps(s))) for s in steps[-1].molecules}
+    assert Chem.MolToSmiles(Chem.MolFromSmiles("CC1=CC2CCC1C2")) in produkte
+
+
+def _ohne_maps(smiles: str) -> str:
+    mol = Chem.MolFromSmiles(smiles)
+    for atom in mol.GetAtoms():
+        atom.SetAtomMapNum(0)
+    return Chem.MolToSmiles(Chem.RemoveHs(mol))
