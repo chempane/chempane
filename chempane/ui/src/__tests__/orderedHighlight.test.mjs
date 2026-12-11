@@ -9,6 +9,7 @@ import React, { act } from "react";
 import { AppContext } from "../AppContext";
 import { ModelContextProvider } from "../ModelContext";
 import MoleculeView from "../MoleculeView";
+import { exportDeps } from "../components/ExportPngButton";
 import { moleculeContext } from "../utils/modelContext.js";
 import { MOLECULE } from "./fixtures.mjs";
 import { buttonByText, click, render, textOf } from "./harness.mjs";
@@ -101,4 +102,47 @@ test("Modellkontext nennt die bestellte Markierung mit Atomen, gelöst nicht meh
   assert.match(text, /Marked on request: Stereocenters \(1\), atom indices 1/);
   assert.doesNotMatch(moleculeContext(data, { view: "structure", pinned: null }), /Marked on request/);
   assert.doesNotMatch(moleculeContext(data, { view: "study", pinned: { kind: "ordered" } }), /Marked on request/);
+});
+
+// Export PNG (Knopf → svgToPngBlob, Kopie oder save_png): die Datei muss tragen, was die
+// Vorschau zeigt. Vorher ging die bestellte Markierung beim Export verloren (11.12.2026).
+async function exported(container) {
+  const sources = [];
+  const orig = { ...exportDeps };
+  exportDeps.svgToPngBlob = async (svg) => { sources.push(svg); return new Blob(["png"], { type: "image/png" }); };
+  exportDeps.copyPngToClipboard = async () => {};
+  try {
+    await click(container.querySelector(".export-png"));
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  } finally {
+    Object.assign(exportDeps, orig);
+  }
+  assert.equal(sources.length, 1, "Export lief nicht");
+  return sources[0];
+}
+
+test("Export PNG trägt die bestellte Gruppe in ihrer Farbe", async () => {
+  const { container, unmount } = mount({ ...MOLECULE, highlight: ESTER });
+  const svg = await exported(container);
+  assert.match(svg, /class='chempane-mark'/);
+  assert.match(svg, /stroke='#d35400'/);
+  unmount();
+});
+
+test("Export PNG trägt ein bestelltes Schlüsselwort (Überlagerung, kein Chip)", async () => {
+  const { container, unmount } = mount({ ...MOLECULE, highlight: STEREO });
+  const svg = await exported(container);
+  assert.match(svg, /class='chempane-mark'/);
+  assert.match(svg, /fill='#23796d'/);
+  unmount();
+});
+
+test("Export PNG nach Clear und ohne highlight: die Zeichnung wie geliefert", async () => {
+  const cleared = mount({ ...MOLECULE, highlight: ESTER });
+  await click(buttonByText(note(cleared.container), "Clear"));
+  assert.equal(await exported(cleared.container), MOLECULE.svg);
+  cleared.unmount();
+  const plain = mount(MOLECULE);
+  assert.equal(await exported(plain.container), MOLECULE.svg);
+  plain.unmount();
 });

@@ -4,6 +4,7 @@ import Formula from "./components/Formula";
 import FunctionalGroupList, { GroupNote } from "./components/FunctionalGroupList";
 import HybridizationRow from "./components/HybridizationRow";
 import ExportPngButton from "./components/ExportPngButton";
+import { markedSvg } from "./utils/markedSvg.js";
 import { fileEntries } from "./components/PanelFooter";
 import AddToAnkiButton from "./components/AddToAnkiButton";
 import SourceList from "./components/SourceList";
@@ -149,6 +150,10 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
   const views = data.viewRequest ? data.views || [] : [];
   const shown = drawingCache[drawing] ? drawing : "skeletal";
   const { svg, atoms } = drawingCache[shown] || { svg: data.svg, atoms: data.atoms };
+  // Export PNG nimmt die bestellte Markierung mit, solange die Vorschau sie zeigt (Skelettformel,
+  // nicht gelöst): Vorschau und Datei bleiben gleich. Ein Chip, den der Nutzer selbst drückt, bleibt
+  // eine Lesehilfe im Panel und geht nicht in die Datei.
+  const exportSvg = orderedActive && shown === "skeletal" ? markedSvg(svg, atoms, ordered) : svg;
 
   // „2D“: zurück zur Skelettformel — sie steckt im Payload, nichts zu laden.
   function showSkeletal() {
@@ -523,7 +528,7 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
               allowServerSave={canSave}
               getSvg={() => serializeLiveSvg(viewer3d.current?.querySelector("svg"))}
               background={() => panelBackground(viewer3d.current)} />
-          : svg && <ExportPngButton svg={svg} filename={data.name || "molecule"} allowServerSave={canSave} />}
+          : svg && <ExportPngButton svg={exportSvg} filename={data.name || "molecule"} allowServerSave={canSave} />}
         {canUseTool(data, "export_anki_deck") && smiles && <AddToAnkiButton smiles={smiles} name={data.name} formula={formula} cas={props.cas} />}
       </PanelFoot>
     </Panel>

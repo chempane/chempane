@@ -108,6 +108,9 @@ Output fixes. No tool, schema or panel change.
   diacids, lactones, allylic tertiary halides, alkenes whose cation rearranges, and halides or alkenes that give a
   mixture. `generate_molecule` and `batch_generate` now report `followUpMechanisms` (only when there is one),
   worked out with the partner each button names; the panel shows exactly those.
+- **Export PNG** in the molecule panel keeps a mark ordered with `highlight` while the panel shows it, in the
+  same colour as the glow; after **Clear**, or without `highlight`, the export is the plain drawing as before.
+  The PNG and SVG files `generate_molecule` writes already carried the mark.
 
 ## [0.12.0] — 2026-11-24
 
