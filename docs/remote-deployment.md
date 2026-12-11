@@ -62,6 +62,12 @@ with 404) have their own window of four times the rate limits above and count ag
 per-IP limit nor the daily limit. Clients send them in bursts of about 11 per second, and before
 this change they used up the per-IP limit before the first tool call.
 
+Usage: once an hour the server logs one line per tool, for example
+`usage hour=2026-12-11T19Z tool=generate_molecule ok=12 error=1 crash=0 limited=0 error_kinds=not_found:1`.
+`error` counts tool errors the user sees, `crash` unexpected exceptions, `limited` the requests refused with 429.
+Arguments are never logged. A quiet hour's line is written by the next request or by the next `/healthz` call.
+Read it with `fly logs -a chempane | grep usage`.
+
 Hard input limits: max 500 characters for `name_or_smiles`, max 120 characters for `label`,
 and max 200 heavy atoms per structure.
 

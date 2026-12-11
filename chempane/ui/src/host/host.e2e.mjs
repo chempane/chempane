@@ -2083,7 +2083,7 @@ try {
       await f.locator("[data-newman-rotate='+60']").click();
       // Ganzer Text: „0°“ steckt auch in „−60°“.
       const soll = ["anticlinal (eclipsed) · −120°", "synclinal (gauche) · −60°", "synperiplanar (eclipsed) · 0°"][i];
-      await controls.locator(".newman-conformation").filter({ hasText: new RegExp(`^${soll.replace(/[()]/g, "\\$&")}$`) }).waitFor({ timeout: 5000 });
+      await controls.locator(".newman-conformation").filter({ hasText: new RegExp(`^${soll.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }).waitFor({ timeout: 5000 });
     }
     prüfe((await controls.innerText()).includes("synperiplanar (eclipsed) · 0°"), "Newman: drei Drehungen → 0°, synperiplanar");
     await p.screenshot({ path: join(tmpdir(), "panel-host-newman.png") });

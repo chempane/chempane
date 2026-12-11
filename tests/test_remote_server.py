@@ -318,6 +318,48 @@ def test_remote_oauth_erkundung_verbraucht_kein_werkzeugbudget():
         assert 429 in codes
 
 
+def test_remote_nutzungszaehler_eine_zeile_je_stunde_ohne_eingaben(caplog):
+    # Fly zeigt nur HTTP-Codes; 200 heißt nicht, dass gezeichnet wurde. Der Zähler schreibt je Stunde
+    # eine Zeile: Aufrufe je Werkzeug und Ausgang, dazu die abgewiesenen Anfragen — nie eine Eingabe.
+    import logging
+
+    cfg = RemoteConfig(rate_limit_requests=4, rate_limit_window_seconds=60.0)
+    headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+    app = create_remote_app(cfg)
+    uhr = [1_765_000_000.0]
+    app.state.usage.clock = lambda: uhr[0]
+
+    def zeichne(eingabe: str, nr: int):
+        req = {
+            "jsonrpc": "2.0",
+            "id": nr,
+            "method": "tools/call",
+            "params": {"name": "generate_molecule", "arguments": {"name_or_smiles": eingabe}},
+        }
+        return client.post("/mcp", json=req, headers=headers)
+
+    with caplog.at_level(logging.INFO, logger="chempane.remote"), TestClient(app) as client:
+        assert zeichne(ASPIRIN_SMILES, 1).status_code == 200
+        assert zeichne("C" * 205, 2).status_code == 200  # Werkzeugfehler: zu viele Schweratome
+        assert zeichne(ASPIRIN_SMILES, 3).status_code == 200
+        assert zeichne(ASPIRIN_SMILES, 4).status_code == 200
+        assert zeichne(ASPIRIN_SMILES, 5).status_code == 429  # Limit je IP
+        assert not [r for r in caplog.records if "usage" in r.getMessage()], "vor Stundenende keine Zeile"
+
+        uhr[0] += 3600
+        # Nach einer stillen Stunde schreibt der regelmäßige Health-Check die fällige Zeile.
+        assert client.get("/healthz").status_code == 200
+
+    zeilen = [r.getMessage() for r in caplog.records if r.getMessage().startswith("usage ")]
+    assert len(zeilen) == 1, zeilen
+    zeile = zeilen[0]
+    assert "tool=generate_molecule" in zeile
+    assert "ok=3" in zeile
+    assert "error=1" in zeile
+    assert "limited=1" in zeile
+    assert "CCCC" not in zeile and ASPIRIN_SMILES not in zeile
+
+
 def test_remote_tagesbudget_deckelt_die_kosten():
     # Fly.io kennt kein Ausgabenlimit: das Tagesbudget ist die Obergrenze für ausgehende Daten.
     cfg = RemoteConfig(rate_limit_requests=100, daily_limit_requests=3)

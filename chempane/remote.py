@@ -21,6 +21,7 @@ import ipaddress
 import json
 import logging
 import os
+import threading
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -944,7 +945,7 @@ def _tool_description(fn) -> str:
     return inspect.cleandoc(fn.__doc__ or "") + "\n"
 
 
-def create_remote_server(tools: tuple[str, ...] | None = None) -> MCPServer:
+def create_remote_server(tools: tuple[str, ...] | None = None, usage: _UsageCounter | None = None) -> MCPServer:
     """Build the read-only remote MCP server: generate_molecule plus the switched-on tools.
 
     `tools=None` reads CHEMPANE_REMOTE_TOOLS. Without the switch (or with only
@@ -963,6 +964,8 @@ def create_remote_server(tools: tuple[str, ...] | None = None) -> MCPServer:
         tool_fn = _molecule_result(tool_fn, active, RemoteMoleculeToolsPayload)
     else:
         tool_fn = _molecule_result(tool_fn, None)
+    if usage is not None:
+        tool_fn = _counted(tool_fn, "generate_molecule", usage)
     instance.tool(
         name="generate_molecule",
         title="Draw a structure",
@@ -984,6 +987,8 @@ def create_remote_server(tools: tuple[str, ...] | None = None) -> MCPServer:
         registered = _user_facing_errors(fn)
         if panel:
             registered = _panel_result(registered, active, max_chars=MAX_RESULT_CHARS)
+        if usage is not None:
+            registered = _counted(registered, name, usage)
         instance.tool(
             name=name,
             title=title,
@@ -999,6 +1004,94 @@ def create_remote_server(tools: tuple[str, ...] | None = None) -> MCPServer:
         meta={"ui": {"permissions": {"clipboardWrite": {}}}},
     )(remote_app_ui)
     return instance
+
+
+class _UsageCounter:
+    """Zählt je Stunde Werkzeugaufrufe nach Ausgang und abgewiesene Anfragen; eine Logzeile je Stunde.
+
+    Fly sieht nur HTTP-Codes, und ein Werkzeugfehler kommt als HTTP 200. Gezählt wird ohne Eingabe:
+    Werkzeugname (nur registrierte), Ausgang (ok, error, crash) und bei Auflösungsfehlern die feste
+    Art (`kind`). Die Zeile einer Stunde erscheint mit dem ersten Ereignis danach oder per flush().
+    """
+
+    def __init__(self, clock=time.time):
+        self.clock = clock
+        self._lock = threading.Lock()
+        self._hour: int | None = None
+        self._tools: dict[str, dict[str, int]] = {}
+        self._limited = 0
+
+    def _roll(self, now: float) -> list[str]:
+        hour = int(now // 3600)
+        lines: list[str] = []
+        if self._hour is not None and hour != self._hour:
+            lines = self._lines()
+            self._tools, self._limited = {}, 0
+        self._hour = hour
+        return lines
+
+    def _lines(self) -> list[str]:
+        stamp = time.strftime("%Y-%m-%dT%H", time.gmtime(self._hour * 3600))
+        lines = []
+        for tool, counts in sorted(self._tools.items()):
+            kinds = ",".join(f"{k[6:]}:{v}" for k, v in sorted(counts.items()) if k.startswith("error."))
+            lines.append(
+                f"usage hour={stamp}Z tool={tool} ok={counts.get('ok', 0)} error={counts.get('error', 0)} "
+                f"crash={counts.get('crash', 0)} limited={self._limited}" + (f" error_kinds={kinds}" if kinds else "")
+            )
+        if not lines and self._limited:
+            lines.append(f"usage hour={stamp}Z tool=- ok=0 error=0 crash=0 limited={self._limited}")
+        return lines
+
+    def _emit(self, lines: list[str]) -> None:
+        for line in lines:
+            logging.getLogger(__name__).info(line)
+
+    def record(self, tool: str, outcome: str, kind: str | None = None) -> None:
+        with self._lock:
+            lines = self._roll(self.clock())
+            counts = self._tools.setdefault(tool, {})
+            counts[outcome] = counts.get(outcome, 0) + 1
+            if kind:
+                counts[f"error.{kind}"] = counts.get(f"error.{kind}", 0) + 1
+        self._emit(lines)
+
+    def limited(self) -> None:
+        with self._lock:
+            lines = self._roll(self.clock())
+            self._limited += 1
+        self._emit(lines)
+
+    def flush(self) -> None:
+        """Schreibt die Zeile einer abgelaufenen Stunde, auch ohne neues Ereignis."""
+        with self._lock:
+            lines = self._roll(self.clock())
+        self._emit(lines)
+
+
+_KNOWN_KINDS = frozenset(
+    {"not_found", "offline", "sources_down", "partial", "invalid_smiles", "ambiguous", "protein", "too_large"}
+)
+
+
+def _counted(fn, name: str, usage: _UsageCounter):
+    """Zählt den Ausgang eines Werkzeugaufrufs; Signatur und Annotation bleiben (functools.wraps)."""
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        try:
+            result = fn(*args, **kwargs)
+        except ToolError as exc:
+            kind = getattr(exc.__cause__, "kind", None)
+            usage.record(name, "error", kind if kind in _KNOWN_KINDS else None)
+            raise
+        except Exception:
+            usage.record(name, "crash")
+            raise
+        usage.record(name, "ok")
+        return result
+
+    return wrapper
 
 
 @dataclass
@@ -1150,7 +1243,8 @@ accounts. To answer a repeated name faster, it keeps recently resolved names wit
 memory (up to {cache_max} entries, not linked to a network address) for at most {cache_hours} hours;
 older entries are removed with the next request, and all of them when the server restarts. If the reader for systematic names has to fall back to its slower mode, it writes
 the name to a temporary file on the server and deletes it right after reading it. Its log records start-up, errors and one line per request (time, path, status code);
-it does not record compound names or structures. The server runs on Fly.io (a U.S.-based provider) in
+once an hour it adds how many calls each tool answered, failed or refused, without their arguments.
+It does not record compound names or structures. The server runs on Fly.io (a U.S.-based provider) in
 Frankfurt, Germany; Fly.io keeps standard platform logs under its own
 <a href="https://fly.io/legal/privacy-policy/">privacy policy</a>. Requests to
 <code>{host}</code> reach the server through Cloudflare (a U.S.-based provider), which acts as a reverse
@@ -1197,7 +1291,8 @@ def _in_ranges(ip: str, networks: _Networks) -> bool:
 def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
     """Create the ASGI app serving stateless Streamable HTTP on `/mcp` plus `/healthz`."""
     cfg = config or RemoteConfig.from_env()
-    server = create_remote_server(cfg.tools)
+    usage = _UsageCounter()
+    server = create_remote_server(cfg.tools, usage=usage)
     security = TransportSecuritySettings(
         enable_dns_rebinding_protection=True,
         allowed_hosts=list(cfg.allowed_hosts),
@@ -1213,6 +1308,8 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
     )
 
     async def healthz(_request: Request) -> Response:
+        # Fly und der Wächter fragen regelmäßig: so erscheint die Zählzeile auch nach einer stillen Stunde.
+        usage.flush()
         return JSONResponse(
             {
                 "status": "ok",
@@ -1294,6 +1391,7 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
         else:
             allowed, retry_after = limiter.allow(ip)
         if not allowed:
+            usage.limited()
             return JSONResponse(
                 {"error": "rate_limit_exceeded", "retry_after_seconds": retry_after},
                 status_code=429,
@@ -1301,6 +1399,7 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
             )
         allowed, retry_after = daily_limiter.allow("all")
         if not allowed:
+            usage.limited()
             return JSONResponse(
                 {"error": "daily_limit_reached", "retry_after_seconds": retry_after},
                 status_code=429,
@@ -1330,6 +1429,7 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
             semaphore.release()
 
     app.add_middleware(BaseHTTPMiddleware, dispatch=pilot_guards)
+    app.state.usage = usage
     return app
 
 
