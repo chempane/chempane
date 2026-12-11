@@ -139,3 +139,11 @@
 .mech-dot[aria-current="step"]::before { width: 8px; height: 8px; background: var(--accent); }
 .mech-dot:hover::before { background: var(--text-2); }
 .mech-dot[aria-current="step"]:hover::before { background: var(--accent); }
+/* Lernmodus (11.12.2026): verdeckt sind genau die Bogenpfeile — mechanism_renderer schreibt je Pfeil ein
+   path.arrow und direkt dahinter die Spitze (polygon = 2 e⁻, line = 1 e⁻). Teilbindungen im Übergangszustand
+   sind gestrichelte <line> und bleiben, ebenso Teilladungen und Klammern: sie gehören zur Struktur. */
+.mech-step-svg[data-arrows="covered"] .mechanism-overlay > path.arrow,
+.mech-step-svg[data-arrows="covered"] .mechanism-overlay > path.arrow + polygon,
+.mech-step-svg[data-arrows="covered"] .mechanism-overlay > path.arrow + line:not([stroke-dasharray]) { display: none; }
+.mech-practice-note { color: var(--text-2); }
+.mech-practice-note.is-open { color: var(--text); font-weight: var(--weight-strong); }

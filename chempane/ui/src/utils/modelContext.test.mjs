@@ -140,3 +140,33 @@ test("splitBatchFailure trennt Eingabe und Grund", () => {
   assert.deepEqual(splitBatchFailure("xyzzyl"), { input: "xyzzyl", reason: "could not be resolved" });
   assert.deepEqual(splitBatchFailure("xylene (ambiguous: a, b)"), { input: "xylene", reason: "ambiguous: a, b" });
 });
+
+// Lernmodus im Mechanismus-Panel (11.12.2026): Claude erfährt, dass geübt wird, welcher Schritt offen
+// ist und welche verdeckt sind — die Bezeichnung verdeckter Schritte nur für den offenen, als Hinweisgrundlage.
+test("Mechanismus im Lernmodus: offener Schritt, Verdecktes, Bitte um Hinweise statt Lösung", () => {
+  const data = { name: "SN1", reaction_type: "sn1", steps: [{ label: "Reactants" }, { label: "Leaving group departs" }, { label: "Products" }] };
+  const covered = mechanismContext(data, { mode: "practice", step: 1, revealed: [0] });
+  assert.match(covered, /Practice mode/);
+  assert.match(covered, /step 2 of 3/);
+  assert.match(covered, /covered/);
+  assert.match(covered, /Leaving group departs/, "Claude braucht den offenen Schritt für einen Hinweis");
+  assert.doesNotMatch(covered, /Products/, "ein anderer verdeckter Schritt steht im Text");
+  assert.match(covered, /Revealed: step 1 \(Reactants\)/);
+  assert.match(covered, /Still covered: steps 2, 3/);
+  assert.match(covered, /Do not reveal/);
+  assert.match(covered, /hints/);
+  const noted = mechanismContext({ ...data, notes: ["Markovnikov orientation: H adds first."] }, { mode: "practice", step: 1, revealed: [0] });
+  assert.match(noted, /covered in the panel until the last step is revealed/);
+  assert.match(noted, /Markovnikov orientation: H adds first\./);
+  assert.match(noted, /covered notes/);
+  assert.doesNotMatch(covered, /Notes on this mechanism/, "ohne Hinweise keine leere Zeile");
+  const done = mechanismContext(data, { mode: "practice", step: 2, revealed: [0, 1, 2] });
+  assert.match(done, /Everything is revealed/);
+  assert.doesNotMatch(done, /Do not reveal/);
+  // Aus dem Lernmodus heraus wie bisher
+  const normal = mechanismContext(data, { mode: "step", step: 1, revealed: [0] });
+  assert.doesNotMatch(normal, /Practice/);
+  assert.match(normal, /Showing: step 2 of 3 — Leaving group departs/);
+  const sn2 = mechanismContext({ ...data, reaction_type: "sn2" }, { mode: "practice", step: 0, revealed: [] });
+  assert.match(sn2, /view 1 of 3/);
+});

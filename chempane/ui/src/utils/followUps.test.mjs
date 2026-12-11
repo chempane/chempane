@@ -310,3 +310,22 @@ test("Mechanismus: E2 heißt wie SN2 konzertiert; Energieprofil für E1 und E2, 
     assert.equal(a.find((x) => x.id === "energy"), undefined, rt);
   }
 });
+
+// Lernmodus im Mechanismus-Panel (11.12.2026): verdeckt nur der Hinweis-Knopf, dessen Satz die Lösung
+// nicht nennt (die Nachricht steht sichtbar im Chat); aufgedeckt wieder „Explain this step“.
+test("Mechanismus im Lernmodus: Hinweis ohne Lösung, aufgedeckt Erklärung", () => {
+  const data = { name: "SN1: tert-butyl chloride + water", reaction_type: "sn1",
+    steps: [{ label: "Reactants" }, { label: "Leaving group departs" }, { label: "Products" }] };
+  const covered = mechanismFollowUps(data, { mode: "practice", step: 1, revealed: [0] });
+  assert.deepEqual(covered.map((a) => a.label), ["Give me a hint for this step"]);
+  assert.match(covered[0].text, /step 2 of 3/);
+  assert.match(covered[0].text, /SN1: tert-butyl chloride \+ water/);
+  assert.match(covered[0].text, /hint/);
+  assert.match(covered[0].text, /[Dd]on't/);
+  assert.doesNotMatch(covered[0].text, /Leaving group departs/);
+  const open = mechanismFollowUps(data, { mode: "practice", step: 1, revealed: [0, 1] });
+  assert.equal(open[0].label, "Explain this step");
+  assert.match(open[0].text, /Leaving group departs/);
+  const sn2 = mechanismFollowUps({ ...data, reaction_type: "sn2" }, { mode: "practice", step: 0, revealed: [] });
+  assert.equal(sn2[0].label, "Give me a hint for this view");
+});

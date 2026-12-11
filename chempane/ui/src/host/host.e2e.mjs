@@ -1051,6 +1051,52 @@ try {
         await page.close();
       }
     }
+    // Lernmodus im Mechanismus-Panel (11.12.2026): echter Server, Reiter „Practice“. Gemessen, nicht
+    // angenommen: vor dem Aufdecken haben die Pfeil-Elemente (path.arrow und die Spitze dahinter)
+    // display:none und keine Fläche, danach sind sie sichtbar. Schritt 1 der HX-Addition trägt zwei
+    // Pfeile — ein Schritt ohne Pfeile bestünde die Prüfung leer. PRACTICE_SHOTS=<ordner> legt die Bilder ab.
+    {
+      const shots = process.env.PRACTICE_SHOTS || join(tmpdir(), "chempane-practice");
+      mkdirSync(shots, { recursive: true });
+      const [page, f] = await open("generate_mechanism", { reaction_type: "addition_hx", substrates: ["CC=C", "Br"] }, chat(530),
+        { viewport: { width: 530, height: 900 } });
+      await f.getByRole("tab", { name: "Practice", exact: true }).click();
+      await f.getByText("Step 1 of 3", { exact: true }).waitFor();
+      const arrows = () => f.evaluate(() => [...document.querySelectorAll(".mech-step-svg .mechanism-overlay > path.arrow")]
+        .flatMap((el) => [el, el.nextElementSibling].filter(Boolean))
+        .map((el) => { const b = el.getBoundingClientRect(); return { tag: el.tagName, display: getComputedStyle(el).display, w: Math.round(b.width), h: Math.round(b.height) }; }));
+      const before = await arrows();
+      check(before.length >= 4 && before.every((a) => a.display === "none" && a.w === 0 && a.h === 0),
+        `Practice: Pfeile und Spitzen vor dem Aufdecken unsichtbar (${JSON.stringify(before)})`);
+      const coveredText = await f.locator("body").innerText();
+      check(!/attacks/.test(coveredText) && /What happens next\?/.test(coveredText), "Practice: Bezeichnung verdeckt, Frage steht da");
+      // Hinweise (notes) verraten die Orientierung: nirgends im DOM (Text und Attribute), bis der letzte Schritt offen ist.
+      const notesShown = () => f.evaluate(() => /Markovnikov/.test(document.body.innerText + " "
+        + [...document.querySelectorAll("body *")].filter((el) => !el.closest("svg")).flatMap((el) => [...el.attributes].map((a) => a.value)).join(" ")));
+      check(!(await notesShown()), "Practice: Hinweise (Markovnikov) vor dem Aufdecken verdeckt");
+      check(await f.getByRole("button", { name: "Export as PNG" }).count() === 0, "Practice: kein Export im verdeckten Zustand");
+      await fitChat(page);
+      await page.locator("iframe").last().screenshot({ path: join(shots, "practice-covered.png") });
+      await f.getByRole("button", { name: "Show arrows", exact: true }).click();
+      const after = await arrows();
+      check(after.length >= 4 && after.every((a) => a.display !== "none" && a.w > 0 && a.h > 0),
+        `Practice: nach „Show arrows“ sichtbar (${JSON.stringify(after)})`);
+      check(/the π bond attacks/.test(await f.locator("body").innerText()), "Practice: Bezeichnung nach dem Aufdecken");
+      await fitChat(page);
+      await page.locator("iframe").last().screenshot({ path: join(shots, "practice-revealed.png") });
+      await f.getByRole("button", { name: "Next step", exact: true }).click();
+      await f.getByText("Step 2 of 3", { exact: true }).waitFor();
+      const next = await arrows();
+      check(next.length >= 2 && next.every((a) => a.display === "none"), `Practice: nächster Schritt wieder verdeckt (${JSON.stringify(next)})`);
+      check(!(await notesShown()), "Practice: Hinweise vor dem letzten Schritt verdeckt");
+      await f.getByRole("button", { name: "Show arrows", exact: true }).click();
+      await f.getByRole("button", { name: "Next step", exact: true }).click();
+      await f.getByText("Step 3 of 3", { exact: true }).waitFor();
+      check(!(await notesShown()), "Practice: Hinweise vor dem Aufdecken des letzten Schritts verdeckt");
+      await f.getByRole("button", { name: "Show step", exact: true }).click();
+      check(await notesShown() && /All 3 steps revealed/.test(await f.locator("body").innerText()), "Practice: nach dem letzten Schritt Abschluss und Hinweise");
+      await page.close();
+    }
     console.log("U2 Messwerte:", JSON.stringify(messwerte, null, 1));
   }
   if (process.env.LAYOUT_ONLY) {

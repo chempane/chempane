@@ -12,6 +12,7 @@ import { composeSvg } from "./utils/composeSvg";
 import { naturalHeight, naturalWidth } from "./utils/svgSize";
 import { overviewLayout, ARROW_H, ARROW_W, TILE_PAD } from "./utils/mechanismLayout.js";
 import { FAMILY_LABEL, concertedKind } from "./utils/mechanismFamilies.js";
+import { arrowCount, practiceQuestion, practiceRevealLabel } from "./utils/mechanismPractice.js";
 
 // Lesbare Angabe der Familie für den Untertitel (Etappe 5: vorher stand dort der Rohwert „sn2“).
 
@@ -174,6 +175,47 @@ function StepBar({ steps, current, setCurrentStep, itemLabel }) {
   );
 }
 
+// Lernmodus (11.12.2026): dieselbe Leiste wie im Schrittmodus, aber der Zähler heißt „Step n of m“ und
+// die Bezeichnung steht erst nach dem Aufdecken da (unter der Bühne). Rechts genau eine Handlung:
+// aufdecken, weiter, am Ende neu anfangen. Die Punkte tragen nur „Step n“ — neutral.
+function PracticeBar({ steps, current, revealed, onStep, onReveal, onRestart, itemLabel }) {
+  const total = steps.length;
+  const open = revealed.includes(current);
+  const last = current === total - 1;
+  const action = !open
+    ? <Button variant="primary" className="mech-practice-reveal" onClick={onReveal}>{practiceRevealLabel(arrowCount(steps[current].svg), itemLabel)}</Button>
+    : last
+      ? <Button variant="primary" className="mech-practice-restart" onClick={onRestart}>Start over</Button>
+      : <Button className="mech-next" onClick={() => onStep(current + 1)}>Next {itemLabel.toLowerCase()}<Icon name="chevron-right" /></Button>;
+  return (
+    <StageBar
+      className="mech-nav mech-practice-nav"
+      left={(
+        <>
+          <Button icon="chevron-left" onClick={() => onStep(Math.max(0, current - 1))} disabled={current === 0}>
+            Back
+          </Button>
+          <div className="mech-nav-center">
+            <span className="mech-counter" role="status">{itemLabel} {current + 1} of {total}</span>
+            <StepIndicator current={current} total={total} onStepClick={onStep} itemLabel={itemLabel} />
+          </div>
+        </>
+      )}
+      right={action}
+    />
+  );
+}
+
+/** Zeile unter der verdeckten oder aufgedeckten Bühne: Frage, Bezeichnung, am Ende der Abschluss. */
+function practiceNote(steps, current, revealed, itemLabel) {
+  const step = steps[current];
+  if (!revealed.includes(current)) return practiceQuestion(arrowCount(step.svg));
+  const label = step.is_transition_state ? `[${step.label}]‡` : step.label;
+  if (current < steps.length - 1) return label;
+  const total = steps.length;
+  return `${label}. All ${total} ${itemLabel.toLowerCase()}${total === 1 ? "" : "s"} revealed.`;
+}
+
 // Export folgt der Ansicht: im Schrittmodus der gezeigte Schritt, in der Übersicht alle
 // Schritte untereinander mit Pfeilen (eine Spalte — das Panel ordnet sie seit Etappe 5 in
 // Zeilen nach der Breite, die Datei bleibt davon unabhängig).
@@ -199,7 +241,16 @@ export default function MechanismView({ data }) {
   const [currentStep, setCurrentStep] = useState(
     data.current_step > 0 ? data.current_step - 1 : 0
   );
-  const { flush } = useModelContextReport(mechanismContext(data, { mode, step: currentStep }), data.name || "mechanism");
+  // Lernmodus: eigener Schritt und eigene Liste des Aufgedeckten — „Step by step“ bleibt, wo es war;
+  // das Aufgedeckte bleibt beim Wechsel der Reiter erhalten, bis „Start over“.
+  const [practice, setPractice] = useState(false);
+  const [practiceStep, setPracticeStep] = useState(0);
+  const [revealed, setRevealed] = useState([]);
+  const view = practice ? "practice" : mode;
+  const state = practice
+    ? { mode: "practice", step: Math.min(practiceStep, Math.max(0, steps.length - 1)), revealed }
+    : { mode, step: currentStep };
+  const { flush } = useModelContextReport(mechanismContext(data, state), data.name || "mechanism");
   const canExpand = useCanExpand();
 
   // Übersicht (Etappe 5): Platz der Bühne messen — Breite direkt; Höhe im Chat ein festes Budget,
@@ -215,7 +266,7 @@ export default function MechanismView({ data }) {
   useLayoutEffect(() => {
     const panel = panelRef.current;
     const stage = stageRef.current;
-    if (mode !== "overview" || !panel || !stage || typeof ResizeObserver === "undefined") return undefined;
+    if (view !== "overview" || !panel || !stage || typeof ResizeObserver === "undefined") return undefined;
     const measure = () => {
       let height = OVERVIEW_CHAT_H;
       if (document.documentElement.hasAttribute("data-host-height")) {
@@ -232,7 +283,7 @@ export default function MechanismView({ data }) {
     ro.observe(panel);
     ro.observe(stage);
     return () => ro.disconnect();
-  }, [mode]);
+  }, [view]);
   const layout = useMemo(() => overviewLayout(sizes, box.width, box.height), [sizes, box]);
 
   if (steps.length === 0) {
@@ -245,31 +296,53 @@ export default function MechanismView({ data }) {
   }
   // Begrenzen: ein Index jenseits der Liste ließ das ganze Panel weiß werden.
   const shown = Math.min(Math.max(0, currentStep), steps.length - 1);
+  const practiceAt = state.step;
+  const practiceOpen = practice && revealed.includes(practiceAt);
+  const chooseView = (key) => {
+    setPractice(key === "practice");
+    if (key !== "practice") setMode(key);
+  };
 
   return (
-    <Panel ref={panelRef} kind="mechanism" fill className="mechanism-panel" data-mode={mode}>
+    <Panel ref={panelRef} kind="mechanism" fill className="mechanism-panel" data-mode={view}>
       <PanelHead
         title={data.name || "Mechanismus"}
         subtitle={mechanismSubtitle(data, steps.length)}
-        tabs={<Tabs label="Mechanism view" value={mode} onChange={setMode}
-          tabs={[{ key: "overview", label: "Overview" }, { key: "step", label: concerted ? "Views" : "Step by step" }]} />}
+        tabs={<Tabs label="Mechanism view" value={view} onChange={chooseView}
+          tabs={[{ key: "overview", label: "Overview" }, { key: "step", label: concerted ? "Views" : "Step by step" },
+            { key: "practice", label: "Practice" }]} />}
         expand={canExpand ? <ExpandButton /> : null}
       />
-      {mode === "step" && <StepBar steps={steps} current={shown} setCurrentStep={setCurrentStep} itemLabel={itemLabel} />}
-      <Stage ref={stageRef} className="mech-stage" data-mode={mode}>
-        {mode === "overview" ? (
+      {view === "step" && <StepBar steps={steps} current={shown} setCurrentStep={setCurrentStep} itemLabel={itemLabel} />}
+      {practice && <PracticeBar steps={steps} current={practiceAt} revealed={revealed} itemLabel={itemLabel}
+        onStep={setPracticeStep}
+        onReveal={() => setRevealed((r) => (r.includes(practiceAt) ? r : [...r, practiceAt]))}
+        onRestart={() => { setRevealed([]); setPracticeStep(0); }} />}
+      {/* Lernmodus: die Bühne behält die Höhe des Schrittmodus (data-mode="step"); data-arrows="covered"
+          blendet per b-graphics.css genau die Bogenpfeile aus — das SVG selbst bleibt unverändert. */}
+      <Stage ref={stageRef} className="mech-stage" data-mode={practice ? "step" : mode}>
+        {practice ? (
+          <div className="mech-step-svg" data-arrows={practiceOpen ? "shown" : "covered"}
+            dangerouslySetInnerHTML={{ __html: steps[practiceAt].svg }} />
+        ) : mode === "overview" ? (
           <OverviewMode steps={steps} reversible={!!data.reversible} layout={layout} itemLabel={itemLabel}
             onStepClick={(i) => { setCurrentStep(i); setMode("step"); }} />
         ) : (
           <div className="mech-step-svg" dangerouslySetInnerHTML={{ __html: steps[shown].svg }} />
         )}
       </Stage>
-      {(data.notes || []).map((note, i) => <Hint key={i} className="mech-note">{note}</Hint>)}
-      <ContinueRow actions={mechanismFollowUps(data, { mode, step: currentStep })} flush={flush} />
+      {practice && <Hint className={practiceOpen ? "mech-practice-note is-open" : "mech-practice-note"}>
+        {practiceNote(steps, practiceAt, revealed, itemLabel)}</Hint>}
+      {/* Lernmodus: die Hinweise (Konkurrenz, Orientierung) verraten Ergebnisse — erst nach dem letzten Schritt. */}
+      {(!practice || revealed.includes(steps.length - 1) ? data.notes || [] : []).map((note, i) => <Hint key={i} className="mech-note">{note}</Hint>)}
+      <ContinueRow actions={mechanismFollowUps(data, state)} flush={flush} />
       {/* Fuß (E3): der Server schreibt für Mechanismen keine Datei — nur die Aktion. */}
       <PanelFoot>
-        <ExportPngButton size="sm" filename={data.name || "mechanism"} allowServerSave={canUseTool(data, "save_png")}
-          getSvg={() => (mode === "step" ? steps[shown]?.svg : overviewSvg(steps, !!data.reversible))} />
+        {/* Lernmodus: Export erst, wenn der Schritt aufgedeckt ist — die Datei hätte sonst Pfeile, die das Panel verdeckt. */}
+        {practice && !practiceOpen ? null : (
+          <ExportPngButton size="sm" filename={data.name || "mechanism"} allowServerSave={canUseTool(data, "save_png")}
+            getSvg={() => (practice ? steps[practiceAt]?.svg : mode === "step" ? steps[shown]?.svg : overviewSvg(steps, !!data.reversible))} />
+        )}
       </PanelFoot>
     </Panel>
   );

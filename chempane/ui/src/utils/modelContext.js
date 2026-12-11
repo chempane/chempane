@@ -242,13 +242,46 @@ export function reactionContext(data) {
   return clip(lines.join("\n"));
 }
 
-export function mechanismContext(data, { mode, step } = {}) {
+// Lernmodus im Mechanismus-Panel (11.12.2026), Vorbild studyLines: was offen ist, was verdeckt bleibt,
+// und die Bitte, Verdecktes nicht zu verraten. Die Bezeichnung eines verdeckten Schritts steht nur für den
+// gerade offenen da — Claude braucht sie für einen treffenden Hinweis; die übrigen nur als Nummer.
+function practiceLines(steps, step, revealed, item, notes) {
+  const open = new Set(revealed || []);
+  const total = steps.length;
+  const lines = [`View: Practice mode — the user predicts each ${item} before revealing its curved arrows; the structures stay visible.`];
+  const current = steps[step];
+  if (current) {
+    lines.push(open.has(step)
+      ? `Current: ${item} ${step + 1} of ${total}, revealed — ${current.label}`
+      : `Current: ${item} ${step + 1} of ${total}, arrows and label still covered (the ${item} is "${current.label}").`);
+  }
+  const shown = steps.map((s, i) => i).filter((i) => open.has(i));
+  const hidden = steps.map((s, i) => i).filter((i) => !open.has(i));
+  if (hidden.length === 0) {
+    lines.push("Everything is revealed.");
+    return lines;
+  }
+  if ((notes || []).length) {
+    lines.push(`Notes on this mechanism, covered in the panel until the last ${item} is revealed (they give away outcomes): ${notes.join(" ")}`);
+  }
+  if (shown.length) lines.push(`Revealed: ${shown.map((i) => `${item} ${i + 1} (${steps[i].label})`).join(", ")}.`);
+  lines.push(`Still covered: ${item}${hidden.length === 1 ? "" : "s"} ${hidden.map((i) => i + 1).join(", ")} (${hidden.length} of ${total}).`);
+  lines.push(`Do not reveal the arrows or the outcome of a covered ${item} or the covered notes unless the user explicitly asks for it; give hints instead.`);
+  return lines;
+}
+
+/** MechanismView. `state`: { mode: "overview"|"step"|"practice", step, revealed: [Schrittindizes] (nur practice) }. */
+export function mechanismContext(data, { mode, step, revealed } = {}) {
   const steps = data.steps || [];
   const lines = [HEAD, `Mechanism: ${data.name || "unnamed"} (${data.reaction_type || "?"})`];
   if (data.substrates_drawn === false) lines.push("Drawn with the textbook example, not the user's substrates.");
   const concerted = concertedKind(data.reaction_type);
   const item = concerted ? "view" : "step";
   if (concerted) lines.push(`The views show a single concerted ${concerted} step.`);
+  if (mode === "practice") {
+    lines.push(...practiceLines(steps, step, revealed, item, data.notes));
+    return clip(lines.join("\n"));
+  }
   lines.push(mode === "step" && steps[step]
     ? `Showing: ${item} ${step + 1} of ${steps.length} — ${steps[step].label}`
     : `Showing: overview of all ${steps.length} ${item}s`);

@@ -309,12 +309,19 @@ export function reactionFollowUps(data) {
   return actions;
 }
 
-export function mechanismFollowUps(data, { mode, step }) {
+export function mechanismFollowUps(data, { mode, step, revealed }) {
   const steps = data.steps || [];
   const name = data.name || "this reaction";
   const concerted = Boolean(concertedKind(data.reaction_type));
   const item = concerted ? "view" : "step";
-  const first = mode === "step" && steps[step]
+  // Lernmodus (11.12.2026): solange der Schritt verdeckt ist, nur ein Hinweis — der Satz steht sichtbar
+  // im Chat und nennt deshalb weder die Bezeichnung des Schritts noch, was darin passiert.
+  if (mode === "practice" && steps[step] && !(revealed || []).includes(step)) {
+    return [{ id: "hint", label: `Give me a hint for this ${item}`,
+      text: `I'm practising the mechanism "${name}" in the panel: ${item} ${step + 1} of ${steps.length}, `
+        + `arrows still covered. Give me one hint for this ${item}. Don't tell me the answer or describe the arrows.` }];
+  }
+  const first = (mode === "step" || mode === "practice") && steps[step]
     ? { id: "step", label: `Explain this ${item}`,
         text: `Explain ${item} ${step + 1} of ${steps.length} in the mechanism "${name}": ${steps[step].label}.` }
     : { id: "overview", label: "Explain this mechanism",

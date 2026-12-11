@@ -93,6 +93,21 @@ Mechanisms are drawn in the panel only and write no files; **Export PNG**
 saves the current step (for SN2 and E2, the current view), or in Overview all of
 them in one picture.
 
+**Practice** is a third tab for working through a mechanism yourself: each step
+is shown without its curved arrows and without its label, with the question what
+happens next (which bond breaks, which forms, where the electrons go). **Show
+arrows** reveals the arrows and the label of that step (**Show step** or **Show
+view** for a drawing without arrows, such as the reactants, an intermediate or
+the transition state); **Next step** moves on with the next one covered again.
+**Back** shows steps you already revealed as revealed; after the last step,
+**Start over** covers everything again. The notes (competing
+reactions, orientation) stay covered until the last step is revealed, since they
+give outcomes away. Practice has no overview, Export PNG
+appears once the step is revealed, and **Give me a hint for this step** asks Claude
+for a hint without the answer (in hosts that let the panel write messages).
+Claude is told which step you are on and which are still covered, and is asked
+to give hints instead of the solution.
+
 ## Worked example: benzene to acetanilide
 
 A three-step sequence from an introductory organic chemistry course, one

@@ -24,6 +24,13 @@ Output fixes. No tool, schema or panel change.
 
 ### Added
 
+- Practice mode in the mechanism panel: a **Practice** tab shows each step without its curved arrows and label
+  and asks what happens next; **Show arrows** reveals the step, **Next step** covers the next one, **Start over**
+  begins again. Labels of covered steps appear nowhere in the panel (text, tooltips, accessibility names), the notes
+  (competition, orientation) wait for the last step, practice has no overview and Export PNG appears once the step
+  is revealed, and a **Give me a hint for this step** button asks
+  Claude for a hint without the solution. Claude is told which steps are still covered. No tool, schema or
+  result change; the drawings are unchanged.
 - `generate_molecule` marks one part of the structure on request (`highlight`, local server only): a functional
   group by the name the panel shows (`"ester"`, `"carboxylic acid"`, `"aromatic ring"`), a keyword
   (`"stereocenters"`, `"sp3"`, `"sp2"`, `"sp"`, `"heteroatoms"`, `"rings"`) or a SMARTS pattern. PNG and SVG carry
