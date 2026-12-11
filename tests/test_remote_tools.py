@@ -477,6 +477,49 @@ def test_reaktion_passt_oder_wird_abgelehnt(alle, fall):
     assert groesse <= GESAMT_MAX, f"{fall}: {groesse:,} Zeichen ausgeliefert (Deckel {GESAMT_MAX:,})"
 
 
+# Stereo-Varianten (generate_molecule stereo_variants=True): bis zu 8 Isomere. Mit je einem
+# Vorschaubild kam schon Ezetimib ohne Stereoangaben (30 Schweratome) auf 337.917 Zeichen
+# (gemessen 11.12.2026). Gilt für beide Betriebsarten — der Server ohne Schalter ist der
+# ausgelieferte und serialisiert seine Textkopie selbst.
+_DREI_OFFENE = "OC(Cl)C(Br)C(I)"
+STEREO_GROESSTE = {
+    "Alltag: Ezetimib ohne Stereo (30 Schweratome, 8 Isomere)": (
+        "OC(CCC1C(N(C1=O)c1ccc(F)cc1)c1ccc(O)cc1)c1ccc(F)cc1", ""),
+    "Grenze: 200 Schweratome, 3 offene Zentren": (_DREI_OFFENE + "c1ccc2ccccc2c1" * 13 + "C" * 63, ""),
+    "Grenze: 495 Zeichen Klammeratome, 120-Zeichen-Label": (
+        _DREI_OFFENE + "[13CH2]" * 68 + "[2H]", _BREIT[:120]),
+}
+
+
+@pytest.mark.parametrize("modus", ["ohne Schalter", "all"])
+@pytest.mark.parametrize("fall", list(STEREO_GROESSTE))
+def test_stereo_varianten_passen_in_ein_stueck(modus, fall):
+    smiles, label = STEREO_GROESSTE[fall]
+    assert len(smiles) <= remote.MAX_INPUT_LENGTH
+    server = create_remote_server() if modus == "ohne Schalter" else create_remote_server(("all",))
+    result = asyncio.run(server.call_tool(
+        "generate_molecule", {"name_or_smiles": smiles, "label": label, "stereo_variants": True}))
+    assert not result.is_error, result.content[0].text[:300]
+    data = result.structured_content
+    assert len(data["candidates"]) == 8
+    assert all(c["smiles"] and c["label"] for c in data["candidates"])
+    # Ohne Bilder, und das Modell liest warum — alle oder keins, nie ein Teil.
+    assert all(c["svg"] == "" for c in data["candidates"])
+    assert "Previews are left out" in data["message"]
+    groesse = _leitung(result)
+    assert groesse <= GESAMT_MAX, f"{fall} ({modus}): {groesse:,} Zeichen (Deckel {GESAMT_MAX:,})"
+
+
+@pytest.mark.parametrize("modus", ["ohne Schalter", "all"])
+def test_kleine_stereo_auswahl_behaelt_ihre_vorschaubilder(modus):
+    server = create_remote_server() if modus == "ohne Schalter" else create_remote_server(("all",))
+    data = asyncio.run(server.call_tool(
+        "generate_molecule", {"name_or_smiles": "CCC(C)O", "stereo_variants": True})).structured_content
+    assert len(data["candidates"]) == 2
+    assert all("<svg" in c["svg"] for c in data["candidates"])
+    assert "Previews are left out" not in data["message"]
+
+
 def test_groessendeckel_lehnt_ab_statt_zu_kuerzen(alle, monkeypatch):
     monkeypatch.setattr(remote, "MAX_RESULT_CHARS", 1_000)
     server = create_remote_server(("all",))

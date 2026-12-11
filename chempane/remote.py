@@ -306,6 +306,34 @@ def _local_rdkit_properties(mol, smiles: str) -> dict[str, str]:
     }
 
 
+# Stereo-Varianten: bis zu 8 Vorschaubilder je rund 20.000 Zeichen schon bei 30 Schweratomen
+# (Ezetimib ohne Stereoangaben: 337.917 Zeichen, gemessen 11.12.2026). Gehostet gibt es kein
+# load_panel_part, also passt die Auswahl in ein Stück: Bilder nur, wenn alle hineinpassen,
+# sonst keine — die Isomere selbst (Deskriptor + SMILES) gehen immer vollständig mit.
+MAX_VARIANT_PREVIEW_CHARS = 110_000
+VARIANTS_WITHOUT_PREVIEWS = (
+    " Previews are left out because {count} pictures would be too large for one answer; "
+    "the panel lists the isomers by descriptor and SMILES."
+)
+
+
+def _wire_estimate(payload) -> int:
+    """Obergrenze der Leitungslänge beider Kopien: strukturiert (ASCII-maskiert) plus die
+    Textkopie als JSON-String — eingerückt, wie das SDK sie ohne Schalter selbst schreibt."""
+    data = payload.model_dump(mode="json", by_alias=True)
+    return len(json.dumps(data)) + len(json.dumps(json.dumps(data, indent=2)))
+
+
+def _variants_within_budget(payload: RemoteMoleculePayload) -> RemoteMoleculePayload:
+    if _wire_estimate(payload) <= MAX_VARIANT_PREVIEW_CHARS:
+        return payload
+    count = len(payload.candidates)
+    return payload.model_copy(update={
+        "candidates": [c.model_copy(update={"svg": ""}) for c in payload.candidates],
+        "message": payload.message + VARIANTS_WITHOUT_PREVIEWS.format(count=count),
+    })
+
+
 def remote_generate_molecule(
     name_or_smiles: str,
     label: str = "",
@@ -359,7 +387,7 @@ def remote_generate_molecule(
     found_as = _found_as(resolved)
     if stereo_variants:
         variants = _stereo_variants_payload(cleaned, clean_label, smiles, mol)
-        return RemoteMoleculePayload(**_core_fields(variants), remote=True)
+        return _variants_within_budget(RemoteMoleculePayload(**_core_fields(variants), remote=True))
     if view and view not in _REMOTE_VIEWS:
         raise ValueError(_REMOTE_UNKNOWN_VIEW.format(view=view))
 

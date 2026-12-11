@@ -12,7 +12,7 @@ export const exportDeps = { svgToPngBlob, blobToBase64, copyPngToClipboard };
 const OK_MS = 4000;
 const ERROR_MS = 8000;
 
-// idle → (copied | saved | error), zurück nach einem Flash.
+// idle → (copied | saved | downloaded | error), zurück nach einem Flash.
 // Die Rückmeldung ist sichtbar (Desktop-Handtest 07.11.2026: die Datei landete
 // still in ~/ChemDraw-Output/png/, das Panel zeigte nichts): in der Fußzeile an
 // der Stelle der Pfade, außerhalb einer Fußzeile direkt neben dem Knopf.
@@ -27,7 +27,7 @@ export default function ExportPngButton({ svg, getSvg, filename, size, backgroun
   const [reason, setReason] = useState("");
   const timeoutRef = useRef(null);
   const busyRef = useRef(false); // in-flight guard: blocks a re-entrant double-click
-  const ok = status === "copied" || status === "saved";
+  const ok = status === "copied" || status === "saved" || status === "downloaded";
 
   useEffect(() => () => clearTimeout(timeoutRef.current), []);
 
@@ -36,6 +36,8 @@ export default function ExportPngButton({ svg, getSvg, filename, size, backgroun
       ? "Copied to clipboard"
       : status === "saved"
       ? `Saved: ${displayPath(savedPath)}`
+      : status === "downloaded"
+      ? "Download handed to the host"
       : status === "error"
       ? `Export failed: ${reason}`
       : "";
@@ -90,23 +92,31 @@ export default function ExportPngButton({ svg, getSvg, filename, size, backgroun
       } catch {
         // fall through to backend file save
       }
-      // 2. Fallback: browser download in remote mode, or backend file save locally.
+      // 2. Gehostet (kein save_png): Download nur über den Host (ui/download-file). Ein
+      //    <a download> im Sandbox-Iframe ohne allow-downloads blockt Chromium still, ohne
+      //    Fehler (gemessen 11.12.2026) — Erfolg zählt deshalb nur mit Zusage des Hosts.
       if (!allowServerSave) {
+        if (!app?.getHostCapabilities?.()?.downloadFile || !app?.downloadFile) {
+          fail("the clipboard is blocked here and this host offers no file download");
+          return;
+        }
         try {
-          if (typeof URL?.createObjectURL === "function") {
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = `${(filename || "molecule").replace(/\.png$/i, "")}.png`;
-            a.click();
-            setTimeout(() => URL.revokeObjectURL?.(url), 1000);
-            flash("copied");
+          const b64 = await exportDeps.blobToBase64(blob);
+          const name = `${(filename || "molecule").replace(/\.png$/i, "")}.png`;
+          const result = await app.downloadFile({
+            contents: [{
+              type: "resource",
+              resource: { uri: `file:///${encodeURIComponent(name)}`, mimeType: "image/png", blob: b64 },
+            }],
+          });
+          if (result?.isError) {
+            fail("the host declined the download");
             return;
           }
-        } catch {
-          // fall through to clear error
+          flash("downloaded");
+        } catch (err) {
+          fail(err?.message ? `the download failed (${err.message})` : "the download failed");
         }
-        fail("clipboard access is blocked in this host");
         return;
       }
       if (!app?.callServerTool) {
@@ -144,6 +154,8 @@ export default function ExportPngButton({ svg, getSvg, filename, size, backgroun
       ? "Copied as image"
       : status === "saved"
       ? `Saved: ${savedPath}`
+      : status === "downloaded"
+      ? "Download handed to the host"
       : status === "error"
       ? `Export failed: ${reason}`
       : "Export as PNG";
@@ -160,7 +172,7 @@ export default function ExportPngButton({ svg, getSvg, filename, size, backgroun
       title={title}
     >
       <Icon name={ok ? "check" : "download"} />
-      <span>{ok ? (status === "copied" ? "Copied" : "Saved") : status === "error" ? "Retry PNG" : "Export PNG"}</span>
+      <span>{ok ? (status === "copied" ? "Copied" : status === "downloaded" ? "Downloaded" : "Saved") : status === "error" ? "Retry PNG" : "Export PNG"}</span>
     </button>
   );
 

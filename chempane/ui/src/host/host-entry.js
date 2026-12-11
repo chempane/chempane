@@ -57,6 +57,13 @@ window.__startHost = async ({ html, toolInput, toolResult, prelude = "", hostCon
     context ? { hostContext: context } : undefined,
   );
   bridge.oncalltool = async (params) => window.__callTool(params);
+  // ui/download-file (nur wirksam, wenn hostCapabilities `downloadFile` meldet): annehmen
+  // und mitschreiben, damit der Test die gelieferten Bytes prüfen kann.
+  window.__downloads = window.__downloads || [];
+  bridge.ondownloadfile = async (params) => {
+    window.__downloads.push(params);
+    return {};
+  };
   // Größenmeldung des Panels (ui/notifications/size-changed) wie Desktop
   // mitschreiben; die Tests entscheiden selbst, ob sie die Höhe übernehmen.
   window.__panelSizes = window.__panelSizes || [];

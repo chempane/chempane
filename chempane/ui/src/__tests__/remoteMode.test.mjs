@@ -80,3 +80,71 @@ test("Remote-Modus: Export PNG ruft bei blockierter Zwischenablage niemals save_
     unmount();
   }
 });
+
+// Gehostet gibt es kein save_png. Ein <a download> im Sandbox-Iframe des Hosts (ohne
+// allow-downloads) blockt der Browser still — „Erfolg“ ohne Datei. Erfolg nur, wenn der Host
+// den Download über ui/download-file bestätigt; sonst ein ehrlicher Fehler.
+async function remoteExport(app) {
+  const origSvgToPng = exportDeps.svgToPngBlob;
+  const origCopy = exportDeps.copyPngToClipboard;
+  const origB64 = exportDeps.blobToBase64;
+  const origUrl = URL.createObjectURL;
+  let anchorClicks = 0;
+  const origClick = window.HTMLAnchorElement.prototype.click;
+  exportDeps.svgToPngBlob = async () => new Blob(["png"], { type: "image/png" });
+  exportDeps.copyPngToClipboard = async () => {
+    throw new Error("clipboard blocked");
+  };
+  exportDeps.blobToBase64 = async () => "cG5n";
+  URL.createObjectURL = () => "blob:fake";
+  window.HTMLAnchorElement.prototype.click = function () { anchorClicks += 1; };
+  const { container, unmount } = render(
+    React.createElement(AppContext.Provider, { value: app }, React.createElement(MoleculeView, { data: REMOTE_ASPIRIN }))
+  );
+  try {
+    const btn = container.querySelector(".export-png");
+    assert.ok(btn);
+    await click(btn);
+    await new Promise((r) => setTimeout(r, 30));
+    return { cls: btn.className, text: btn.textContent, label: btn.getAttribute("aria-label"), anchorClicks };
+  } finally {
+    exportDeps.svgToPngBlob = origSvgToPng;
+    exportDeps.copyPngToClipboard = origCopy;
+    exportDeps.blobToBase64 = origB64;
+    URL.createObjectURL = origUrl;
+    window.HTMLAnchorElement.prototype.click = origClick;
+    unmount();
+  }
+}
+
+test("Remote-Modus: ohne Download-Fähigkeit des Hosts meldet Export PNG keinen Erfolg", async () => {
+  const app = { getHostCapabilities: () => ({}), callServerTool: async () => ({ isError: true }) };
+  const out = await remoteExport(app);
+  assert.ok(!/is-ok/.test(out.cls), `Erfolg gemeldet: ${out.text}`);
+  assert.ok(/is-error/.test(out.cls), `kein Fehlerzustand: ${out.text}`);
+  assert.match(out.label, /Export failed/);
+});
+
+test("Remote-Modus: Host mit downloadFile bekommt das PNG und erst seine Zusage zählt", async () => {
+  const requests = [];
+  const ok = await remoteExport({
+    getHostCapabilities: () => ({ downloadFile: {} }),
+    downloadFile: async (params) => { requests.push(params); return {}; },
+  });
+  assert.equal(requests.length, 1);
+  const res = requests[0].contents[0];
+  assert.equal(res.type, "resource");
+  assert.equal(res.resource.mimeType, "image/png");
+  assert.equal(res.resource.blob, "cG5n");
+  assert.match(res.resource.uri, /\.png$/);
+  assert.ok(/is-ok/.test(ok.cls), `kein Erfolg: ${ok.text}`);
+  assert.match(ok.label, /Download/);
+  assert.equal(ok.anchorClicks, 0);
+
+  const denied = await remoteExport({
+    getHostCapabilities: () => ({ downloadFile: {} }),
+    downloadFile: async () => ({ isError: true }),
+  });
+  assert.ok(!/is-ok/.test(denied.cls), `Erfolg trotz Ablehnung: ${denied.text}`);
+  assert.ok(/is-error/.test(denied.cls));
+});

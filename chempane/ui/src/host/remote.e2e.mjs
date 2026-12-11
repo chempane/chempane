@@ -142,6 +142,44 @@ try {
   });
   check(true, "All-H-Ansicht über Streamable HTTP im Panel nachgeladen");
 
+  // Export PNG gehostet: es gibt kein save_png. Im Sandbox-Iframe (allow-scripts, ohne
+  // allow-downloads) kommt ein <a download> nie an; Erfolg nur mit Zusage des Hosts.
+  let browserDownloads = 0;
+  page.on("download", () => { browserDownloads += 1; });
+  const exportState = async (f) => {
+    const btn = f.locator(".export-png");
+    await btn.click();
+    await f.waitForFunction(() => /is-ok|is-error/.test(document.querySelector(".export-png")?.className || ""));
+    return { cls: await btn.getAttribute("class"), label: await btn.getAttribute("aria-label") };
+  };
+  const ohne = await exportState(frame);
+  check(/is-error/.test(ohne.cls) && /Export failed/.test(ohne.label),
+    `Host ohne downloadFile: Export PNG meldet keinen Erfolg (${ohne.label})`);
+
+  const page2 = await browser.newPage({ viewport: { width: 900, height: 1000 } });
+  page2.on("download", () => { browserDownloads += 1; });
+  await page2.setContent('<body style="margin:0"></body>');
+  await page2.addScriptTag({ path: out });
+  await page2.exposeFunction("__callTool", (req) => client.callTool(req));
+  await page2.evaluate((a) => window.__startHost(a), {
+    html: resource.contents[0].text,
+    toolInput: args,
+    toolResult: result,
+    hostContext,
+    hostCapabilities: { serverTools: {}, updateModelContext: { text: {} }, message: { text: {} }, downloadFile: {} },
+  });
+  const frame2 = page2.frames().at(-1);
+  await frame2.waitForSelector(".structure-canvas svg");
+  const mit = await exportState(frame2);
+  const downloads = await page2.evaluate(() => window.__downloads);
+  const res = downloads?.[0]?.contents?.[0]?.resource;
+  const png = res?.blob ? Buffer.from(res.blob, "base64") : Buffer.alloc(0);
+  check(/is-ok/.test(mit.cls) && downloads.length === 1 && res.mimeType === "image/png"
+    && png.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+    `Host mit downloadFile: echtes PNG (${png.length} Bytes, ${res?.uri}) über ui/download-file, dann Erfolg`);
+  check(browserDownloads === 0, "Kein Browser-Download am Host vorbei");
+  await page2.close();
+
   console.log("✅ Remote-Host-Test über Streamable HTTP komplett grün.");
 } finally {
   await browser?.close();

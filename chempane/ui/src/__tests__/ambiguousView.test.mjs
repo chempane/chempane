@@ -151,3 +151,31 @@ test("Markierung passt nicht zum Isomer: gezeichnet ohne sie, mit sichtbarem Sat
   assert.match(textOf(container), /“ester” is not in o-xylene, so nothing is marked/);
   unmount();
 });
+
+// Gehostet ohne Vorschaubilder (Stereo-Auswahl über dem Größendeckel des Servers): keine
+// leeren 120-px-Kästen, stattdessen Deskriptor und SMILES als Text, und ein Satz, warum.
+test("Kandidaten ohne Vorschaubild zeigen SMILES statt eines leeren Kastens", async () => {
+  const data = {
+    type: "ambiguous",
+    name: "Ezetimibe",
+    message: "8 stereoisomers.",
+    candidates: [
+      { label: "(R,R,S)", smiles: "O[C@@H](CC[C@H]1C(=O)N(c2ccc(F)cc2)[C@@H]1c1ccc(O)cc1)c1ccc(F)cc1", svg: "" },
+      { label: "(S,R,S)", smiles: "O[C@H](CC[C@H]1C(=O)N(c2ccc(F)cc2)[C@@H]1c1ccc(O)cc1)c1ccc(F)cc1", svg: "" },
+    ],
+  };
+  const { container, candidate, calls, unmount } = setup(() => lookupSuccess(MOLECULE), data);
+  try {
+    assert.equal(Boolean(container.querySelector(".candidate-structure")), false, "leerer Bildkasten");
+    for (const c of data.candidates) {
+      const button = candidate(c.label);
+      assert.ok(button, `Kandidat ${c.label} fehlt`);
+      assert.ok(textOf(button).includes(c.smiles), `SMILES von ${c.label} fehlt`);
+    }
+    assert.match(textOf(container), /No previews/);
+    await click(candidate("(S,R,S)"));
+    assert.equal(calls[0].arguments.name_or_smiles, data.candidates[1].smiles);
+  } finally {
+    unmount();
+  }
+});

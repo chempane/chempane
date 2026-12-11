@@ -69,7 +69,7 @@ not set in `fly.toml`; setting it is a deliberate operator step.
 
 | Tool | Limits per call (on top of the 500/120-character input limits) |
 |---|---|
-| `generate_molecule` | as without the switch (200 heavy atoms) |
+| `generate_molecule` | as without the switch (200 heavy atoms); `stereo_variants` sends its preview pictures only when the whole list fits in 110,000 characters, otherwise the isomers go out as descriptor and SMILES without pictures (this applies without the switch too) |
 | `generate_3d` | 80 heavy atoms; embedding stops after 10 s plus a 5 s fallback |
 | `generate_reaction` | 6 species, 60 heavy atoms in total, conditions 200 characters each, no file formats |
 | `generate_energy_profile` | 9 points (also for the catalyzed path), labels and unit 40 characters, title 120 |
@@ -82,10 +82,13 @@ What changes with the switch:
 
 - Every panel result is one compact JSON block under 110,000 characters, measured like
   `tests/test_result_size.py`. A result above that is refused with a message, never shortened;
-  `load_panel_part` does not exist here. `generate_molecule` keeps its own limits.
+  `load_panel_part` does not exist here. `generate_molecule` keeps its own limits (see the table).
 - Panel results carry `remote: true` and `remoteTools` (the active list). The panel shows a button
   that calls a tool only when that tool is in the list (3D, Apply coefficients, follow-up buttons);
   the data tab, Anki and "save as file" stay off. Without the switch the field does not exist.
+- Export PNG copies to the clipboard; if the host blocks it, the panel asks the host for a download
+  (`ui/download-file`, only when the host reports the `downloadFile` capability). Without either it
+  reports an error: the sandboxed panel cannot download a file on its own.
 - `generate_3d`, `generate_reaction` and `predict_spectrum` accept compound names and resolve them
   like `generate_molecule` (same recipients, see below); the other tools take numbers only.
   A protein name is refused instead of being looked up.

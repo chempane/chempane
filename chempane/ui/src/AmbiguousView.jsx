@@ -10,6 +10,9 @@ import { Button, Hint, Panel, PanelHead } from "./components/Panel";
 export const CANDIDATE_LOAD_ERROR =
   "The structure could not be drawn. Click the candidate again to retry.";
 
+export const NO_PREVIEWS =
+  "No previews here: the pictures would make the answer too large. Click an isomer to draw it.";
+
 // Familienname („Xylol", „Glucose"): der Server hat bewusst nichts gezeichnet
 // und schickt alle Kandidaten mit fertigem SMILES. Der Klick ruft
 // generate_molecule mit dem SMILES — der Name selbst waere wieder mehrdeutig.
@@ -103,12 +106,18 @@ export default function AmbiguousView({ data, subtitle, backBar }) {
               title={c.smiles}
             >
               <span className="candidate-label">{c.label}</span>
-              <span className="candidate-structure" dangerouslySetInnerHTML={{ __html: c.svg }} />
+              {c.svg
+                ? <span className="candidate-structure" dangerouslySetInnerHTML={{ __html: c.svg }} />
+                : <span className="candidate-name candidate-smiles">{c.smiles}</span>}
               {c.name && c.name !== c.label && <span className="candidate-name">{c.name}</span>}
             </button>
           </li>
         ))}
       </ul>
+      {/* Gehostet ohne Vorschaubilder (Größendeckel des Servers): sagen, warum die Karten nur Text sind. */}
+      {candidates.some((c) => !c.svg) && (
+        <Hint tone="quiet" className="panel-note">{NO_PREVIEWS}</Hint>
+      )}
       {(pending || failed) && (
         <Hint tone={failed && !pending ? "warn" : "quiet"} className="panel-note" role="status">
           {pending ? `Drawing ${pending}…` : CANDIDATE_LOAD_ERROR}
