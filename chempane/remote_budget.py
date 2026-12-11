@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import re
+import struct
 from decimal import Decimal
 
 from mcp.types import CallToolResult, TextContent
@@ -73,16 +74,44 @@ def _number(value: Decimal) -> str:
 _ARITY = {"M": 2, "L": 2, "Q": 4, "C": 6, "Z": 0}
 
 
-def _minify_d(d: str) -> str:
-    """Pfaddaten in relativen Koordinaten, ohne Füllzeichen und ohne wiederholten Befehl.
+def _f32(value: float) -> float:
+    """Auf einfache Genauigkeit gerundet. Summe und Produkt zweier f32-Werte, in double gerechnet
+    und dann gerundet, sind genau das f32-Ergebnis (double hat mehr als 2·24+2 Bit)."""
+    return struct.unpack("f", struct.pack("f", value))[0]
 
-    Die Differenzen werden dezimal gerechnet: aus Zahlen mit einer Nachkommastelle werden
-    wieder Zahlen mit einer, die Punkte bleiben exakt dieselben. Nur das erste M bleibt absolut.
+
+def _browser_number(text: str) -> float:
+    """Die Zahl, die Chromium aus dem Text einer Pfadangabe liest — Ziffer für Ziffer in float
+    (Blink, svg_parser_utilities.cc, GenericParseNumber<float>): ganzzahliger Teil von rechts,
+    Nachkommastellen mit frac *= 0.1f. Exponenten schreibt RDKit nicht; dann gilt kein Ergebnis."""
+    sign = -1.0 if text.startswith("-") else 1.0
+    whole, _, frac_digits = text.lstrip("+-").partition(".")
+    integer, multiplier = 0.0, 1.0
+    for digit in reversed(whole):
+        integer = _f32(integer + _f32(multiplier * int(digit)))
+        multiplier = _f32(multiplier * 10)
+    decimal, frac, tenth = 0.0, 1.0, _f32(0.1)
+    for digit in frac_digits:
+        frac = _f32(frac * tenth)
+        decimal = _f32(decimal + _f32(int(digit) * frac))
+    return _f32(_f32(integer + decimal) * sign)
+
+
+def _minify_d(d: str) -> str:
+    """Pfaddaten ohne Füllzeichen und ohne wiederholten Befehl, wo es geht in relativen Koordinaten.
+
+    Relativ nur, wenn der Browser denselben Punkt erhält (11.12.2026): Chromium liest die Zahlen
+    in float und addiert einen relativen Schritt in float zum aktuellen Punkt. Ein Schritt, dessen
+    Summe auch nur um eine Stelle vom absoluten Wert abweicht, verschiebt eine Kante um einen
+    Bruchteil eines Pixels, und die Kantenglättung weicht ab (gemessen mit nur relativen Schritten:
+    51 Pixel bei einer Zeichnung mit Kürzeln, 9 bei Atorvastatin All H). Solche Segmente bleiben
+    absolut; ui/src/utils/darkMode.e2e.mjs vergleicht roh und kompakt pixelweise.
+    Die Zahlen selbst werden dezimal gerechnet, ohne führende Null und ohne „.0“.
     Implizite Wiederholung nach SVG: nach M folgt L, nach m folgt l. Enthält der Pfad etwas
     anderes als M, L, Q, C, Z (absolut) oder passt die Zerlegung nicht, bleibt er unverändert.
     """
     tokens = _D_TOKEN.findall(d)
-    if "".join(tokens) != re.sub(r"[\s,]+", "", d):
+    if "".join(tokens) != re.sub(r"[\s,]+", "", d) or any("e" in t.lower() for t in tokens if not t.isalpha()):
         return d
     segments: list[tuple[str, list[Decimal]]] = []
     for tok in tokens:
@@ -96,13 +125,14 @@ def _minify_d(d: str) -> str:
             segments[-1][1].append(Decimal(tok))
     out: list[str] = []
     implicit = ""  # Befehl, den SVG für ein weiteres Zahlenpaar annimmt
-    x = y = start_x = start_y = Decimal(0)
+    x = y = start_x = start_y = Decimal(0)  # aktueller Punkt, dezimal
+    fx = fy = start_fx = start_fy = 0.0  # derselbe Punkt, wie der Browser ihn hält
     first = True
     for cmd, numbers in segments:
         arity = _ARITY[cmd]
         if arity == 0:
-            out.append("z")
-            x, y = start_x, start_y
+            out.append("z" if implicit.islower() else "Z")
+            x, y, fx, fy = start_x, start_y, start_fx, start_fy
             implicit = ""
             continue
         if not numbers or len(numbers) % arity:
@@ -110,26 +140,27 @@ def _minify_d(d: str) -> str:
         for i in range(0, len(numbers), arity):
             seg = numbers[i:i + arity]
             this = cmd if i == 0 else ("L" if cmd == "M" else cmd)
-            if first:
-                values, written = seg, this
-            else:
-                values = [v - (x if k % 2 == 0 else y) for k, v in enumerate(seg)]
-                written = this.lower()
-            if written != implicit:
+            absolute = [_number(v) for v in seg]
+            target = [_browser_number(t) for t in absolute]
+            texts, written = absolute, this
+            if not first:
+                relative = [_number(v - (x if k % 2 == 0 else y)) for k, v in enumerate(seg)]
+                reached = [_f32((fx if k % 2 == 0 else fy) + _browser_number(t)) for k, t in enumerate(relative)]
+                if reached == target and len("".join(relative)) <= len("".join(absolute)):
+                    texts, written = relative, this.lower()
+            gap = written == implicit
+            if not gap:
                 out.append(written)
-                gap = False
-            else:
-                gap = True
-            for value in values:
-                text = _number(value)
-                if gap and not text.startswith("-"):
+            for text in texts:
+                # Ohne Trenner geht es nur vor einem Minus oder vor ".5" nach einer Zahl mit Punkt.
+                if gap and not (text.startswith("-") or (text.startswith(".") and "." in out[-1])):
                     out.append(" ")
                 out.append(text)
                 gap = True
-            x, y = seg[-2], seg[-1]
+            x, y, fx, fy = seg[-2], seg[-1], target[-2], target[-1]
             if this == "M":
-                start_x, start_y = x, y
-                implicit = "L" if written == "M" else "l"
+                start_x, start_y, start_fx, start_fy = x, y, fx, fy
+                implicit = "l" if written == "m" else "L"
             else:
                 implicit = written
             first = False
@@ -150,12 +181,17 @@ def _style_parts(style: str) -> dict[str, str] | None:
     return parts
 
 
-def _shared_key(attrs: dict[str, str]) -> str | None:
-    """Der Teil eines Pfads, der auf eine Gruppe wandern darf (Stil + Füllattribute), als Text.
+def _shared_parts(attrs: dict[str, str]) -> tuple[dict[str, str], dict[str, str]] | None:
+    """Was von einem Pfad auf eine Gruppe wandern darf: (style-Teile, Darstellungsattribute).
 
+    Die Form bleibt (11.12.2026): was im style stand, steht im style der Gruppe, ein
+    Darstellungsattribut bleibt Attribut. Das Panel färbt im Dunkelmodus nach genau dieser Form
+    um (ui/src/styles.css: `style*="stroke:#…"` für Bindungen, `fill="#…"` für Atomsymbole,
+    `:is(path, g)` — die Gruppe gibt die neue Farbe an ihre Pfade weiter).
     None: der Pfad trägt etwas, das nicht vererbt wird — er bleibt wie er ist.
     """
-    shared: dict[str, str] = {}
+    style: dict[str, str] = {}
+    plain: dict[str, str] = {}
     for key, value in attrs.items():
         if key in ("d", "class"):
             continue
@@ -163,23 +199,46 @@ def _shared_key(attrs: dict[str, str]) -> str | None:
             parts = _style_parts(value)
             if parts is None:
                 return None
-            shared |= parts
+            style |= parts
         elif key in _INHERITED:
-            shared[key] = value
+            plain[key] = value
         else:
             return None
-    if shared.get("fill") == "none":
-        shared.pop("fill-rule", None)  # ohne Füllung wirkungslos
-    shared = {k: v for k, v in shared.items() if _INITIAL.get(k) != v}
-    return ";".join(f"{k}:{v}" for k, v in shared.items())
+    if style.get("fill", plain.get("fill")) == "none":
+        style.pop("fill-rule", None)  # ohne Füllung wirkungslos
+        plain.pop("fill-rule", None)
+    style = {k: v for k, v in style.items() if _INITIAL.get(k) != v}
+    plain = {k: v for k, v in plain.items() if _INITIAL.get(k) != v}
+    return style, plain
+
+
+def _attr_text(style: dict[str, str], plain: dict[str, str]) -> str:
+    text = f" style='{';'.join(f'{k}:{v}' for k, v in style.items())}'" if style else ""
+    return text + "".join(f" {k}='{v}'" for k, v in plain.items())
+
+
+def _split_colour(style: dict[str, str], plain: dict[str, str]) -> tuple[str, str]:
+    """(Grundstil, Farbe) als Attributtext: Farbe = stroke/fill mit einem #-Wert, in ihrer Form."""
+    def colour(k: str, v: str) -> bool:
+        return k in ("stroke", "fill") and v.startswith("#")
+
+    base = _attr_text({k: v for k, v in style.items() if not colour(k, v)},
+                      {k: v for k, v in plain.items() if not colour(k, v)})
+    tint = _attr_text({k: v for k, v in style.items() if colour(k, v)},
+                      {k: v for k, v in plain.items() if colour(k, v)})
+    return base, tint
 
 
 def compact_svg(svg: str) -> str:
     """Dieselbe Zeichnung in weniger Zeichen.
 
-    - Zeilenumbrüche und Einrückung zwischen und in Tags fallen weg, Pfaddaten werden knapp.
-    - Aufeinanderfolgende Pfade mit gleichem Stil teilen eine Gruppe `<g style=…>`; der Stil
-      verliert die ausdrücklich geschriebenen Anfangswerte. Die Malreihenfolge bleibt.
+    - Zeilenumbrüche und Einrückung zwischen und in Tags fallen weg, Pfaddaten werden knapp
+      (absolute Koordinaten, siehe `_minify_d`).
+    - Aufeinanderfolgende Pfade teilen ihren Stil über Gruppen, in derselben Form wie am Pfad
+      (style bleibt style, Attribut bleibt Attribut — daran hängt die Umfärbung im Dunkelmodus):
+      gleicher Grundstil (Breite, Füllregel …) auf einer äußeren Gruppe, gleiche Farbe darin auf
+      einer inneren Gruppe oder am einzelnen Pfad. Der Stil verliert die ausdrücklich
+      geschriebenen Anfangswerte. Die Malreihenfolge bleibt.
     - Die Klassen `bond-N atom-N` entfallen: das Panel liest sie nicht (Hover und Markierung
       gehen über die Atomliste, ui/src/components/StructureCanvas.jsx).
     Der Kopfkommentar bleibt — dort setzt der Export eine Markierung ein (markedSvg.js).
@@ -190,36 +249,49 @@ def compact_svg(svg: str) -> str:
     svg = re.sub(r"\s*\n\s*", " ", svg)
     out: list[str] = []
     pos = 0
-    group: str | None = None  # Schlüssel der offenen Gruppe
-    pending: list[str] = []  # Pfade der offenen Gruppe
+    run_base: str | None = None  # Grundstil der offenen Folge
+    run: list[tuple[str, str, str]] = []  # (Farbe, ganzer Stil, Pfad ohne Stil) der offenen Folge
 
     def close() -> None:
-        nonlocal group
-        if group is None:
+        nonlocal run_base
+        if run_base is None:
             return
-        if len(pending) == 1 and group:
-            out.append(f"<path {pending[0][6:-2]} style='{group}'/>")
-        elif group:
-            out.append(f"<g style='{group}'>{''.join(pending)}</g>")
+        tints: list[tuple[str, str, list[str]]] = []  # Teilfolgen gleicher Farbe
+        for tint, full, path in run:
+            if tints and tints[-1][0] == tint:
+                tints[-1][2].append(path)
+            else:
+                tints.append((tint, full, [path]))
+
+        def emit(attrs: str, paths: list[str]) -> str:
+            if not attrs:
+                return "".join(paths)
+            if len(paths) == 1:
+                return f"{paths[0][:-2]}{attrs}/>"
+            return f"<g{attrs}>{''.join(paths)}</g>"
+
+        if len(tints) == 1:
+            out.append(emit(tints[0][1], tints[0][2]))
         else:
-            out.extend(pending)
-        pending.clear()
-        group = None
+            out.append(emit(run_base, [emit(tint, paths) for tint, _, paths in tints]))
+        run.clear()
+        run_base = None
 
     for match in _PATH.finditer(svg):
         between = svg[pos:match.start()]
         pos = match.end()
         attrs = {m.group(1): m.group(2) if m.group(2) is not None else m.group(3)
                  for m in _ATTR.finditer(match.group(1))}
-        key = _shared_key(attrs) if "d" in attrs else None
-        if between or key is None or key != group:
+        parts = _shared_parts(attrs) if "d" in attrs else None
+        base, tint = _split_colour(*parts) if parts is not None else ("", "")
+        if between or parts is None or base != run_base:
             close()
             out.append(between)
-        if key is None:
+        if parts is None:
             out.append(match.group(0))
             continue
-        group = key
-        pending.append(f"<path d='{_minify_d(attrs['d'])}'/>")
+        run_base = base
+        run.append((tint, _attr_text(*parts), f"<path d='{_minify_d(attrs['d'])}'/>"))
     close()
     out.append(svg[pos:])
     return "".join(out)

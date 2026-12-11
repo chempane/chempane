@@ -63,7 +63,10 @@
      gezielt dunkeltaugliche Farben; alles andere (Mechanismus-Pfeile,
      UI-Icons) bleibt unberührt, weil nur die RDKit-Syntax gematcht wird:
      Bindungen = inline style 'stroke:#RRGGBB' (braucht !important),
-     Atom-Label-Glyphen = fill-Attribut. */
+     Atom-Label-Glyphen = fill-Attribut. :is(path, g): die gehostete Zeichnung
+     (remote_budget.compact_svg) trägt gleiche Stile auf einer Gruppe, in derselben
+     Form; die Gruppe gibt die neue Farbe an ihre Pfade weiter. :is() aus zwei
+     Typselektoren hat dieselbe Spezifität wie path allein. */
   :root:not([data-theme="light"]) {
     --atom-c: var(--fg);
     --atom-o: #ff7b72;  /* O  #FF0000 → helles Rot */
@@ -75,36 +78,36 @@
     --atom-p: #ffa657;  /* P  #FF7F00 → helles Orange */
     --atom-i: #d2a8ff;  /* I  #A020F0 → helles Violett */
   }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[style*="stroke:#000000"] { stroke: var(--atom-c) !important; }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[fill="#000000"]          { fill: var(--atom-c); }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#000000"] { stroke: var(--atom-c) !important; }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[fill="#000000"]          { fill: var(--atom-c); }
   :root:not([data-theme="light"]) svg:not(.scope-svg svg) text[fill="#000000"]          { fill: var(--atom-c); } /* Fischer/Haworth-Beschriftung */
   /* Kürzel (Boc, Ph, CO2H …) sind Dummy-Atome, RDKit zeichnet sie in #191919 — Label und angrenzende Halbbindung (E16, 10.11.2026). */
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[style*="stroke:#191919"] { stroke: var(--atom-c) !important; }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[fill="#191919"]          { fill: var(--atom-c); }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[style*="stroke:#FF0000"] { stroke: var(--atom-o) !important; }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[fill="#FF0000"]          { fill: var(--atom-o); }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[style*="stroke:#0000FF"] { stroke: var(--atom-n) !important; }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[fill="#0000FF"]          { fill: var(--atom-n); }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[style*="stroke:#CCCC00"] { stroke: var(--atom-s) !important; }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[fill="#CCCC00"]          { fill: var(--atom-s); }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[style*="stroke:#00CC00"] { stroke: var(--atom-cl) !important; }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[fill="#00CC00"]          { fill: var(--atom-cl); }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[style*="stroke:#33CCCC"] { stroke: var(--atom-f) !important; }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[fill="#33CCCC"]          { fill: var(--atom-f); }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[style*="stroke:#A52A2A"] { stroke: var(--atom-br) !important; }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[fill="#A52A2A"]          { fill: var(--atom-br); }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[style*="stroke:#FF7F00"] { stroke: var(--atom-p) !important; }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[fill="#FF7F00"]          { fill: var(--atom-p); }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[style*="stroke:#A020F0"] { stroke: var(--atom-i) !important; }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[fill="#A020F0"]          { fill: var(--atom-i); }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#191919"] { stroke: var(--atom-c) !important; }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[fill="#191919"]          { fill: var(--atom-c); }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#FF0000"] { stroke: var(--atom-o) !important; }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[fill="#FF0000"]          { fill: var(--atom-o); }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#0000FF"] { stroke: var(--atom-n) !important; }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[fill="#0000FF"]          { fill: var(--atom-n); }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#CCCC00"] { stroke: var(--atom-s) !important; }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[fill="#CCCC00"]          { fill: var(--atom-s); }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#00CC00"] { stroke: var(--atom-cl) !important; }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[fill="#00CC00"]          { fill: var(--atom-cl); }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#33CCCC"] { stroke: var(--atom-f) !important; }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[fill="#33CCCC"]          { fill: var(--atom-f); }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#A52A2A"] { stroke: var(--atom-br) !important; }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[fill="#A52A2A"]          { fill: var(--atom-br); }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#FF7F00"] { stroke: var(--atom-p) !important; }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[fill="#FF7F00"]          { fill: var(--atom-p); }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#A020F0"] { stroke: var(--atom-i) !important; }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[fill="#A020F0"]          { fill: var(--atom-i); }
   /* Mechanismus (Etappe 6): RDKits Standardpalette — Br #7F4C19, I #A01EEF —, die Klammern des Übergangszustands
      als stroke-Attribut und die Keilbindung mit fill im style. Nur die Anzeige; die Exportdatei bleibt hell. */
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[stroke="#000000"]          { stroke: var(--atom-c); }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[style*="fill:#000000"]   { fill: var(--atom-c) !important; }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[style*="stroke:#7F4C19"] { stroke: var(--atom-br) !important; }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[fill="#7F4C19"]          { fill: var(--atom-br); }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[style*="stroke:#A01EEF"] { stroke: var(--atom-i) !important; }
-  :root:not([data-theme="light"]) svg:not(.scope-svg svg) path[fill="#A01EEF"]          { fill: var(--atom-i); }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[stroke="#000000"]          { stroke: var(--atom-c); }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[style*="fill:#000000"]   { fill: var(--atom-c) !important; }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#7F4C19"] { stroke: var(--atom-br) !important; }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[fill="#7F4C19"]          { fill: var(--atom-br); }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#A01EEF"] { stroke: var(--atom-i) !important; }
+  :root:not([data-theme="light"]) svg:not(.scope-svg svg) :is(path, g)[fill="#A01EEF"]          { fill: var(--atom-i); }
 }
 
   :root[data-theme="dark"] {
@@ -139,7 +142,10 @@
      gezielt dunkeltaugliche Farben; alles andere (Mechanismus-Pfeile,
      UI-Icons) bleibt unberührt, weil nur die RDKit-Syntax gematcht wird:
      Bindungen = inline style 'stroke:#RRGGBB' (braucht !important),
-     Atom-Label-Glyphen = fill-Attribut. */
+     Atom-Label-Glyphen = fill-Attribut. :is(path, g): die gehostete Zeichnung
+     (remote_budget.compact_svg) trägt gleiche Stile auf einer Gruppe, in derselben
+     Form; die Gruppe gibt die neue Farbe an ihre Pfade weiter. :is() aus zwei
+     Typselektoren hat dieselbe Spezifität wie path allein. */
   :root[data-theme="dark"] {
     --atom-c: var(--fg);
     --atom-o: #ff7b72;  /* O  #FF0000 → helles Rot */
@@ -151,35 +157,35 @@
     --atom-p: #ffa657;  /* P  #FF7F00 → helles Orange */
     --atom-i: #d2a8ff;  /* I  #A020F0 → helles Violett */
   }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[style*="stroke:#000000"] { stroke: var(--atom-c) !important; }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[fill="#000000"]          { fill: var(--atom-c); }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#000000"] { stroke: var(--atom-c) !important; }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[fill="#000000"]          { fill: var(--atom-c); }
   :root[data-theme="dark"] svg:not(.scope-svg svg) text[fill="#000000"]          { fill: var(--atom-c); }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[style*="stroke:#191919"] { stroke: var(--atom-c) !important; }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[fill="#191919"]          { fill: var(--atom-c); }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[style*="stroke:#FF0000"] { stroke: var(--atom-o) !important; }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[fill="#FF0000"]          { fill: var(--atom-o); }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[style*="stroke:#0000FF"] { stroke: var(--atom-n) !important; }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[fill="#0000FF"]          { fill: var(--atom-n); }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[style*="stroke:#CCCC00"] { stroke: var(--atom-s) !important; }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[fill="#CCCC00"]          { fill: var(--atom-s); }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[style*="stroke:#00CC00"] { stroke: var(--atom-cl) !important; }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[fill="#00CC00"]          { fill: var(--atom-cl); }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[style*="stroke:#33CCCC"] { stroke: var(--atom-f) !important; }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[fill="#33CCCC"]          { fill: var(--atom-f); }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[style*="stroke:#A52A2A"] { stroke: var(--atom-br) !important; }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[fill="#A52A2A"]          { fill: var(--atom-br); }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[style*="stroke:#FF7F00"] { stroke: var(--atom-p) !important; }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[fill="#FF7F00"]          { fill: var(--atom-p); }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[style*="stroke:#A020F0"] { stroke: var(--atom-i) !important; }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[fill="#A020F0"]          { fill: var(--atom-i); }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#191919"] { stroke: var(--atom-c) !important; }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[fill="#191919"]          { fill: var(--atom-c); }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#FF0000"] { stroke: var(--atom-o) !important; }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[fill="#FF0000"]          { fill: var(--atom-o); }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#0000FF"] { stroke: var(--atom-n) !important; }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[fill="#0000FF"]          { fill: var(--atom-n); }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#CCCC00"] { stroke: var(--atom-s) !important; }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[fill="#CCCC00"]          { fill: var(--atom-s); }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#00CC00"] { stroke: var(--atom-cl) !important; }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[fill="#00CC00"]          { fill: var(--atom-cl); }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#33CCCC"] { stroke: var(--atom-f) !important; }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[fill="#33CCCC"]          { fill: var(--atom-f); }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#A52A2A"] { stroke: var(--atom-br) !important; }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[fill="#A52A2A"]          { fill: var(--atom-br); }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#FF7F00"] { stroke: var(--atom-p) !important; }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[fill="#FF7F00"]          { fill: var(--atom-p); }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#A020F0"] { stroke: var(--atom-i) !important; }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[fill="#A020F0"]          { fill: var(--atom-i); }
   /* Mechanismus (Etappe 6): RDKits Standardpalette — Br #7F4C19, I #A01EEF —, die Klammern des Übergangszustands
      als stroke-Attribut und die Keilbindung mit fill im style. Nur die Anzeige; die Exportdatei bleibt hell. */
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[stroke="#000000"]          { stroke: var(--atom-c); }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[style*="fill:#000000"]   { fill: var(--atom-c) !important; }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[style*="stroke:#7F4C19"] { stroke: var(--atom-br) !important; }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[fill="#7F4C19"]          { fill: var(--atom-br); }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[style*="stroke:#A01EEF"] { stroke: var(--atom-i) !important; }
-  :root[data-theme="dark"] svg:not(.scope-svg svg) path[fill="#A01EEF"]          { fill: var(--atom-i); }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[stroke="#000000"]          { stroke: var(--atom-c); }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[style*="fill:#000000"]   { fill: var(--atom-c) !important; }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#7F4C19"] { stroke: var(--atom-br) !important; }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[fill="#7F4C19"]          { fill: var(--atom-br); }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[style*="stroke:#A01EEF"] { stroke: var(--atom-i) !important; }
+  :root[data-theme="dark"] svg:not(.scope-svg svg) :is(path, g)[fill="#A01EEF"]          { fill: var(--atom-i); }
 
 
 html, body {

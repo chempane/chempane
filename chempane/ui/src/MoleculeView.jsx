@@ -168,6 +168,9 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
 
   // „2D“: zurück zur Skelettformel — sie steckt im Payload, nichts zu laden. Fehlt sie
   // (gehostet, großes Molekül mit angeforderter Ansicht), holt der Klick sie einmal nach.
+  // Jeder Weg zurück zur Skelettformel läuft hierüber: 2D-Knopf, zweiter Klick auf den gedrückten
+  // Ansichtsknopf (toggleDrawing), 3D aus über der Skelettformel (toggle3d). Fund 11.12.2026: der
+  // zweite Klick ging früher an loadSkeletal vorbei und ließ „No structure available“ stehen.
   function showSkeletal() {
     wanted3d.current = false;
     setShow3d(false);
@@ -206,8 +209,7 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
     wanted3d.current = false;
     setShow3d(false);
     if (shown === next && !was3d) {
-      wantedDrawing.current = "skeletal";
-      setDrawing("skeletal");
+      showSkeletal();
       return;
     }
     wantedDrawing.current = next;
@@ -289,6 +291,11 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
 
   async function toggle3d() {
     if (show3d) {
+      // Darunter liegt die Skelettformel: derselbe Rückweg wie der 2D-Knopf (lädt nach, wenn sie fehlt).
+      if (shown === "skeletal") {
+        showSkeletal();
+        return;
+      }
       wanted3d.current = false;
       setShow3d(false);
       return;

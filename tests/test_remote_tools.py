@@ -513,7 +513,7 @@ def test_stereo_varianten_passen_in_ein_stueck(modus, fall):
 @pytest.mark.parametrize("modus", ["ohne Schalter", "all"])
 def test_pentose_behaelt_alle_acht_vorschaubilder(modus):
     """Seit der kompakten Zeichnung (remote_budget.compact_svg) passen 8 Bilder einer Aldopentose
-    in ein Stück (88.644 Zeichen, gemessen 11.12.2026); vorher fielen alle weg."""
+    in ein Stück (97.210 Zeichen, gemessen 11.12.2026); vorher fielen alle weg."""
     server = create_remote_server() if modus == "ohne Schalter" else create_remote_server(("all",))
     result = asyncio.run(server.call_tool(
         "generate_molecule", {"name_or_smiles": "OCC(O)C(O)C(O)C=O", "stereo_variants": True}))

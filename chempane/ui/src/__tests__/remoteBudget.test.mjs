@@ -146,3 +146,54 @@ test("eine verkleinerte Ansicht trägt ihren Hinweis mit", async () => {
     unmount();
   }
 });
+
+// Fund 11.12.2026: Ein zweiter Klick auf den gedrückten Ansichtsknopf führt zur Skelettformel
+// zurück. Fehlt sie (Stufe „Skelettformel per Klick“), muss dieser Weg sie genauso nachladen wie
+// der 2D-Knopf — sonst steht „No structure available“ da und der Server wird nie gefragt.
+test("Abwählen der angeforderten Ansicht holt die fehlende Skelettformel nach", async () => {
+  const { container, calls, unmount } = mount(OHNE_2D, async () => result({ ...REMOTE, initialView: "", viewSvg: "" }));
+  try {
+    assert.equal(drawing(container)?.getAttribute("data-test"), "all-h");
+    await click(buttonByText(container, "All H"));
+    await settle();
+    assert.deepEqual(calls.map((c) => c.arguments), [VIEW_REQUEST], "der Rückweg fragt ohne view= nach");
+    assert.ok(drawing(container), "Skelettformel nach dem Abwählen sichtbar");
+    assert.notEqual(drawing(container).getAttribute("data-test"), "all-h");
+    assert.doesNotMatch(textOf(container), /No structure available/);
+  } finally {
+    unmount();
+  }
+});
+
+const CONFORMER = {
+  type: "molecule3d", name: "Aspirin",
+  atoms: [{ symbol: "C", x: 0, y: 0, z: 0 }, { symbol: "O", x: 1.2, y: 0, z: 0 }],
+  bonds: [{ a: 0, b: 1, order: 2 }],
+  files: {},
+};
+
+test("scheitert das Nachladen, holt der Weg aus 3D zurück zur Skelettformel sie erneut", async () => {
+  let skeletalCalls = 0;
+  const data = { ...OHNE_2D, remoteTools: ["generate_molecule", "generate_3d"] };
+  const { container, calls, unmount } = mount(data, async (req) => {
+    if (req.name === "generate_3d") return result(CONFORMER);
+    skeletalCalls += 1;
+    if (skeletalCalls === 1) throw new Error("Netz weg");
+    return result({ ...REMOTE, initialView: "", viewSvg: "" });
+  });
+  try {
+    await click(buttonByText(container, "2D"));
+    await settle();
+    assert.match(textOf(container), /could not be loaded/, "der erste Versuch scheitert sichtbar");
+    await click(buttonByText(container, "3D"));
+    await settle();
+    await click(buttonByText(container, "3D"));
+    await settle();
+    assert.equal(skeletalCalls, 2, "zurück aus 3D fragt erneut nach der Skelettformel");
+    assert.deepEqual(calls.filter((c) => c.name === "generate_molecule").map((c) => c.arguments), [VIEW_REQUEST, VIEW_REQUEST]);
+    assert.ok(drawing(container), "Skelettformel sichtbar");
+    assert.doesNotMatch(textOf(container), /No structure available|could not be loaded/);
+  } finally {
+    unmount();
+  }
+});

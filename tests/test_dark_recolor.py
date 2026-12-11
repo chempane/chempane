@@ -19,7 +19,11 @@ from chempane.generator import generate_2d
 from chempane.render_style import condense_groups
 from chempane.svg_renderer import render_svg
 
-CSS = (Path(__file__).parent.parent / "chempane" / "ui" / "src" / "styles.css").read_text()
+# Seit 11.12.2026 zielen die Regeln auf `:is(path, g)` (gruppierte gehostete Zeichnung,
+# remote_budget.compact_svg; tests/test_remote_dunkel.py). Für die Pfad-Prüfung hier zählt
+# der path-Zweig — :is() aus zwei Typselektoren trifft einen Pfad wie path allein.
+CSS = (Path(__file__).parent.parent / "chempane" / "ui" / "src" / "styles.css").read_text().replace(
+    ":is(path, g)[", "path[")
 
 # Zwei Dunkel-Varianten: Systemschema (Media-Query) und Host-Schalter data-theme.
 # Seit Etappe 1 (16.11.2026) ist nur noch Scope ausgenommen: der Strukturvergleich

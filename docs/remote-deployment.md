@@ -113,9 +113,14 @@ result is one piece of at most 110,000 characters, measured like `tests/test_res
 (`chempane/remote_budget.py`, `tests/test_remote_size.py`). The server takes the first step that fits:
 
 1. **Full, in fewer characters.** The text block is compact JSON. The SVG drops line breaks and the
-   unused `bond-N atom-N` classes, writes path data in relative coordinates (computed in decimal, so
-   every point stays the same) and lets consecutive paths of the same style share one group. Atom
-   coordinates are rounded to 0.1, the precision of the drawing.
+   unused `bond-N atom-N` classes and writes shorter path data: a step is relative only where the
+   browser, which reads path numbers in single precision, lands on exactly the same point as with
+   the absolute value; otherwise it stays absolute. Consecutive paths share their style through
+   groups (common width on an outer group, common colour on an inner group or the path), in the
+   same form as before — a `style` stays a `style`, a `fill` attribute stays an attribute — because
+   the panel's dark mode recolours by that form. Atom coordinates are rounded to 0.1, the precision
+   of the drawing. `chempane/ui/src/utils/darkMode.e2e.mjs` renders raw and compact drawings in
+   Chromium with the panel CSS, light and dark, and expects 0 differing pixels.
 2. **Skeletal formula on click.** If a view was requested (`view="all_h"` …), the skeletal drawing
    behind it is left out; the panel's 2D button fetches it through `viewRequest`.
 3. **Without atom lists.** The picture is complete, but hovering atoms and marking functional groups
@@ -125,10 +130,12 @@ result is one piece of at most 110,000 characters, measured like `tests/test_res
 5. **Refusal** with the size and what helps: a smaller molecule, another view, or the local server.
 
 Stereo and isomer pick lists keep their preview pictures when all of them fit, otherwise none
-(the isomers themselves always go out). Measured on 11.12.2026: aspirin 23,581 → 10,266 characters,
-atorvastatin with All H 157,172 → 57,152, vancomycin 206,184 → 75,642 (all full); a 200-atom alkane
-with All H shows the skeletal formula instead; 200 heavy atoms with a heteroatom at every other
-position is refused (272,592 characters even when compact).
+(the isomers themselves always go out). Measured on 11.12.2026 (HTTP body, server without switch):
+aspirin 23,581 → 10,106 characters, atorvastatin with All H 157,172 → 57,994, vancomycin
+206,184 → 77,560 (all full), the eight previews of an aldopentose 97,210; a 200-atom alkane with
+All H shows the skeletal formula instead; 200 heavy atoms with a heteroatom at every other position
+is refused (210,186 characters even when compact), and so are the two 495-character test inputs
+with charges and isotope labels.
 
 ## Data flow (privacy summary)
 
