@@ -151,3 +151,16 @@ uv run pytest tests/test_remote_server.py tests/test_remote_freeze.py tests/test
 npm --prefix chempane/ui run test:remote        # without the switch
 npm --prefix chempane/ui run test:remote:tools  # CHEMPANE_REMOTE_TOOLS=all, every tool once in the panel
 ```
+
+## Monitoring
+
+`.github/workflows/server-waechter.yml` checks the hosted server every 15 minutes with
+`scripts/server_waechter.py`: `GET /healthz` must return 200, an MCP `initialize` on `POST /mcp` must
+return 200 with a `serverInfo.name`, and `tools/list` must contain `generate_molecule`. `/healthz` alone
+is not enough, because it stays at 200 while `/mcp` refuses requests with `429 daily_limit_reached`.
+Each check is retried twice before it counts as failed; `429 daily_limit_reached` and
+`429 rate_limit_exceeded` are reported as separate states. A failure opens one GitHub issue with the
+label `server-waechter` (state, failed check, HTTP status, time in UTC, no response bodies). The issue gets
+a comment only when the state changes and closes itself after the next successful check. The check runs
+from a GitHub IP, so it does not see whether the shared limit for Claude's egress network is full.
+Run it by hand with `python3 scripts/server_waechter.py https://mcp.chempane.com`.

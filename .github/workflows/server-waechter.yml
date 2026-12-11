@@ -1,0 +1,127 @@
+name: Server-Wächter
+
+# Alle 15 Minuten: Antwortet der gehostete Server unter https://mcp.chempane.com? Drei Proben in
+# `scripts/server_waechter.py`: GET /healthz → 200, POST /mcp `initialize` → 200 mit serverInfo.name,
+# `tools/list` enthält generate_molecule. /healthz allein reicht nicht: es meldet 200, auch wenn /mcp wegen
+# des Tagesdeckels mit 429 abweist (gemessen 11.12.2026). Jede Probe wird zweimal wiederholt, bevor sie als
+# Fehler zählt; 429 daily_limit_reached und 429 rate_limit_exceeded sind eigene Zustände.
+#
+# Meldung: höchstens ein offenes Issue mit dem Label `server-waechter`. Ein Kommentar nur, wenn sich der
+# Zustand (Zustand, Probe, Statuscode) ändert — sonst wären es bis zu 96 Mails am Tag. Antwortet der Server
+# wieder, schließt sich das Issue mit einem Satz. Im Issue stehen nur Werte aus festen Listen und Zahlen,
+# nie ein Antwortkörper (er könnte Nutzerdaten enthalten); das Skript gibt keinen aus.
+#
+# Grenzen, die man kennen muss:
+# - GitHub schaltet geplante Workflows in öffentlichen Repos nach 60 Tagen ohne Repo-Aktivität ab;
+#   dann meldet hier niemand mehr etwas, bis der Workflow wieder eingeschaltet ist.
+# - Cron-Starts können sich um Minuten verzögern oder bei hoher Last ganz ausfallen; das ist ein
+#   Frühwarnsystem, keine Verfügbarkeitsmessung.
+# - Die Probe kommt von einer GitHub-IP, nicht über Anthropics Egress-Netz. Ob das gemeinsame Limit der
+#   Claude-Nutzer (CHEMPANE_REMOTE_SHARED_RATE_LIMIT) voll ist, sieht sie nicht — nur den Tagesdeckel,
+#   der für alle zusammen gilt, und das eigene Rate-Limit.
+# - Drei Anfragen je Lauf, 288 am Tag: sie zählen mit auf den Tagesdeckel (Standard 50.000).
+#
+# Sicherheit: ein Job ohne Modell und ohne Secrets, nur `contents: read` (Checkout) und `issues: write`.
+# Werte aus dem Skript gehen über `env` in die Shell, nie über `${{ }}` in den Skripttext.
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: server-waechter
+  cancel-in-progress: false
+
+env:
+  SERVER_URL: https://mcp.chempane.com
+  TITEL: "Hosted server check failing"
+  LABEL: server-waechter
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Server prüfen
+        id: probe
+        run: |
+          set +e
+          python3 scripts/server_waechter.py "$SERVER_URL" --timeout 15 --pause 5 > probe.txt
+          rc=$?
+          set -e
+          cat probe.txt
+          # 0 = gesund, 3 = Problem gemeldet; alles andere ist ein Fehler des Skripts selbst
+          if [ "$rc" != 0 ] && [ "$rc" != 3 ]; then exit "$rc"; fi
+          # Nur bekannte Schlüssel weiterreichen; die Werte stammen aus festen Listen im Skript.
+          grep -E '^(state|check|status|checked_at|marke)=[A-Za-z0-9_:.-]*$' probe.txt >> "$GITHUB_OUTPUT"
+
+      - name: Issue anlegen, nachführen oder schließen
+        env:
+          STATE: ${{ steps.probe.outputs.state }}
+          CHECK: ${{ steps.probe.outputs.check }}
+          STATUS: ${{ steps.probe.outputs.status }}
+          CHECKED_AT: ${{ steps.probe.outputs.checked_at }}
+          MARKE: ${{ steps.probe.outputs.marke }}
+        run: |
+          gh label create "$LABEL" --color b60205 --description "Hosted server health check" 2>/dev/null || true
+          nr=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number // empty')
+
+          if [ "$STATE" = ok ]; then
+            if [ -n "$nr" ]; then
+              gh issue close "$nr" --comment "The hosted server answered all three checks again at $CHECKED_AT."
+            fi
+            exit 0
+          fi
+          if [ -z "$STATE" ] || [ -z "$MARKE" ]; then echo "::error::Die Probe hat keinen Zustand geliefert."; exit 1; fi
+
+          case "$CHECK" in
+            healthz)    probe="\`GET /healthz\` (expects 200)" ;;
+            initialize) probe="\`POST /mcp\` with an MCP \`initialize\` request (expects 200 and \`serverInfo.name\`)" ;;
+            tools_list) probe="\`POST /mcp\` with \`tools/list\` (expects \`generate_molecule\` in the list)" ;;
+            *)          probe="unknown check" ;;
+          esac
+          case "$STATE" in
+            daily_limit_reached) zustand="Daily request limit reached (429 \`daily_limit_reached\`). The server refuses MCP requests from all clients until the 24-hour window frees up." ;;
+            rate_limit_exceeded) zustand="Rate limit exceeded (429 \`rate_limit_exceeded\`) for the checking client." ;;
+            http_error)          zustand="Unexpected HTTP status." ;;
+            timeout)             zustand="No response within 15 seconds." ;;
+            unreachable)         zustand="Connection failed (DNS, TLS or refused connection)." ;;
+            invalid_response)    zustand="The response was not the expected JSON." ;;
+            tool_missing)        zustand="\`tools/list\` answered, but \`generate_molecule\` is missing." ;;
+            *)                   zustand="Unknown state." ;;
+          esac
+
+          {
+            echo "<!-- $MARKE -->"
+            echo "The scheduled check of $SERVER_URL failed."
+            echo
+            echo "- State: \`$STATE\` — $zustand"
+            echo "- Failed check: $probe"
+            echo "- HTTP status: ${STATUS:-none}"
+            echo "- Checked at: $CHECKED_AT (UTC)"
+            echo "- Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            echo "Each check was retried twice before it counted as failed (429 responses are not retried). Response bodies are not included. This issue closes after the next successful check."
+          } > body.md
+
+          if [ -z "$nr" ]; then
+            gh issue create --title "$TITEL" --label "$LABEL" --body-file body.md
+          elif ! gh issue view "$nr" --json body --jq .body | grep -qF "<!-- $MARKE -->"; then
+            gh issue edit "$nr" --body-file body.md
+            gh issue comment "$nr" --body "State changed at $CHECKED_AT: \`$STATE\` on check \`$CHECK\`, HTTP status ${STATUS:-none}."
+          else
+            echo "Zustand unverändert, kein neuer Kommentar."
+          fi
