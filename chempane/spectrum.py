@@ -28,6 +28,7 @@ from matplotlib import rc_context  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 
 from chempane.ph_plots import safe_text  # noqa: E402
+from chempane.plot_lock import serial  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -315,6 +316,7 @@ def _apex(
     return p.position, p.intensity, p.intensity > 0
 
 
+@serial
 def _build_figure(
     spectrum_type: str,
     peaks: Sequence[Mapping],
@@ -545,6 +547,7 @@ def _spread_overlapping_labels(fig: Figure, ax, placed: list) -> None:
                 start += width + LABEL_GAP_PX
 
 
+@serial
 def render_spectrum_png(
     spectrum_type: str,
     peaks: Sequence[Mapping],
@@ -558,6 +561,7 @@ def render_spectrum_png(
     return buf.getvalue()
 
 
+@serial
 def render_spectrum_svg(
     spectrum_type: str,
     peaks: Sequence[Mapping],

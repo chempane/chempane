@@ -26,6 +26,7 @@ from matplotlib import rc_context  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 
 from chempane.ph_core import alpha_fractions, exact_ph  # noqa: E402,F401
+from chempane.plot_lock import serial  # noqa: E402
 
 FIGSIZE = (10.0, 6.5)
 DPI = 150
@@ -43,6 +44,7 @@ class TitrationCurve:
     eq_volumes_ml: list[float]
 
 
+@serial
 def safe_text(text: str) -> str:
     """Nutzertext für matplotlib: unparsbarer Mathtext wird wörtlich gesetzt.
 
@@ -87,6 +89,7 @@ def titration_curve(
     return TitrationCurve(volumes, phs, eq_volumes)
 
 
+@serial
 def build_titration_figure(
     pka_values: Sequence[float],
     c_acid: float,
@@ -182,6 +185,7 @@ def _default_species_labels(n: int) -> list[str]:
     return labels
 
 
+@serial
 def build_species_figure(
     pka_values: Sequence[float],
     labels: Sequence[str] | None = None,
@@ -237,17 +241,21 @@ def _fig_svg(fig: Figure) -> str:
     return buf.getvalue().decode("utf-8")
 
 
+@serial
 def render_titration_png(**kwargs) -> bytes:
     return _fig_png(build_titration_figure(**kwargs))
 
 
+@serial
 def render_titration_svg(**kwargs) -> str:
     return _fig_svg(build_titration_figure(**kwargs))
 
 
+@serial
 def render_species_png(pka_values, labels=None, title="") -> bytes:
     return _fig_png(build_species_figure(pka_values, labels, title))
 
 
+@serial
 def render_species_svg(pka_values, labels=None, title="") -> str:
     return _fig_svg(build_species_figure(pka_values, labels, title))

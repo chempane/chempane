@@ -23,6 +23,7 @@ from chempane.ph_plots import (  # noqa: E402
     _fig_svg,
     safe_text,
 )
+from chempane.plot_lock import serial  # noqa: E402
 
 ORAL = "#1f77b4"
 IV = "#d62728"
@@ -47,6 +48,7 @@ def pk_plan(ke: float, tau: float | None, ka: float | None) -> tuple[int, float]
     return 1, dauer
 
 
+@serial
 def build_pk_figure(
     dose: float,
     vd: float,
@@ -101,6 +103,7 @@ def build_pk_figure(
     return fig
 
 
+@serial
 def build_dose_response_figure(
     ec50: float,
     unit: str = "nM",
@@ -146,17 +149,21 @@ def build_dose_response_figure(
     return fig
 
 
+@serial
 def render_pk_png(**kwargs) -> bytes:
     return _fig_png(build_pk_figure(**kwargs))
 
 
+@serial
 def render_pk_svg(**kwargs) -> str:
     return _fig_svg(build_pk_figure(**kwargs))
 
 
+@serial
 def render_dose_response_png(**kwargs) -> bytes:
     return _fig_png(build_dose_response_figure(**kwargs))
 
 
+@serial
 def render_dose_response_svg(**kwargs) -> str:
     return _fig_svg(build_dose_response_figure(**kwargs))

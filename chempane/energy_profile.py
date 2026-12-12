@@ -47,6 +47,7 @@ matplotlib.use("Agg")
 from matplotlib.figure import Figure  # noqa: E402
 
 from chempane.ph_plots import FIGSIZE, _fig_png, _fig_svg, safe_text  # noqa: E402
+from chempane.plot_lock import serial  # noqa: E402
 
 CURVE = "#1a1a1a"
 CATALYZED = "#2ca02c"
@@ -205,6 +206,7 @@ def _is_ts(i: int) -> bool:
     return i % 2 == 1
 
 
+@serial
 def build_figure(
     energies: list[float],
     labels: list[str],
@@ -389,9 +391,11 @@ def template_kwargs(template: str) -> dict:
     }
 
 
+@serial
 def render_png(**kwargs) -> bytes:
     return _fig_png(build_figure(**kwargs))
 
 
+@serial
 def render_svg(**kwargs) -> str:
     return _fig_svg(build_figure(**kwargs))

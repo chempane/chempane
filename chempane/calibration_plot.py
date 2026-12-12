@@ -13,12 +13,14 @@ from matplotlib.figure import Figure
 
 from chempane.calibration import format_number
 from chempane.ph_plots import DPI, FIGSIZE, _fig_png, _fig_svg, safe_text  # noqa: F401
+from chempane.plot_lock import serial  # noqa: E402
 
 POINT_COLOR = "#1f77b4"
 LINE_COLOR = "#1a1a1a"
 UNKNOWN_COLOR = "#d62728"
 
 
+@serial
 def build_figure(
     regression: dict,
     unknowns: Sequence[dict] = (),
@@ -148,9 +150,11 @@ def _place_sample_labels(fig, ax, regression, x, y, line_x, labels) -> None:
             put(text, conc, sig, *candidates[0])
 
 
+@serial
 def render_png(**kwargs) -> bytes:
     return _fig_png(build_figure(**kwargs))
 
 
+@serial
 def render_svg(**kwargs) -> str:
     return _fig_svg(build_figure(**kwargs))

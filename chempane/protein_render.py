@@ -42,6 +42,7 @@ from matplotlib.patches import Patch  # noqa: E402
 
 from chempane import protein_cartoon as pc  # noqa: E402
 from chempane.ph_plots import safe_text  # noqa: E402
+from chempane.plot_lock import serial  # noqa: E402
 from chempane.protein_view import (  # noqa: E402,F401 — Wiederexport für Aufrufer
     CHAIN_PALETTE,
     View,
@@ -425,6 +426,7 @@ def _label_boxes(view: View, cloud: np.ndarray, pts_per_a: float):
     return labels
 
 
+@serial
 def build_protein_figure(
     view: View,
     title: str,
@@ -589,6 +591,7 @@ def _compact_svg(text: str) -> str:
     return re.sub(r'<path d="([^"]*)" style="([^"]*)"', path, text)
 
 
+@serial
 def render_protein_png(view: View, title: str, subtitle: str = "", citation: str = "",
                        color_by: str = "", dpi: int = 200) -> bytes:
     with _rc():
@@ -599,6 +602,7 @@ def render_protein_png(view: View, title: str, subtitle: str = "", citation: str
     return buf.getvalue()
 
 
+@serial
 def render_protein_svg(view: View, title: str, subtitle: str = "", citation: str = "",
                        color_by: str = "") -> str:
     with _rc():

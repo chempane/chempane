@@ -40,6 +40,7 @@ from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Circle, Ellipse, Patch, Polygon, Rectangle  # noqa: E402
 
 from chempane.ph_plots import safe_text  # noqa: E402
+from chempane.plot_lock import serial  # noqa: E402
 
 DEFAULT_TITLE = "IgG antibody — schematic (IgG1)"
 FIGSIZE = (7.0, 7.0)
@@ -169,6 +170,7 @@ def _fab_box(ax, arm):
     return corners
 
 
+@serial
 def build_igg_figure(title: str = "", subtitle: str = "") -> Figure:
     """Baut die Figur des IgG1-Schemas (7 × 7 Zoll, weißer Hintergrund)."""
     fig = Figure(figsize=FIGSIZE, dpi=100, facecolor="white")
@@ -278,6 +280,7 @@ def _svg_bytes(fig: Figure) -> str:
     return buf.getvalue().decode("utf-8")
 
 
+@serial
 def render_igg_png(title: str = "", subtitle: str = "", dpi: int = 200) -> bytes:
     """PNG-Bytes des IgG1-Schemas."""
     buf = io.BytesIO()
@@ -286,6 +289,7 @@ def render_igg_png(title: str = "", subtitle: str = "", dpi: int = 200) -> bytes
     return buf.getvalue()
 
 
+@serial
 def render_igg_svg(title: str = "", subtitle: str = "") -> str:
     """SVG-Text des IgG1-Schemas, deterministisch."""
     return _svg_bytes(build_igg_figure(title, subtitle))

@@ -31,6 +31,7 @@ from matplotlib.figure import Figure  # noqa: E402
 from matplotlib.patches import Ellipse, Rectangle  # noqa: E402
 
 from chempane.ph_plots import safe_text  # noqa: E402
+from chempane.plot_lock import serial  # noqa: E402
 
 # Plattenkoordinaten: x = Bahnindex (1, 2, 3 …), y = Rf.
 START_Y = 0.0
@@ -211,6 +212,7 @@ def _caption(solvent: str, detection: str) -> str:
     return "  ·  ".join(parts)
 
 
+@serial
 def build_figure(
     lanes: Sequence[Mapping],
     title: str = "",
@@ -303,6 +305,7 @@ def build_figure(
     return fig
 
 
+@serial
 def render_tlc_png(
     lanes: Sequence[Mapping],
     title: str = "",
@@ -317,6 +320,7 @@ def render_tlc_png(
     return buf.getvalue()
 
 
+@serial
 def render_tlc_svg(
     lanes: Sequence[Mapping],
     title: str = "",

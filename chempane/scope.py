@@ -69,6 +69,7 @@ from chempane.image_export import (
     render_reaction_png,
     render_reaction_svg,
 )
+from chempane.plot_lock import serial  # noqa: E402
 from chempane.render_style import apply_style, get_style
 from chempane.svg_renderer import BOND_LINE_WIDTH
 
@@ -546,6 +547,7 @@ def _font(size: int, bold: bool = False):
     return ImageFont.truetype(path, size=size)
 
 
+@serial
 def render_scope_png(
     items: Sequence[ScopeItem],
     columns: int = 0,
@@ -656,6 +658,7 @@ def _svg_text(
     )
 
 
+@serial
 def render_scope_svg(
     items: Sequence[ScopeItem],
     columns: int = 0,
