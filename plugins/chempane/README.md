@@ -1,10 +1,10 @@
 # chempane
 
-chempane draws publication-style 2D chemical structures directly inside Claude. The plugin connects to the hosted read-only MCP server at `https://mcp.chempane.com/mcp`, backed by RDKit, and renders interactive skeletal structures with highlighted functional groups, molecular formula, molar mass, projection views (all-H, Fischer, Haworth, chair) and a Study mode.
+chempane draws publication-style 2D chemical structures directly inside Claude. The plugin connects to the hosted read-only MCP server at `https://mcp.chempane.com/mcp`, backed by RDKit, and renders interactive skeletal structures with highlighted functional groups, molecular formula, molar mass, projection views (all-H, Fischer, Haworth, chair) and a Study mode. The same server draws reaction schemes, energy profiles and lab graphics from your own numbers (titration curves, species distributions, schematic spectra, TLC plates, calibration lines, concentration-time and dose-response curves) and does lab calculations with the working shown (solutions, pH and buffers, content determinations, one-compartment pharmacokinetics).
 
 ## Use it
 
-Ask Claude to draw a compound by its English or IUPAC name, or paste a SMILES string. The structure appears in the conversation as an interactive panel: select a functional group to see where it sits in the molecule, ask for a Fischer, Haworth or chair view where the compound has one, or open Study mode to test yourself on the name and the groups. The plugin needs no account, no sign-in and no key.
+Ask Claude to draw a compound by its English or IUPAC name, or paste a SMILES string. The structure appears in the conversation as an interactive panel: select a functional group to see where it sits in the molecule, ask for a Fischer, Haworth or chair view where the compound has one, or open Study mode to test yourself on the name and the groups. For a reaction scheme, name the reactants and products. For a curve, a plate or a calculation, give the numbers you have (pKa values, Rf values, standards and signals, dose and half-life); the figure appears as a panel, a calculation as text with every step. The plugin needs no account, no sign-in and no key.
 
 ## Example prompts
 
@@ -12,11 +12,15 @@ Ask Claude to draw a compound by its English or IUPAC name, or paste a SMILES st
 2. *"Draw aspirin and highlight its ester group."*
 3. *"Draw the molecule from this SMILES string: CC(=O)Nc1ccc(O)cc1"*
 4. *"Show beta-D-glucose as a Haworth projection."*
+5. *"Draw the esterification of acetic acid with ethanol as a reaction scheme."*
+6. *"Plot the titration curve of 25 mL 0.1 mol/L acetic acid (pKa 4.76) with 0.1 mol/L NaOH."*
+7. *"Draw a TLC plate with three lanes: acid at Rf 0.3, reaction mixture at Rf 0.65 and a co-spot."*
+8. *"How much NaOH do I weigh out for 250 mL of a 0.1 mol/L solution? Show the working."*
 
 ## Data flow & privacy
 
 - **Remote endpoint:** The plugin connects to `https://mcp.chempane.com/mcp` (hosted on Fly.io in Frankfurt, Germany, and reached through Cloudflare as a reverse proxy). It is read-only and writes no files on your computer.
-- **What is sent:** Only the tool call arguments (the compound name or SMILES string, an optional label and display options). It never receives your conversation, your files or your account details.
+- **What is sent:** Only the tool call arguments: the compound name or SMILES string with an optional label and display options, and for the other tools the numbers, labels, titles, conditions and formulas you give, including short texts such as a mobile phase or an indicator name. A reaction scheme and the spectrum prediction also receive compound names or SMILES strings. It never receives your conversation, your files or your account details.
 - **Typed structures stay on the server:** A SMILES or InChI string you provide is parsed, laid out and rendered in memory on the server and sent to no external database.
 - **Compound names:** Systematic names are read on the server first. To look a name up or to cross-check that reading, the name can be sent to `pubchem.ncbi.nlm.nih.gov` (PubChem, U.S. NIH) and `cactus.nci.nih.gov` (NCI Chemical Identifier Resolver). To recognise protein and enzyme names, which the server does not draw, the name can also be sent to `rest.uniprot.org` (UniProt).
 - **No storage, no tracking:** The server keeps no database, no user accounts, no cookies and no drawing history. Recently resolved names are kept in server memory (up to 512) for at most 24 hours; older entries are removed with the next request, and all of them when the server restarts. Full details: [privacy policy](https://mcp.chempane.com/privacy).

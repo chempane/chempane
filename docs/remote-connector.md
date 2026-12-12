@@ -1,6 +1,7 @@
 # chempane as a connector in Claude
 
-The hosted chempane connector draws chemical structures inside a Claude conversation. It needs no
+The hosted chempane connector draws chemical structures, reaction schemes and lab graphics inside a Claude
+conversation and does lab calculations with the working shown. It needs no
 installation, no account and no API key. For the local server with all tools, see the
 [README](../README.md).
 
@@ -29,13 +30,38 @@ Claude calls the tool **Draw a structure** and shows a panel with the 2D structu
 and molar mass. Select a functional-group chip to highlight the group in the drawing. The **Study** tab
 hides the name so you can quiz yourself, and the buttons under the structure continue the conversation.
 
+The other tools work from what you give them:
+
+- `Draw the esterification of acetic acid with ethanol as a reaction scheme.`
+- `Draw an energy profile: reactants 0, transition state 85, products -40 kJ/mol.`
+- `Plot the titration curve of 25 mL 0.1 mol/L acetic acid (pKa 4.76) with 0.1 mol/L NaOH.`
+- `Draw a TLC plate with three lanes: acid at Rf 0.3, reaction mixture at Rf 0.65 and a co-spot.`
+- `Which IR bands should aspirin show?`
+- `How much NaOH do I weigh out for 250 mL of a 0.1 mol/L solution? Show the working.`
+
+## Tools
+
+| Area | Tools |
+|---|---|
+| Draw | Draw a structure · Draw a reaction scheme |
+| Lab graphics | Draw an energy profile · Plot a titration curve · Plot a species distribution · Draw a spectrum · Draw a TLC plate · Plot a calibration curve · Plot a concentration-time curve · Plot a dose-response curve |
+| Look up | Predict IR bands and NMR signals |
+| Calculate | Calculate a pH · Calculate a solution · Calculate a content · Calculate pharmacokinetics |
+
+Figures appear as a panel in the conversation; predictions and calculations come back as text with
+every step.
+
 ## What it does and does not do
 
-- One tool, read-only: it draws one compound per call and writes no files on your computer.
+- Fifteen tools, all read-only: nothing is written to your computer and no file is exported.
 - Compound names should be English or IUPAC; Claude translates other languages before calling.
-- Structures above 200 heavy atoms are refused.
-- The hosted connector has no 3D viewer, reactions, lab graphics, calculations or Anki export yet.
-  Those are in the local server.
+- Structures above 200 heavy atoms are refused. The other tools have limits per call as well
+  (for example 6 species in a reaction, 6 lanes on a TLC plate, 20 peaks in a spectrum); a request
+  above a limit is refused with a message, never cut.
+- Spectra, plates and curves are drawn from the numbers you give (an energy profile also from a
+  schematic template without numbers). The server measures nothing and looks up no spectra.
+- The hosted connector has no 3D viewer, mechanisms, side-by-side comparison, database lookup,
+  proteins, file export or Anki export. Those are in the local server.
 
 ## Limits
 
