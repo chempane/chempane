@@ -787,3 +787,37 @@ def test_http_liefert_die_werkzeuge_aus_der_konfiguration():
     with TestClient(create_remote_app(RemoteConfig())) as client:
         antwort = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, headers=headers)
         assert [t["name"] for t in antwort.json()["result"]["tools"]] == ["generate_molecule"]
+
+
+def test_beschriftungen_gehen_bereinigt_in_die_zeichnung(alle):
+    """Die Längengrenze prüft den bereinigten Text, also muss auch der bereinigte gezeichnet werden."""
+    polster = " " * 1000
+    tlc = asyncio.run(alle.call_tool("generate_tlc", {
+        "lanes": [{"name": polster + "SM", "spots": [{"rf": 0.4, "label": polster + "A"}]}]}))
+    lane = tlc.structured_content["lanes"][0]
+    assert lane["name"] == "SM" and lane["spots"][0]["label"] == "A"
+
+    def spektrum(label):
+        return asyncio.run(alle.call_tool("generate_spectrum", {
+            "spectrum_type": "ir", "peaks": [{"position": 1700, "label": label}]})).structured_content
+
+    def gleich(a, b):
+        # matplotlib vergibt je Lauf andere clipPath-Kennungen gleicher Länge.
+        return len(a["svg"]) == len(b["svg"]) and {**a, "svg": ""} == {**b, "svg": ""}
+
+    assert gleich(spektrum(polster + "C=O"), spektrum("C=O"))
+
+    def titration(name):
+        return asyncio.run(alle.call_tool("generate_titration_curve", {
+            "substance": "acetic acid", "pka_values": [4.76], "c_acid": 0.1, "v_acid_ml": 25,
+            "c_titrant": 0.1, "indicator": {"name": name, "ph_range": [8.2, 10.0]}})).structured_content
+
+    assert gleich(titration(polster + "phenolphthalein"), titration("phenolphthalein"))
+
+
+def test_karl_fischer_beschreibung_nennt_den_titer(alle):
+    """water_kf braucht titer_mg_per_ml, nicht titrant_concentration."""
+    tools = {t.name: t for t in asyncio.run(alle.list_tools())}
+    text = tools["calculate_content"].description
+    kf = text[text.index('"water_kf"'):]
+    assert "titer_mg_per_ml" in kf.split("weights_mg is in mg")[0]

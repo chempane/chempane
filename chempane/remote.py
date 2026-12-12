@@ -690,9 +690,11 @@ def remote_generate_titration_curve(
     substance = _check_text(substance, "substance")
     _check_pka_count(pka_values)
     if indicator:
-        _check_text(str(indicator.get("name") or ""), "Indicator name", MAX_SHORT_TEXT)
+        name = _check_text(str(indicator.get("name") or ""), "Indicator name", MAX_SHORT_TEXT)
         if set(indicator) - {"name", "ph_range"}:
             raise ValueError('indicator takes only "name" and "ph_range".')
+        if "name" in indicator:
+            indicator = {**indicator, "name": name}
     payload, _ = _titration_figure(substance, pka_values, c_acid, v_acid_ml, c_titrant, indicator)
     return _remote(RemotePlotPayload, payload)
 
@@ -864,7 +866,7 @@ def remote_generate_spectrum(
     title = _check_text(title, "Title")
     checked = [SpectrumPeak.model_validate(p) for p in peaks or []]
     for peak in checked:
-        _check_text(peak.label, "Peak label", MAX_SHORT_TEXT)
+        peak.label = _check_text(peak.label, "Peak label", MAX_SHORT_TEXT)
     payload, _ = _spectrum_figure(spectrum_type, checked, title)
     return _remote(RemoteSpectrumPayload, payload)
 
@@ -905,9 +907,9 @@ def remote_generate_tlc(
     if spots > MAX_TLC_SPOTS:
         raise ValueError(f"At most {MAX_TLC_SPOTS} spots in total; got {spots}.")
     for lane in checked:
-        _check_text(lane.name, "Lane name", MAX_TLC_LABEL)
+        lane.name = _check_text(lane.name, "Lane name", MAX_TLC_LABEL)
         for spot in lane.spots:
-            _check_text(spot.label, "Spot label", MAX_TLC_LABEL)
+            spot.label = _check_text(spot.label, "Spot label", MAX_TLC_LABEL)
     title = _check_text(title, "Title")
     solvent = _check_text(solvent, "solvent", MAX_SHORT_TEXT)
     detection = _check_text(detection, "detection", MAX_SHORT_TEXT)
@@ -1149,9 +1151,10 @@ def remote_calculate_content(
     - "photometry": weights_mg, measurements (absorbance), a1_1cm,
       flask_volume_ml, dilution_factor.
     - "acid_value" (mg KOH/g), "saponification_value" (mg KOH/g),
-      "iodine_value" (g I₂/100 g), "water_kf" (Karl Fischer, %): all need
-      titrant_concentration; for the two back titrations blank_ml is the
-      reference reading, for water_kf the drift.
+      "iodine_value" (g I₂/100 g): need titrant_concentration; for the two
+      back titrations blank_ml is the reference reading.
+    - "water_kf" (Karl Fischer, %): needs titer_mg_per_ml; blank_ml is the
+      drift.
 
     weights_mg is in mg for every method. At most 20 measurements.
 
