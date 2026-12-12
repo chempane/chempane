@@ -658,7 +658,6 @@ def _svg_text(
     )
 
 
-@serial
 def render_scope_svg(
     items: Sequence[ScopeItem],
     columns: int = 0,

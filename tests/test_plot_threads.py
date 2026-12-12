@@ -60,3 +60,25 @@ def test_gleichzeitige_diagramme_scheitern_nicht_und_sind_gleich():
 def test_einzelaufruf_liefert_eine_zeichnung(name):
     fn, kwargs = FAELLE[name]
     assert fn(**kwargs).model_dump(mode="json")["svg"].lstrip().startswith("<")
+
+
+# Module, die mit matplotlib zeichnen. `render_scope_svg` zeichnet nur mit RDKit und bleibt frei.
+ZEICHENMODULE = ("energy_profile", "pk_plots", "ph_plots", "spectrum", "tlc", "calibration_plot", "scope",
+                 "igg_scheme", "protein_render")
+OHNE_MATPLOTLIB = {("scope", "render_scope_svg")}
+
+
+def test_jede_zeichenfunktion_laeuft_hinter_der_sperre():
+    """Der Thread-Test oben fährt drei Werkzeuge; hier steht, dass keine Zeichenfunktion die Sperre verliert."""
+    import importlib
+
+    gefunden = 0
+    for modul in ZEICHENMODULE:
+        mod = importlib.import_module(f"chempane.{modul}")
+        for name, fn in vars(mod).items():
+            eigen = callable(fn) and getattr(fn, "__module__", "") == mod.__name__
+            if not eigen or not name.startswith("render_") or (modul, name) in OHNE_MATPLOTLIB:
+                continue
+            gefunden += 1
+            assert hasattr(fn, "__wrapped__"), f"{modul}.{name} zeichnet ohne plot_lock.serial"
+    assert gefunden >= 18
