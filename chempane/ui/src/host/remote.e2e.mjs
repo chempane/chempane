@@ -28,9 +28,12 @@ function freePort() {
   });
 }
 
-async function waitHealth(url, timeoutMs = 15000) {
+// 60 s: ein Kaltstart (RDKit-Import, frischer Worktree, Rechner unter Last) brauchte einmal über 15 s.
+// Ein Server, der gar nicht startet, bricht trotzdem sofort ab: `died()` meldet den beendeten Prozess.
+async function waitHealth(url, died = () => false, timeoutMs = 60000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
+    if (died()) throw new Error(`Remote server exited before becoming healthy at ${url}`);
     try {
       const r = await fetch(url);
       if (r.ok) return await r.json();
@@ -69,7 +72,7 @@ let browser;
 const client = new Client({ name: "remote-panel-e2e", version: "0.0.0" });
 
 try {
-  const health = await waitHealth(`${baseUrl}/healthz`);
+  const health = await waitHealth(`${baseUrl}/healthz`, () => proc.exitCode !== null);
   check(health.status === "ok" && health.service === "chempane-remote", `/healthz ok (${health.version})`);
 
   const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`));
