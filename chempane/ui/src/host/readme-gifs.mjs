@@ -36,6 +36,8 @@
 //   CLIP_AUSGABE=<ordner> npm run readme:gifs -- --feed [--chat | --theme dark] kern-molecule kern-3d kern-compare kern-reaction kern-mechanism
 // Andere Argumente aus einer Datei: --args <datei.json> mit { "<clip>": toolArguments }, genau eine Kern-Szene:
 //   CLIP_AUSGABE=<ordner> npm run readme:gifs -- --feed --chat --args wirkstoffe.json kern-3d   → <clip>-3d.*
+// kern-practice (12.12.2026): Lernmodus des Mechanismus-Panels, keine Schleife (Ende ≠ Bild 0), 9–12 s:
+//   CLIP_AUSGABE=<ordner> npm run readme:gifs -- --feed --chat kern-practice   → hbr-addition-practice.*
 // Die Argumente sind die, die Claude Desktop am 20.11.2026 im Chat übergeben hat (dieselbe Ansicht wie dort):
 // `args` aus dem hellen Chat, `argsDunkel` aus dem dunklen, wo sie abweichen. --chat: hell im
 // Desktop-Stil (Stilvariablen, 622 px) — so blendet der Schnitt vom hellen Chat-Panel nahtlos auf Bild 0.
@@ -1373,6 +1375,79 @@ const SZENEN = {
       await raus(werkzeug);
       await frame.evaluate(() => document.activeElement?.blur()); // Fokusrahmen des Reiters gehört nicht zur Ruhelage
       await halten(300);
+    },
+  },
+  // generate_mechanism im Lernmodus: HBr an 1-Methylcyclohexen
+  // (Markownikow, drei Schritte: 2, 1 und 0 Pfeile). Panel öffnet auf Overview → Reiter „Practice“ → Schritt 1
+  // verdeckt (Frage lesbar) → „Show arrows“ → „Next step“ → verdeckt → „Show arrows“ → „Next step“ → Produkt
+  // → „Show step“ (Label, Hinweise). Keine Schleife: das Ende ist nicht Bild 0 (nahtlos aus). Kein „Hint“.
+  // Rechtecke im Practice-Zustand: panel, buehne, navigation, frage. feedHoehe 820: die Overview ist im Chat-Stil
+  // 785 px hoch (gemessen 12.12.2026, ab y 16), Practice 586–739 px — der Ausschnitt fasst den höchsten Zustand.
+  "kern-practice": {
+    ...KERN, nahtlos: false, feedDauer: [9, 12], clip: "hbr-addition-practice", feedHoehe: 820, panel: ".mechanism-panel",
+    tool: "generate_mechanism", args: { reaction_type: "addition_hx", substrates: ["1-methylcyclohexene", "hydrogen bromide"], current_step: 0 },
+    async ablauf(werkzeug) {
+      nurFeed(werkzeug, "kern-practice");
+      const { frame, halten, klick, imBild, rechteck, marke } = werkzeug;
+      const feld = frame.locator(".mechanism-panel");
+      const bühne = frame.locator(".mech-step-svg");
+      const notiz = frame.locator(".mech-practice-note");
+      const zähler = frame.locator(".mech-practice-nav .mech-counter");
+      if (await feld.getAttribute("data-mode") !== "overview") throw new Error("ROT kern-practice: Panel öffnet nicht auf Overview");
+      await frame.locator(".mech-overview").waitFor();
+      await imBild(feld, "Panel (Overview)");
+      // Verdeckt: keine Bogenpfeile sichtbar, unter der Bühne die Frage (kein Label); aufgedeckt: das Gegenteil
+      const pfeileSichtbar = () => bühne.evaluate((el) => [...el.querySelectorAll("path.arrow")].filter((p) => getComputedStyle(p).display !== "none").length);
+      const pfeileGesamt = () => bühne.evaluate((el) => el.querySelectorAll("path.arrow").length);
+      const verdeckt = async (n) => {
+        if (await bühne.getAttribute("data-arrows") !== "covered") throw new Error(`ROT kern-practice: Schritt ${n} nicht verdeckt`);
+        if (await pfeileSichtbar() !== 0) throw new Error(`ROT kern-practice: Schritt ${n} verdeckt, aber Pfeile sichtbar`);
+        const text = (await notiz.innerText()).trim();
+        if (!/^What (happens next|does this structure show)/.test(text) || /is-open/.test(await notiz.getAttribute("class"))) throw new Error(`ROT kern-practice: Schritt ${n} verdeckt, Notiz „${text}“`);
+        await imBild(feld, `Panel (Schritt ${n} verdeckt)`);
+      };
+      const aufgedeckt = async (n) => {
+        if (await bühne.getAttribute("data-arrows") !== "shown") throw new Error(`ROT kern-practice: Schritt ${n} nicht aufgedeckt`);
+        const gesamt = await pfeileGesamt();
+        if (await pfeileSichtbar() !== gesamt) throw new Error(`ROT kern-practice: Schritt ${n} aufgedeckt, ${await pfeileSichtbar()} von ${gesamt} Pfeilen sichtbar`);
+        if (!/is-open/.test(await notiz.getAttribute("class"))) throw new Error(`ROT kern-practice: Schritt ${n} aufgedeckt ohne Label`);
+        await imBild(feld, `Panel (Schritt ${n} aufgedeckt)`);
+        return gesamt;
+      };
+      const reveal = frame.locator("button.mech-practice-reveal"), weiter = frame.locator(".mech-practice-nav button.mech-next");
+      const zählerIst = (n) => () => zähler.filter({ hasText: new RegExp(`^Step ${n} of 3$`) }).waitFor({ timeout: 5000 });
+      await halten(600);
+      await klick(frame.getByRole("tab", { name: "Practice", exact: true }),
+        () => frame.locator('.mechanism-panel[data-mode="practice"] .mech-step-svg[data-arrows="covered"]').waitFor({ timeout: 5000 }), "Practice");
+      if ((await zähler.innerText()).trim() !== "Step 1 of 3") throw new Error(`ROT kern-practice: ${await zähler.innerText()} statt Step 1 of 3`);
+      await verdeckt(1);
+      await rechteck("panel", feld);
+      await rechteck("buehne", frame.locator(".mech-stage"));
+      await rechteck("navigation", frame.locator(".mech-practice-nav"));
+      await rechteck("frage", notiz);
+      await halten(1500);
+      const aufdecken = async (n) => {
+        await klick(reveal, () => frame.locator('.mech-step-svg[data-arrows="shown"]').waitFor({ timeout: 5000 }), n === 3 ? "Show step" : "Show arrows");
+        return aufgedeckt(n);
+      };
+      if (await aufdecken(1) !== 2) throw new Error("ROT kern-practice: Schritt 1 ohne zwei Pfeile");
+      await halten(1150);
+      await klick(weiter, zählerIst(2), "Next step");
+      await verdeckt(2);
+      await halten(800);
+      if (await aufdecken(2) !== 1) throw new Error("ROT kern-practice: Schritt 2 ohne Pfeil");
+      await halten(1000);
+      await klick(weiter, zählerIst(3), "Next step");
+      await verdeckt(3);
+      await halten(350);
+      await aufdecken(3);
+      const schluss = (await notiz.innerText()).trim();
+      if (!/^Product/.test(schluss)) throw new Error(`ROT kern-practice: Schlusslabel „${schluss}“`);
+      marke("schluss", schluss);
+      // Zeiger vom Knopf weg: auf „Start over“ verdeckte er die Beschriftung im Schlussbild
+      const k = await frame.locator("button.mech-practice-restart").boundingBox();
+      await werkzeug.fahreZu(k.x + k.width / 2 - 40, k.y + k.height + 70);
+      await halten(1000);
     },
   },
   // Feed-Protein (18.11.2026, für Autoplay in Schleife): eine volle Drehung um die Hochachse ab dem
