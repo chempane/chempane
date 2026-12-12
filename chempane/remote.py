@@ -36,7 +36,7 @@ from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from starlette.applications import Starlette
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import ClientDisconnect, Request
-from starlette.responses import HTMLResponse, JSONResponse, Response
+from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
 
 from chempane import remote_budget
@@ -2093,6 +2093,17 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
 
     # Zuletzt hinzugefügt = außen: auch die Abweisungen der Limits tragen die Köpfe.
     app.add_middleware(BaseHTTPMiddleware, dispatch=security_headers)
+
+    async def server_error(request: Request, exc: Exception) -> Response:
+        # Starlettes ServerErrorMiddleware liegt außerhalb jeder registrierten Middleware:
+        # ohne diesen Handler ginge die 500-Antwort ohne die Köpfe hinaus.
+        return PlainTextResponse(
+            "Internal Server Error",
+            status_code=500,
+            headers={"Strict-Transport-Security": "max-age=31536000", "X-Content-Type-Options": "nosniff"},
+        )
+
+    app.add_exception_handler(Exception, server_error)
     app.state.usage = usage
     return app
 

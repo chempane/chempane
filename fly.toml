@@ -14,6 +14,9 @@ primary_region = "fra"
   # Vorsichtiger Wert: jeder nicht offline lesbare Name geht an PubChem, das Vielnutzer drosselt
   # (Antwortkopf x-throttling-control; genaue Grenzwerte am 25.11.2026 nicht nachgeprüft).
   CHEMPANE_REMOTE_SHARED_RATE_LIMIT = "300"
+  # Ausrollliste (12.12.2026): alles außer generate_3d, eingefroren in
+  # tests/__snapshots__/remote/tools-ohne-3d.json. Leer = nur generate_molecule (Rollback).
+  CHEMPANE_REMOTE_TOOLS = "generate_molecule,generate_reaction,generate_energy_profile,generate_titration_curve,generate_species_distribution,predict_spectrum,calculate_ph,generate_spectrum,generate_tlc,generate_calibration_curve,generate_pk_curve,generate_dose_response,calculate_solution,calculate_content,calculate_pharmacokinetics"
   # Die PubChem-Drossel (chempane/outbound.py, höchstens 5 Starts je Sekunde) zählt je Prozess:
   # eine zweite Maschine verdoppelt die Rate gegenüber PubChem. Bei `--ha=false` bleiben.
 

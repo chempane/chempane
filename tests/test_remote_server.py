@@ -774,3 +774,20 @@ def test_remote_antworten_tragen_sicherheitskoepfe():
         # Der Proxy hängt an die Seite ein eigenes Skript zum Entschlüsseln der Kontaktadresse.
         for teil in ("default-src 'none'", "style-src 'unsafe-inline'", "script-src 'self'", "frame-ancestors 'none'"):
             assert teil in csp
+
+
+def test_remote_serverfehler_traegt_sicherheitskoepfe():
+    # Starlettes ServerErrorMiddleware baut die 500-Antwort außerhalb aller registrierten Middleware.
+    from starlette.routing import Route
+
+    async def kaputt(request):
+        raise RuntimeError("absichtlich")
+
+    app = create_remote_app(RemoteConfig())
+    app.routes.insert(0, Route("/kaputt", kaputt))
+    with TestClient(app, raise_server_exceptions=False) as client:
+        antwort = client.get("/kaputt")
+    assert antwort.status_code == 500
+    assert antwort.headers["strict-transport-security"] == "max-age=31536000"
+    assert antwort.headers["x-content-type-options"] == "nosniff"
+    assert "absichtlich" not in antwort.text

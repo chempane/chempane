@@ -84,7 +84,7 @@ and max 200 heavy atoms per structure.
 Empty or unset: the server is exactly the one-tool server above (frozen in
 `tests/__snapshots__/remote/tools.json`). Otherwise a comma-separated list of tool names, or `all`.
 `generate_molecule` is always included; an unknown name stops the server at startup. The list is
-not set in `fly.toml`; setting it is a deliberate operator step.
+set in `fly.toml` for the public server (the rollout list below); for your own deployment setting it is a deliberate operator step.
 
 Planned rollout list (everything except `generate_3d`, whose embedding is too slow for the current
 machine), 15 tools, frozen in `tests/__snapshots__/remote/tools-ohne-3d.json`:
