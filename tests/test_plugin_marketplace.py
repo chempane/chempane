@@ -205,11 +205,11 @@ def test_plugin_readme_hat_nur_schlichte_links():
 
 
 def test_plugin_readme_ohne_code_schrift_und_zeichenketten_die_wie_code_aussehen():
-    # Directory-Prüfung 12.12.2026 (v0.13.0, 7ab2703): „Text changed in a plugin with commands — Files
-    # include README.md (shell command, variable, or character code)“. Nach der ersten Veröffentlichung
-    # nimmt die automatische Prüfung eine Textänderung nur an, wenn das README nichts enthält, was sie
-    # für Befehl, Variable oder Code hält: keine Code-Schrift, kein SMILES im Text, keine nackten
-    # Hostnamen, keine Einheiten mit Schrägstrich. Schlichte Links [Text](Ziel) bleiben.
+    # Directory-Prüfung 12.12.2026: v0.13.0 (7ab2703) abgelehnt mit „Text changed in a plugin with commands —
+    # Files include README.md (shell command, variable, or character code)“. Diese Bereinigung (keine
+    # Code-Schrift, kein SMILES im Text, keine nackten Hostnamen, keine Einheiten mit Schrägstrich) hat
+    # NICHT gereicht: 3a86f5c wurde mit demselben Befund abgelehnt. Welche Stelle die Prüfung meint, zeigt
+    # das Portal nicht. Der Test hält nur fest, was wir seitdem aus dem README heraushalten.
     readme = (CHEMPANE_PLUGIN / "README.md").read_text(encoding="utf-8")
     assert "`" not in readme
     ohne_links = re.sub(r"\]\([^)]*\)", "]", readme)
