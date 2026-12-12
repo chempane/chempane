@@ -333,3 +333,22 @@ def test_atomkoordinaten_auf_zehntel_gerundet():
     for vorher, nachher in zip(data["atoms"], voll["atoms"], strict=True):
         assert abs(vorher["x"] - nachher["x"]) <= 0.05 and abs(vorher["y"] - nachher["y"]) <= 0.05
         assert {k: v for k, v in vorher.items() if k not in "xy"} == {k: v for k, v in nachher.items() if k not in "xy"}
+
+
+def test_kompakte_zeichnung_behaelt_die_pfeilklasse():
+    """Der Übungsmodus des Mechanismus-Panels verdeckt Bogenpfeile über `<path class="arrow">`
+    (ui/src/utils/mechanismPractice.js zählt genau dieses Muster, b-graphics.css blendet es aus).
+    Eine kompaktierte Schrittzeichnung muss die Klasse deshalb behalten; nur `bond-N`/`atom-N`
+    dürfen fallen."""
+    svg = (
+        "<svg xmlns='http://www.w3.org/2000/svg'>"
+        "<path class='bond-0 atom-0 atom-1' d='M 1.0,2.0 L 3.0,4.0' style='fill:none;stroke:#000000;stroke-width:2.0px' />"
+        '<path class="arrow" d="M 10.0 10.0 Q 20.0 5.0 30.0 10.0" fill="none" stroke="#c0392b" stroke-width="1.6" />'
+        "<polygon points='30,10 26,8 26,12' fill='#c0392b' />"
+        "<path class='bond-1 atom-1 atom-2' d='M 3.0,4.0 L 5.0,6.0' style='fill:none;stroke:#000000;stroke-width:2.0px' />"
+        "</svg>"
+    )
+    kompakt = remote_budget.compact_svg(svg)
+    assert len(re.findall(r"<path\s+class=[\"']arrow[\"']", kompakt)) == 1
+    assert "bond-0" not in kompakt and "atom-2" not in kompakt
+    assert remote_budget.compact_svg(kompakt) == kompakt

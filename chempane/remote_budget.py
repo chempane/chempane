@@ -57,6 +57,8 @@ _INHERITED = frozenset({
 # Panel setzt diese Eigenschaften (ui/src/styles), der Pfad erbt also den Anfangswert.
 _INITIAL = {"stroke-linecap": "butt", "stroke-linejoin": "miter", "stroke-opacity": "1", "fill-opacity": "1"}
 _PATH = re.compile(r"<path\b([^>]*?)\s*/>")
+# Klassen, die das Panel liest; alle anderen (RDKit: bond-N, atom-N, CIP_Code, note) entfallen.
+_KEPT_CLASSES = frozenset({"arrow"})
 _ATTR = re.compile(r"""([\w:-]+)\s*=\s*(?:'([^']*)'|"([^"]*)")""")
 _D_TOKEN = re.compile(r"[A-Za-z]|-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
 
@@ -240,7 +242,8 @@ def compact_svg(svg: str) -> str:
       einer inneren Gruppe oder am einzelnen Pfad. Der Stil verliert die ausdrücklich
       geschriebenen Anfangswerte. Die Malreihenfolge bleibt.
     - Die Klassen `bond-N atom-N` entfallen: das Panel liest sie nicht (Hover und Markierung
-      gehen über die Atomliste, ui/src/components/StructureCanvas.jsx).
+      gehen über die Atomliste, ui/src/components/StructureCanvas.jsx). Ein Pfad mit der
+      Klasse `arrow` bleibt unverändert.
     Der Kopfkommentar bleibt — dort setzt der Export eine Markierung ein (markedSvg.js).
     """
     if not svg:
@@ -282,7 +285,10 @@ def compact_svg(svg: str) -> str:
         pos = match.end()
         attrs = {m.group(1): m.group(2) if m.group(2) is not None else m.group(3)
                  for m in _ATTR.finditer(match.group(1))}
-        parts = _shared_parts(attrs) if "d" in attrs else None
+        # `arrow` liest das Panel (Übungsmodus des Mechanismus, ui/src/utils/mechanismPractice.js):
+        # so ein Pfad bleibt, wie er ist.
+        eigene_klasse = not _KEPT_CLASSES.isdisjoint(attrs.get("class", "").split())
+        parts = _shared_parts(attrs) if "d" in attrs and not eigene_klasse else None
         base, tint = _split_colour(*parts) if parts is not None else ("", "")
         if between or parts is None or base != run_base:
             close()
