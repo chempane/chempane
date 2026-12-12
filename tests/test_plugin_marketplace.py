@@ -202,3 +202,17 @@ def test_plugin_readme_hat_nur_schlichte_links():
         assert " " not in ziel, (text, ziel)
     assert "](" not in re.sub(r"\[[^\]]*\]\(https://[^)\s]*\)", "", readme)
     assert "this SMILES string" in readme
+
+
+def test_plugin_readme_ohne_code_schrift_und_zeichenketten_die_wie_code_aussehen():
+    # Directory-Prüfung 12.12.2026 (v0.13.0, 7ab2703): „Text changed in a plugin with commands — Files
+    # include README.md (shell command, variable, or character code)“. Nach der ersten Veröffentlichung
+    # nimmt die automatische Prüfung eine Textänderung nur an, wenn das README nichts enthält, was sie
+    # für Befehl, Variable oder Code hält: keine Code-Schrift, kein SMILES im Text, keine nackten
+    # Hostnamen, keine Einheiten mit Schrägstrich. Schlichte Links [Text](Ziel) bleiben.
+    readme = (CHEMPANE_PLUGIN / "README.md").read_text(encoding="utf-8")
+    assert "`" not in readme
+    ohne_links = re.sub(r"\]\([^)]*\)", "]", readme)
+    treffer = re.findall(r"[A-Za-z0-9]\(=|[=@$]|\b[A-Za-z][A-Za-z0-9-]*(?:\.[a-z]{2,})+\b|\w/\w", ohne_links)
+    erlaubt = {"Fly.io"}
+    assert not [t for t in treffer if t not in erlaubt], treffer
