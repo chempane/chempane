@@ -8,6 +8,7 @@ import { Panel, PanelFoot, PanelHead, PanelState } from "./components/Panel";
 import { useModelContextReport } from "./ModelContext";
 import { spectrumFollowUps } from "./utils/followUps.js";
 import { genericContext } from "./utils/modelContext.js";
+import { canUseTool } from "./utils/remoteTools.js";
 
 const TYPE_LABELS = {
   ir: "IR",
@@ -44,7 +45,8 @@ export default function SpectrumView({ data }) {
       <PlotFigure svg={data.svg} kind="spectrum" />
       <ContinueRow actions={spectrumFollowUps(data)} flush={flush} />
       <PanelFoot files={fileEntries(data.files)}>
-        <ExportPngButton svg={data.svg} filename={data.name || "spectrum"} size="sm" />
+        <ExportPngButton svg={data.svg} filename={data.name || "spectrum"} size="sm"
+          allowServerSave={canUseTool(data, "save_png")} />
       </PanelFoot>
     </Panel>
   );

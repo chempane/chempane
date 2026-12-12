@@ -8,6 +8,7 @@ import { Facts, Panel, PanelFoot, PanelHead, PanelState } from "./components/Pan
 import { useModelContextReport } from "./ModelContext";
 import { tlcFollowUps } from "./utils/followUps.js";
 import { genericContext } from "./utils/modelContext.js";
+import { canUseTool } from "./utils/remoteTools.js";
 
 // Rf ist ein Verhältnis — im Protokoll immer zweistellig notiert.
 const fmtRf = (rf) => (typeof rf === "number" ? rf.toFixed(2) : String(rf ?? ""));
@@ -55,7 +56,8 @@ export default function TlcView({ data }) {
       <Facts items={rf} className="tlc-rf" />
       <ContinueRow actions={tlcFollowUps(data)} flush={flush} />
       <PanelFoot files={fileEntries(data.files)}>
-        <ExportPngButton svg={data.svg} filename={data.name || "tlc"} size="sm" />
+        <ExportPngButton svg={data.svg} filename={data.name || "tlc"} size="sm"
+          allowServerSave={canUseTool(data, "save_png")} />
       </PanelFoot>
     </Panel>
   );

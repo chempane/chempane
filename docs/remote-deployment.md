@@ -86,6 +86,13 @@ Empty or unset: the server is exactly the one-tool server above (frozen in
 `generate_molecule` is always included; an unknown name stops the server at startup. The list is
 not set in `fly.toml`; setting it is a deliberate operator step.
 
+Planned rollout list (everything except `generate_3d`, whose embedding is too slow for the current
+machine), 15 tools, frozen in `tests/__snapshots__/remote/tools-ohne-3d.json`:
+
+```text
+generate_molecule,generate_reaction,generate_energy_profile,generate_titration_curve,generate_species_distribution,predict_spectrum,calculate_ph,generate_spectrum,generate_tlc,generate_calibration_curve,generate_pk_curve,generate_dose_response,calculate_solution,calculate_content,calculate_pharmacokinetics
+```
+
 | Tool | Limits per call (on top of the 500/120-character input limits) |
 |---|---|
 | `generate_molecule` | 200 heavy atoms; one result of at most 110,000 characters in both modes, see [Result size](#result-size-of-generate_molecule) |
@@ -96,6 +103,14 @@ not set in `fly.toml`; setting it is a deliberate operator step.
 | `generate_species_distribution` | 6 pKa values, labels 40 characters; number ranges as locally |
 | `predict_spectrum` | 200 heavy atoms; text answer |
 | `calculate_ph` | 6 pKa values; number ranges as locally; text answer |
+| `generate_spectrum` | 20 peaks, peak labels 40 characters, title 120 |
+| `generate_tlc` | 6 lanes, 12 spots in total, lane and spot names 20 characters, mobile phase and detection 40, title 120 |
+| `generate_calibration_curve` | 20 standards, 20 unknown signals, axis labels 40 characters, substance 120 |
+| `generate_pk_curve` | drug name 120 characters; the plot itself stops at 40 doses as locally |
+| `generate_dose_response` | unit 40 characters, drug name 120 |
+| `calculate_solution` | formula 120 characters, 6 reactants with their masses; text answer |
+| `calculate_content` | 20 measurements, 20 reference titrations; text answer |
+| `calculate_pharmacokinetics` | number ranges as locally; text answer |
 
 What changes with the switch:
 
@@ -110,18 +125,23 @@ What changes with the switch:
   (`ui/download-file`, only when the host reports the `downloadFile` capability). Without either it
   reports an error: the sandboxed panel cannot download a file on its own.
 - `generate_3d`, `generate_reaction` and `predict_spectrum` accept compound names and resolve them
-  like `generate_molecule` (same recipients, see below); the other tools take numbers only.
+  like `generate_molecule` (same recipients, see below); the other tools take numbers, short texts
+  (labels, titles, conditions) and, for `calculate_solution`, chemical formulas, which are read on
+  the server and sent nowhere. `tests/test_smiles_privacy.py` checks every hosted tool.
   A protein name is refused instead of being looked up.
 - The server instructions describe the areas of the active tools; the log filter keeps the names of
   the active tools only.
+- The privacy page (`/privacy`) lists what the active tools receive (numbers, labels, conditions,
+  formulas) and that these stay on the server; without the switch its text is unchanged.
 - `compare_molecules` and `generate_mechanism` are not offered: everyday cases measured
   130,000–200,000 characters (two opioids side by side; a textbook esterification), above what the
   panel shows in one piece.
 
 A new hosted tool needs its own description in `chempane/remote.py` (through `_tool_description`,
-no reference to local files), per-call limits whose largest case stays under 120,000 characters,
-a payload builder in `chempane/server.py` that writes no files, and a re-blessed `all` snapshot
-(`UPDATE_REMOTESNAP_ALL=1 uv run pytest tests/test_remote_tools.py`).
+no reference to local files or to other tools by name), per-call limits whose largest case stays
+under 110,000 characters, a payload builder in `chempane/server.py` that writes no files, an entry
+in `_RECEIVES` for the privacy page, a case in `tests/test_smiles_privacy.py`, and re-blessed `all`
+and rollout snapshots (`UPDATE_REMOTESNAP_ALL=1 uv run pytest tests/test_remote_tools.py`).
 
 ## Result size of `generate_molecule`
 
@@ -159,8 +179,9 @@ with charges and isotope labels.
 ## Data flow (privacy summary)
 
 1. **Client → Remote server (`POST /mcp`):** Receives only the tool arguments
-   (`name_or_smiles`, optional display/view flags). The server never reads chat history
-   or host files.
+   (`name_or_smiles`, optional display/view flags; with `CHEMPANE_REMOTE_TOOLS` also the
+   numbers, labels, conditions and formulas of the switched-on tools). The server never reads
+   chat history or host files. Everything except a compound name stays on the server.
 2. **Typed SMILES:** Parsed, laid out, analysed for functional groups and rendered to SVG
    entirely in-memory with RDKit inside the container. **No outbound network call** is made.
 3. **Compound names:** Resolved first offline via OPSIN (if Java is available in the image);
@@ -175,7 +196,7 @@ with charges and isotope labels.
 ```bash
 uv run pytest tests/test_remote_server.py tests/test_remote_freeze.py tests/test_remote_tools.py
 npm --prefix chempane/ui run test:remote        # without the switch
-npm --prefix chempane/ui run test:remote:tools  # CHEMPANE_REMOTE_TOOLS=all, every tool once in the panel
+npm --prefix chempane/ui run test:remote:tools  # `all` and the rollout list, every tool once in the panel
 ```
 
 ## Monitoring

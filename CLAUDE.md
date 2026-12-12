@@ -356,11 +356,13 @@ proves the reassembled payload equals the original; `test:host` runs a 20-molecu
 (`tests/test_prompts.py`).
 
 **Hosted server (`chempane/remote.py`).** Without `CHEMPANE_REMOTE_TOOLS` it serves only `generate_molecule`, frozen
-in `tests/__snapshots__/remote/tools.json`; the switch (list or `all`) adds tools from `REMOTE_TOOL_NAMES`, frozen in
-`tools-all.json`, and the panel shows a tool-calling button only when the payload's `remoteTools` lists that tool
+in `tests/__snapshots__/remote/tools.json`; the switch (list or `all`) adds tools from `REMOTE_TOOL_NAMES` (16 with
+`generate_molecule`), frozen in `tools-all.json`; the planned rollout list (all except `generate_3d`, 15) is frozen in
+`tools-ohne-3d.json`. The panel shows a tool-calling button only when the payload's `remoteTools` lists that tool
 (`ui/src/utils/remoteTools.js`). A new hosted tool needs its own description in `remote.py`, per-call limits whose
-largest case stays under 120,000 characters (refused above, never cut), a builder in `server.py` that writes no
-files, and the re-blessed `all` snapshot — `tests/test_remote_tools.py` checks each (`docs/remote-deployment.md`).
+largest case stays under 110,000 characters (refused above, never cut), a builder in `server.py` that writes no
+files, an entry in `_RECEIVES` (what the privacy page says it receives) and a case in `tests/test_smiles_privacy.py`,
+and both re-blessed snapshots — `tests/test_remote_tools.py` checks each (`docs/remote-deployment.md`).
 The hosted `generate_molecule` (both modes) goes through `chempane/remote_budget.py`: compact SVG and text block,
 then visible steps (2D on click, no atom lists, skeletal instead of view, refusal), each under 110,000 characters;
 `tests/test_remote_size.py` measures the real HTTP body over a molecule series up to the input limits.

@@ -1617,36 +1617,36 @@ def generate_spectrum(
             "Spectra are available as png/svg only — CDXML is a structure format."
         )
 
-    # Die Beschreibung nennt die Typen groß („IR, NIR, Raman, UV/Vis"), das Modell
-    # tippt sie so — die Tabelle kennt nur Kleinschreibung (Befund 07.11.2026).
-    spectrum_type = spectrum_type.strip().lower()
-    cfg = SPECTRUM_TYPES.get(spectrum_type)
-    if cfg is None:
-        raise ValueError(
-            f"Unknown spectrum type {spectrum_type!r} — "
-            f"allowed: {sorted(SPECTRUM_TYPES)}"
-        )
-
-    peak_dicts = [SpectrumPeak.model_validate(p).model_dump() for p in peaks]
-
+    payload, peak_dicts = _spectrum_figure(spectrum_type, peaks, title)
+    spectrum_type = payload.spectrum_type
     artifacts: dict[str, bytes | str] = {}
     if "png" in fmts:
         artifacts["png"] = render_spectrum_png(spectrum_type, peak_dicts, title=title)
     if "svg" in fmts:
-        artifacts["svg"] = render_spectrum_svg(spectrum_type, peak_dicts, title=title)
+        artifacts["svg"] = payload.svg
+    cfg = SPECTRUM_TYPES[spectrum_type]
     slug = _slugify(title) if title else _default_slug(cfg.title, spectrum_type, peak_dicts)
-    files = write_files(SPECTRUM_DIR / slug, artifacts)
+    payload.files = write_files(SPECTRUM_DIR / slug, artifacts)
+    return payload
 
-    svg_preview = artifacts.get("svg") or render_spectrum_svg(
-        spectrum_type, peak_dicts, title=title
-    )
 
-    return SpectrumPayload(
+def _spectrum_figure(spectrum_type: str, peaks, title: str) -> tuple[SpectrumPayload, list[dict]]:
+    """Spektrum ohne Dateien: Payload und die Peakliste fürs PNG (geteilt mit chempane.remote)."""
+    # Die Beschreibung nennt die Typen groß („IR, NIR, Raman, UV/Vis"), das Modell
+    # tippt sie so — die Tabelle kennt nur Kleinschreibung (Befund 07.11.2026).
+    spectrum_type = spectrum_type.strip().lower()
+    if SPECTRUM_TYPES.get(spectrum_type) is None:
+        raise ValueError(
+            f"Unknown spectrum type {spectrum_type!r} — "
+            f"allowed: {sorted(SPECTRUM_TYPES)}"
+        )
+    peak_dicts = [SpectrumPeak.model_validate(p).model_dump() for p in peaks]
+    payload = SpectrumPayload(
         spectrum_type=spectrum_type,
         name=title,
-        svg=svg_preview,
-        files=files,
+        svg=render_spectrum_svg(spectrum_type, peak_dicts, title=title),
     )
+    return payload, peak_dicts
 
 
 @_tool(structured_output=True, meta=_UI_META)
@@ -1698,35 +1698,33 @@ def generate_tlc(
             "TLC plates are available as png/svg only — CDXML is a structure format."
         )
 
-    lane_models = [TlcLane.model_validate(lane) for lane in lanes]
-    lane_dicts = [lane.model_dump() for lane in lane_models]
-
-    # Rf-/Intensitätsprüfung passiert in tlc.build_plate — der Fehler kommt
-    # damit aus einer Quelle, egal ob Datei oder Vorschau gerendert wird.
+    payload, lane_dicts = _tlc_figure(lanes, title, solvent, detection)
     artifacts: dict[str, bytes | str] = {}
     if "png" in fmts:
         artifacts["png"] = render_tlc_png(
             lane_dicts, title=title, solvent=solvent, detection=detection
         )
     if "svg" in fmts:
-        artifacts["svg"] = render_tlc_svg(
-            lane_dicts, title=title, solvent=solvent, detection=detection
-        )
+        artifacts["svg"] = payload.svg
     slug = _slugify(title) if title else _default_slug("tlc-plate", lane_dicts, solvent, detection)
-    files = write_files(TLC_DIR / slug, artifacts)
+    payload.files = write_files(TLC_DIR / slug, artifacts)
+    return payload
 
-    svg_preview = artifacts.get("svg") or render_tlc_svg(
-        lane_dicts, title=title, solvent=solvent, detection=detection
-    )
 
-    return TlcPayload(
+def _tlc_figure(lanes, title: str, solvent: str, detection: str) -> tuple[TlcPayload, list[dict]]:
+    """DC-Platte ohne Dateien: Payload und die Bahnen fürs PNG (geteilt mit chempane.remote)."""
+    lane_models = [TlcLane.model_validate(lane) for lane in lanes]
+    lane_dicts = [lane.model_dump() for lane in lane_models]
+    # Rf-/Intensitätsprüfung passiert in tlc.build_plate — der Fehler kommt
+    # damit aus einer Quelle, egal ob Datei oder Vorschau gerendert wird.
+    payload = TlcPayload(
         name=title,
         solvent=solvent,
         detection=detection,
         lanes=lane_models,
-        svg=svg_preview,
-        files=files,
+        svg=render_tlc_svg(lane_dicts, title=title, solvent=solvent, detection=detection),
     )
+    return payload, lane_dicts
 
 
 @_tool(structured_output=True, meta=_UI_META)
@@ -2109,6 +2107,22 @@ def generate_calibration_curve(
         through_origin: Force the line through zero. Only when the method is
             known to have no blank — otherwise it hides a systematic error.
     """
+    from chempane import calibration_plot
+
+    payload, kwargs = _calibration_figure(
+        concentrations, signals, unknown_signals, substance, x_label, y_label, through_origin
+    )
+    stem = _slugify(substance) if substance else _default_slug(
+        "calibration-curve", concentrations, signals, unknown_signals
+    )
+    payload.files = write_files(
+        PLOT_DIR / stem, {"png": calibration_plot.render_png(**kwargs), "svg": payload.svg}
+    )
+    return payload
+
+
+def _calibration_figure(concentrations, signals, unknown_signals, substance, x_label, y_label, through_origin):
+    """Kalibriergerade ohne Dateien: Payload und die Zeichenargumente fürs PNG (geteilt mit chempane.remote)."""
     from chempane import calibration, calibration_plot
 
     if not concentrations or not signals:
@@ -2157,25 +2171,16 @@ def generate_calibration_curve(
         "x_label": x_label,
         "y_label": y_label,
     }
-    artifacts = {
-        "png": calibration_plot.render_png(**kwargs),
-        "svg": calibration_plot.render_svg(**kwargs),
-    }
-    stem = _slugify(substance) if substance else _default_slug(
-        "calibration-curve", concentrations, signals, unknown_signals
-    )
-    files = write_files(PLOT_DIR / stem, artifacts)
-
-    return PlotPayload(
+    payload = PlotPayload(
         name=title,
         subtitle=(
             f"{reg['equation']} · R² = {reg['r_squared']:.5f} · "
             f"n = {reg['n']} standards"
         ),
-        svg=artifacts["svg"],
-        files=files,
+        svg=calibration_plot.render_svg(**kwargs),
         notes=notes,
     )
+    return payload, kwargs
 
 
 @_tool(structured_output=True, meta=_UI_META)
@@ -2280,8 +2285,32 @@ def generate_pk_curve(
         mtc_mg_per_l: Minimal toxic concentration in mg/L.
         drug: Display name (localizable).
     """
+    from chempane.pk_plots import render_pk_png
+
+    payload, kwargs = _pk_figure(
+        dose_mg, vd_l, ke_per_h, half_life_h, clearance_l_per_h, ka_per_h,
+        bioavailability, tau_h, mec_mg_per_l, mtc_mg_per_l, drug,
+    )
+    vd, ke = kwargs["vd"], kwargs["ke"]
+    # Ohne Namen trägt der Dateiname die Parameter, sonst überschreibt jede Kurve die vorige
+    stem = _slugify(drug) if drug else (
+        f"{dose_mg:g}mg-{'oral' if ka_per_h else 'iv'}-vd{vd:g}-ke{ke:.3g}"
+        + (f"-f{bioavailability:g}" if ka_per_h and bioavailability != 1.0 else "")
+        + (f"-ka{ka_per_h:g}" if ka_per_h else "")
+        + (f"-q{tau_h:g}h" if tau_h else "")
+    )
+    payload.files = write_files(
+        PLOT_DIR / f"pk-{stem}",
+        {"png": render_pk_png(**kwargs), "svg": payload.svg},
+    )
+    return payload
+
+
+def _pk_figure(dose_mg, vd_l, ke_per_h, half_life_h, clearance_l_per_h, ka_per_h,
+               bioavailability, tau_h, mec_mg_per_l, mtc_mg_per_l, drug):
+    """Konzentrations-Zeit-Kurve ohne Dateien: Payload und Zeichenargumente (geteilt mit chempane.remote)."""
     from chempane import pk
-    from chempane.pk_plots import pk_plan, render_pk_png, render_pk_svg
+    from chempane.pk_plots import pk_plan, render_pk_svg
 
     _check_bioavailability(bioavailability)
     if tau_h is not None and not tau_h > 0:
@@ -2296,18 +2325,7 @@ def generate_pk_curve(
     )
     svg = render_pk_svg(**kwargs)
     name = drug or "Pharmacokinetics"
-    # Ohne Namen trägt der Dateiname die Parameter, sonst überschreibt jede Kurve die vorige
-    stem = _slugify(drug) if drug else (
-        f"{dose_mg:g}mg-{'oral' if ka_per_h else 'iv'}-vd{vd:g}-ke{ke:.3g}"
-        + (f"-f{bioavailability:g}" if ka_per_h and bioavailability != 1.0 else "")
-        + (f"-ka{ka_per_h:g}" if ka_per_h else "")
-        + (f"-q{tau_h:g}h" if tau_h else "")
-    )
-    files = write_files(
-        PLOT_DIR / f"pk-{stem}",
-        {"png": render_pk_png(**kwargs), "svg": svg},
-    )
-    notes = [f"t½ = {t_half:.3g} h · CL = {cl:.3g} L/h · Vd = {vd:.3g} L"]
+    notes =[f"t½ = {t_half:.3g} h · CL = {cl:.3g} L/h · Vd = {vd:.3g} L"]
     f_eff = bioavailability if ka_per_h else 1.0
     if ka_per_h:
         notes.append(
@@ -2323,13 +2341,13 @@ def generate_pk_curve(
             f"R = {pk.accumulation(ke, tau_h):.3g} · 90 % of steady state after "
             f"{pk.time_to_fraction_ss(ke, 0.9):.3g} h (plotted: {n} doses)"
         )
-    return PlotPayload(
+    payload = PlotPayload(
         name=name,
         subtitle="Plasma concentration over time (one-compartment model)",
         svg=svg,
-        files=files,
         notes=notes,
     )
+    return payload, kwargs
 
 
 @_tool(structured_output=True, meta=_UI_META)
@@ -2365,11 +2383,27 @@ def generate_dose_response(
         antagonist_kb: Antagonist dissociation constant KB, same unit.
         drug: Display name (localizable).
     """
-    from chempane import pk
-    from chempane.pk_plots import (
-        render_dose_response_png,
-        render_dose_response_svg,
+    from chempane.pk_plots import render_dose_response_png
+
+    payload, kwargs = _dose_response_figure(
+        ec50, unit, emax, hill, antagonist_concentration, antagonist_kb, drug
     )
+    stem = _slugify(drug) if drug else (
+        f"ec50-{ec50:g}{_slugify(unit)}"
+        + (f"-hill{hill:g}" if hill != 1.0 else "")
+        + (f"-b{antagonist_concentration:g}-kb{antagonist_kb:g}" if antagonist_kb is not None else "")
+    )
+    payload.files = write_files(
+        PLOT_DIR / f"dose-response-{stem}",
+        {"png": render_dose_response_png(**kwargs), "svg": payload.svg},
+    )
+    return payload
+
+
+def _dose_response_figure(ec50, unit, emax, hill, antagonist_concentration, antagonist_kb, drug):
+    """Dosis-Wirkungs-Kurve ohne Dateien: Payload und Zeichenargumente (geteilt mit chempane.remote)."""
+    from chempane import pk
+    from chempane.pk_plots import render_dose_response_svg
 
     if (antagonist_concentration is None) != (antagonist_kb is None):
         raise ValueError(
@@ -2384,15 +2418,6 @@ def generate_dose_response(
     )
     svg = render_dose_response_svg(**kwargs)
     name = drug or "Dose-response"
-    stem = _slugify(drug) if drug else (
-        f"ec50-{ec50:g}{_slugify(unit)}"
-        + (f"-hill{hill:g}" if hill != 1.0 else "")
-        + (f"-b{antagonist_concentration:g}-kb{antagonist_kb:g}" if antagonist_kb is not None else "")
-    )
-    files = write_files(
-        PLOT_DIR / f"dose-response-{stem}",
-        {"png": render_dose_response_png(**kwargs), "svg": svg},
-    )
     notes = [f"EC50 = {ec50:g} {unit} · Hill coefficient = {hill:g}"]
     if antagonist_kb is not None:
         r = pk.dose_ratio(antagonist_concentration, antagonist_kb)
@@ -2400,13 +2425,13 @@ def generate_dose_response(
             f"Competitive antagonist: dose ratio r = {r:.3g} (= 1 + [B]/KB) → EC50 shifts to "
             f"{ec50 * r:.3g} {unit}, Emax unchanged (pA2-type shift, Schild slope 1)"
         )
-    return PlotPayload(
+    payload = PlotPayload(
         name=name,
         subtitle="Response over log concentration (Hill equation)",
         svg=svg,
-        files=files,
         notes=notes,
     )
+    return payload, kwargs
 
 
 # Geschlossene Mengen für das Energieprofil (chempane/energy_profile.py): das Schema

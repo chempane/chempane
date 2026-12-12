@@ -1608,5 +1608,1257 @@
       "type": "object"
     },
     "title": "Calculate a pH"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Draw a spectrum"
+    },
+    "description": "Draw a schematic spectrum from a peak list in the interactive panel.\n\nIR, NIR, Raman, UV/Vis, fluorescence, ORD, CD, ¹H/¹³C NMR or mass spectrum,\ndrawn on the server from exactly the peaks it is given; it predicts nothing.\nAxis conventions follow the type (IR: inverted wavenumber axis with\ntransmission dips; NMR: ppm right to left; MS: bars; ORD/CD: signed curve).\nRead-only: writes no files. The peak positions are supplied by the caller.\n\nNot this tool for: working out which bands a structure should show, or what\na measured wavenumber belongs to — that answer is a list of bands, not a\ndrawing; nor for the structure formula itself.\n\nAt most 20 peaks, labels up to 40 characters.\n\nArgs:\n    spectrum_type: \"ir\", \"nir\", \"raman\", \"uv_vis\", \"fluorescence\", \"ord\",\n        \"cd\", \"nmr_1h\", \"nmr_13c\" or \"ms\".\n    peaks: position in the type's unit (cm⁻¹, nm, ppm or m/z), intensity\n        (relative; negative only for ord/cd), optional width (half-width in\n        x units) and label (e.g. \"C=O\").\n    title: Display name (max 120 chars).\n",
+    "inputSchema": {
+      "$defs": {
+        "SpectrumPeak": {
+          "properties": {
+            "intensity": {
+              "default": 1.0,
+              "title": "Intensity",
+              "type": "number"
+            },
+            "label": {
+              "default": "",
+              "title": "Label",
+              "type": "string"
+            },
+            "position": {
+              "title": "Position",
+              "type": "number"
+            },
+            "width": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Width"
+            }
+          },
+          "required": [
+            "position"
+          ],
+          "title": "SpectrumPeak",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "peaks": {
+          "items": {
+            "$ref": "#/$defs/SpectrumPeak"
+          },
+          "title": "Peaks",
+          "type": "array"
+        },
+        "spectrum_type": {
+          "title": "Spectrum Type",
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "spectrum_type",
+        "peaks"
+      ],
+      "title": "remote_generate_spectrumArguments",
+      "type": "object"
+    },
+    "name": "generate_spectrum",
+    "outputSchema": {
+      "description": "Schematic spectrum from the hosted server (no files).",
+      "properties": {
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "spectrum_type": {
+          "title": "Spectrum Type",
+          "type": "string"
+        },
+        "svg": {
+          "default": "",
+          "title": "Svg",
+          "type": "string"
+        },
+        "type": {
+          "default": "spectrum",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "spectrum_type"
+      ],
+      "title": "RemoteSpectrumPayload",
+      "type": "object"
+    },
+    "title": "Draw a spectrum"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Draw a TLC plate"
+    },
+    "description": "Draw a thin-layer chromatography (TLC) plate sketch from Rf values.\n\nThe plate reads from the bottom: start line at Rf 0, solvent front at Rf 1.\nOne lane is one application point with its own caption; a co-spot lane\nsimply carries two spots. Every spot is annotated with its Rf value.\nDrawn on the server from exactly the values given; read-only, writes no\nfiles.\n\nNot this tool for: the reaction scheme of the reaction being monitored, or a\nspectrum.\n\nAt most 6 lanes and 12 spots in total; lane names and spot labels up to\n20 characters.\n\nArgs:\n    lanes: Lanes from left to right, e.g. [{\"name\": \"Educt\", \"spots\":\n        [{\"rf\": 0.30, \"label\": \"acid\"}]}, {\"name\": \"Co-spot\", \"spots\":\n        [{\"rf\": 0.30}, {\"rf\": 0.65}]}]. rf lies between 0 and 1;\n        intensity (0-1, default 1) draws a faint spot fainter.\n    title: Display name (max 120 chars).\n    solvent: Mobile phase, e.g. \"Toluene/ethyl acetate 8:2\" (max 40 chars).\n    detection: How spots were made visible, e.g. \"UV 254 nm\" (max 40 chars).\n",
+    "inputSchema": {
+      "$defs": {
+        "TlcLane": {
+          "description": "One application point on the plate, e.g. \"Edukt\" or \"Co-Spot\".",
+          "properties": {
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "spots": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/TlcSpot"
+              },
+              "title": "Spots",
+              "type": "array"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "title": "TlcLane",
+          "type": "object"
+        },
+        "TlcSpot": {
+          "description": "One spot on a TLC lane. rf is the ratio substance/front (0…1).",
+          "properties": {
+            "intensity": {
+              "default": 1.0,
+              "title": "Intensity",
+              "type": "number"
+            },
+            "label": {
+              "default": "",
+              "title": "Label",
+              "type": "string"
+            },
+            "rf": {
+              "title": "Rf",
+              "type": "number"
+            }
+          },
+          "required": [
+            "rf"
+          ],
+          "title": "TlcSpot",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "detection": {
+          "default": "",
+          "title": "Detection",
+          "type": "string"
+        },
+        "lanes": {
+          "items": {
+            "$ref": "#/$defs/TlcLane"
+          },
+          "title": "Lanes",
+          "type": "array"
+        },
+        "solvent": {
+          "default": "",
+          "title": "Solvent",
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "lanes"
+      ],
+      "title": "remote_generate_tlcArguments",
+      "type": "object"
+    },
+    "name": "generate_tlc",
+    "outputSchema": {
+      "$defs": {
+        "TlcLane": {
+          "description": "One application point on the plate, e.g. \"Edukt\" or \"Co-Spot\".",
+          "properties": {
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "spots": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/TlcSpot"
+              },
+              "title": "Spots",
+              "type": "array"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "title": "TlcLane",
+          "type": "object"
+        },
+        "TlcSpot": {
+          "description": "One spot on a TLC lane. rf is the ratio substance/front (0…1).",
+          "properties": {
+            "intensity": {
+              "default": 1.0,
+              "title": "Intensity",
+              "type": "number"
+            },
+            "label": {
+              "default": "",
+              "title": "Label",
+              "type": "string"
+            },
+            "rf": {
+              "title": "Rf",
+              "type": "number"
+            }
+          },
+          "required": [
+            "rf"
+          ],
+          "title": "TlcSpot",
+          "type": "object"
+        }
+      },
+      "description": "TLC plate sketch from the hosted server (no files).",
+      "properties": {
+        "detection": {
+          "default": "",
+          "title": "Detection",
+          "type": "string"
+        },
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "lanes": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TlcLane"
+          },
+          "title": "Lanes",
+          "type": "array"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "solvent": {
+          "default": "",
+          "title": "Solvent",
+          "type": "string"
+        },
+        "svg": {
+          "default": "",
+          "title": "Svg",
+          "type": "string"
+        },
+        "type": {
+          "default": "tlc",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "RemoteTlcPayload",
+      "type": "object"
+    },
+    "title": "Draw a TLC plate"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Plot a calibration curve"
+    },
+    "description": "Draw a calibration line and read unknown samples off it.\n\nLeast-squares fit through the standards on the server, with equation, R²\nand residuals; for each unknown signal the concentration behind it, marked\non the plot. A sample outside the calibrated range is labelled as\nextrapolated. Also gives the limit of detection and quantitation (ICH Q2\nestimate: 3.3 and 10 × residual standard deviation / slope). Read-only:\nwrites no files.\n\nNot this tool for: a content from a monograph method with a known A(1%,1cm)\nor titration factor, which needs no series of standards.\n\nAt most 20 standards and 20 unknown signals.\n\nArgs:\n    concentrations: The standards, in the unit you report in.\n    signals: Measured signal per standard, same length and order.\n    unknown_signals: Signals of samples to read back off the line.\n    substance: Display name (max 120 chars).\n    x_label: Axis label for the concentration, with unit (max 40 chars).\n    y_label: Axis label for the signal (max 40 chars).\n    through_origin: Force the line through zero (only for a method without blank).\n",
+    "inputSchema": {
+      "properties": {
+        "concentrations": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Concentrations",
+          "type": "array"
+        },
+        "signals": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Signals",
+          "type": "array"
+        },
+        "substance": {
+          "default": "",
+          "title": "Substance",
+          "type": "string"
+        },
+        "through_origin": {
+          "default": false,
+          "title": "Through Origin",
+          "type": "boolean"
+        },
+        "unknown_signals": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unknown Signals"
+        },
+        "x_label": {
+          "default": "Concentration",
+          "title": "X Label",
+          "type": "string"
+        },
+        "y_label": {
+          "default": "Signal",
+          "title": "Y Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "concentrations",
+        "signals"
+      ],
+      "title": "remote_generate_calibration_curveArguments",
+      "type": "object"
+    },
+    "name": "generate_calibration_curve",
+    "outputSchema": {
+      "description": "Rendered diagram from the hosted server (no files).",
+      "properties": {
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "notes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "subtitle": {
+          "default": "",
+          "title": "Subtitle",
+          "type": "string"
+        },
+        "svg": {
+          "default": "",
+          "title": "Svg",
+          "type": "string"
+        },
+        "type": {
+          "default": "plot",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "RemotePlotPayload",
+      "type": "object"
+    },
+    "title": "Plot a calibration curve"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Plot a concentration-time curve"
+    },
+    "description": "Draw plasma concentration over time for a dose (one-compartment model).\n\nA single dose, or repeated doses every tau_h hours with the build-up to\nsteady state; oral when ka_per_h is given, otherwise an i.v. bolus. Minimal\neffective and toxic concentrations draw as a therapeutic window. Computed\nand drawn on the server; read-only, writes no files. The parameters are\nsupplied by the caller: Vd plus one of ke, half-life or clearance.\n\nNot this tool for: the numbers with their working (half-life, Cmax, steady\nstate, loading dose); this one draws the curve.\n\nArgs:\n    dose_mg: Dose in mg.\n    vd_l: Volume of distribution in L.\n    ke_per_h: Elimination rate constant in 1/h.\n    half_life_h: Elimination half-life in h.\n    clearance_l_per_h: Clearance in L/h.\n    ka_per_h: Absorption rate constant in 1/h; leave empty for i.v.\n    bioavailability: Fraction F absorbed (0-1), oral only.\n    tau_h: Dosing interval in h for repeated doses.\n    mec_mg_per_l: Minimal effective concentration in mg/L.\n    mtc_mg_per_l: Minimal toxic concentration in mg/L.\n    drug: Display name (max 120 chars).\n",
+    "inputSchema": {
+      "properties": {
+        "bioavailability": {
+          "default": 1.0,
+          "title": "Bioavailability",
+          "type": "number"
+        },
+        "clearance_l_per_h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clearance L Per H"
+        },
+        "dose_mg": {
+          "title": "Dose Mg",
+          "type": "number"
+        },
+        "drug": {
+          "default": "",
+          "title": "Drug",
+          "type": "string"
+        },
+        "half_life_h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Half Life H"
+        },
+        "ka_per_h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ka Per H"
+        },
+        "ke_per_h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ke Per H"
+        },
+        "mec_mg_per_l": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mec Mg Per L"
+        },
+        "mtc_mg_per_l": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mtc Mg Per L"
+        },
+        "tau_h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tau H"
+        },
+        "vd_l": {
+          "title": "Vd L",
+          "type": "number"
+        }
+      },
+      "required": [
+        "dose_mg",
+        "vd_l"
+      ],
+      "title": "remote_generate_pk_curveArguments",
+      "type": "object"
+    },
+    "name": "generate_pk_curve",
+    "outputSchema": {
+      "description": "Rendered diagram from the hosted server (no files).",
+      "properties": {
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "notes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "subtitle": {
+          "default": "",
+          "title": "Subtitle",
+          "type": "string"
+        },
+        "svg": {
+          "default": "",
+          "title": "Svg",
+          "type": "string"
+        },
+        "type": {
+          "default": "plot",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "RemotePlotPayload",
+      "type": "object"
+    },
+    "title": "Plot a concentration-time curve"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Plot a dose-response curve"
+    },
+    "description": "Draw a dose-response curve of an agonist, optionally with a competitive antagonist.\n\nResponse against the logarithm of the concentration (Hill equation) with\nEC50 marked. With an antagonist concentration and its KB the curve shifts\nparallel to the right by the dose ratio r = 1 + [B]/KB while Emax stays.\nDrawn on the server; read-only, writes no files. EC50, [B] and KB are\nsupplied by the caller.\n\nNot this tool for: fractions of protonation species over pH, or a\ntitration — those sigmoids sit on a pH axis, this one on a concentration\naxis.\n\nArgs:\n    ec50: Agonist concentration for the half-maximal response.\n    unit: Concentration unit of all values, e.g. \"nM\" (max 40 chars).\n    emax: Maximal response (100 means percent).\n    hill: Hill coefficient (slope), 1 by default.\n    antagonist_concentration: Competitive antagonist [B], same unit.\n    antagonist_kb: Antagonist dissociation constant KB, same unit.\n    drug: Display name (max 120 chars).\n",
+    "inputSchema": {
+      "properties": {
+        "antagonist_concentration": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Antagonist Concentration"
+        },
+        "antagonist_kb": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Antagonist Kb"
+        },
+        "drug": {
+          "default": "",
+          "title": "Drug",
+          "type": "string"
+        },
+        "ec50": {
+          "title": "Ec50",
+          "type": "number"
+        },
+        "emax": {
+          "default": 100.0,
+          "title": "Emax",
+          "type": "number"
+        },
+        "hill": {
+          "default": 1.0,
+          "title": "Hill",
+          "type": "number"
+        },
+        "unit": {
+          "default": "nM",
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ec50"
+      ],
+      "title": "remote_generate_dose_responseArguments",
+      "type": "object"
+    },
+    "name": "generate_dose_response",
+    "outputSchema": {
+      "description": "Rendered diagram from the hosted server (no files).",
+      "properties": {
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "notes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "subtitle": {
+          "default": "",
+          "title": "Subtitle",
+          "type": "string"
+        },
+        "svg": {
+          "default": "",
+          "title": "Svg",
+          "type": "string"
+        },
+        "type": {
+          "default": "plot",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "RemotePlotPayload",
+      "type": "object"
+    },
+    "title": "Plot a dose-response curve"
+  },
+  {
+    "_meta": null,
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Calculate a solution"
+    },
+    "description": "Do the bench maths before an experiment, with the full working shown.\n\nComputed on the server; every step comes back with formula, substituted\nnumbers and result. Pick the `topic`:\n\n- \"weigh_in\": substance, concentration (mol/L), volume_ml → mass to weigh.\n- \"concentration\": substance, mass_g, volume_ml; `target` adds the deviation.\n- \"dilution\": C₁V₁ = C₂V₂ — give exactly three of stock_concentration,\n  stock_volume_ml, final_concentration, final_volume_ml.\n- \"mixing\": mixing cross; high, low and target in the same unit, `total`\n  scales the parts. Diluting with water is low=0.\n- \"molar_mass\": molar mass with element breakdown; handles hydrates.\n- \"yield\": limiting reactant, theoretical and percent yield; reactants\n  (formulas) with reactant_masses_g, the product formula as `substance`,\n  mass_g = product obtained, coefficients if not all 1.\n\n`substance` takes a chemical formula (\"NaOH\", \"CuSO4·5H2O\"), not a trivial\nname; without a clean formula pass `molar_mass_g`.\n\nNot this tool for: a content determination from titration or photometry,\nor pH and buffers.\n\nArgs:\n    topic: Which calculation to run.\n    substance: Formula (max 120 chars); the product for \"yield\".\n    concentration: Wanted concentration, mol/L (\"weigh_in\").\n    volume_ml: Volume being prepared, mL.\n    mass_g: Mass weighed or obtained, g.\n    molar_mass_g: Molar mass in g/mol if there is no usable formula.\n    target: Target concentration or content.\n    reactants: Reactant formulas (\"yield\", at most 6).\n    reactant_masses_g: Reactant masses in g, same order.\n    coefficients: Reactants in order, then the product (\"yield\").\n",
+    "inputSchema": {
+      "properties": {
+        "coefficients": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Coefficients"
+        },
+        "concentration": {
+          "default": 0.0,
+          "title": "Concentration",
+          "type": "number"
+        },
+        "final_concentration": {
+          "default": 0.0,
+          "title": "Final Concentration",
+          "type": "number"
+        },
+        "final_volume_ml": {
+          "default": 0.0,
+          "title": "Final Volume Ml",
+          "type": "number"
+        },
+        "high": {
+          "default": 0.0,
+          "title": "High",
+          "type": "number"
+        },
+        "low": {
+          "default": 0.0,
+          "title": "Low",
+          "type": "number"
+        },
+        "mass_g": {
+          "default": 0.0,
+          "title": "Mass G",
+          "type": "number"
+        },
+        "molar_mass_g": {
+          "default": 0.0,
+          "title": "Molar Mass G",
+          "type": "number"
+        },
+        "reactant_masses_g": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reactant Masses G"
+        },
+        "reactants": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reactants"
+        },
+        "stock_concentration": {
+          "default": 0.0,
+          "title": "Stock Concentration",
+          "type": "number"
+        },
+        "stock_volume_ml": {
+          "default": 0.0,
+          "title": "Stock Volume Ml",
+          "type": "number"
+        },
+        "substance": {
+          "default": "",
+          "title": "Substance",
+          "type": "string"
+        },
+        "target": {
+          "default": 0.0,
+          "title": "Target",
+          "type": "number"
+        },
+        "topic": {
+          "enum": [
+            "weigh_in",
+            "concentration",
+            "dilution",
+            "mixing",
+            "molar_mass",
+            "yield"
+          ],
+          "title": "Topic",
+          "type": "string"
+        },
+        "total": {
+          "default": 0.0,
+          "title": "Total",
+          "type": "number"
+        },
+        "volume_ml": {
+          "default": 0.0,
+          "title": "Volume Ml",
+          "type": "number"
+        }
+      },
+      "required": [
+        "topic"
+      ],
+      "title": "remote_calculate_solutionArguments",
+      "type": "object"
+    },
+    "name": "calculate_solution",
+    "outputSchema": {
+      "properties": {
+        "result": {
+          "title": "Result",
+          "type": "string"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "remote_calculate_solutionOutput",
+      "type": "object"
+    },
+    "title": "Calculate a solution"
+  },
+  {
+    "_meta": null,
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Calculate a content"
+    },
+    "description": "Work out a content determination the way a lab report wants it.\n\nComputed on the server in protocol order: content per measurement → Grubbs\noutlier check → mean and spread → t-test against the declared content,\neach step with formula, substituted numbers and result.\n\nMethods:\n- \"titration\": weights_mg, measurements (mL), factor_mg_per_ml; a\n  reference titration determines the titer first.\n- \"photometry\": weights_mg, measurements (absorbance), a1_1cm,\n  flask_volume_ml, dilution_factor.\n- \"acid_value\" (mg KOH/g), \"saponification_value\" (mg KOH/g),\n  \"iodine_value\" (g I₂/100 g), \"water_kf\" (Karl Fischer, %): all need\n  titrant_concentration; for the two back titrations blank_ml is the\n  reference reading, for water_kf the drift.\n\nweights_mg is in mg for every method. At most 20 measurements.\n\nNot this tool for: preparing or diluting a solution, drawing a titration\ncurve, or quantifying against a measured series of standards.\n\nArgs:\n    method: One of the methods above.\n    weights_mg: Weighed portions, mg, one per measurement.\n    measurements: mL titrant or absorbance, order of weights_mg.\n    factor_mg_per_ml: Titration factor from the monograph.\n    titer: Titer of the volumetric solution; 1.0 if exact.\n    blank_ml: Blank, mL (reference reading for back titrations).\n    a1_1cm: Specific absorbance A(1%,1cm).\n    path_length_cm: Cuvette path length, normally 1.\n    dilution_factor: Dilution of the measured solution.\n    flask_volume_ml: Volumetric flask, mL.\n    reference_weights_mg, reference_volumes_ml: Reference titration (at most 20).\n    declared_content: Declared content, %; the t-test uses it.\n    titrant_concentration: mol/L, for fat characteristics.\n    titer_mg_per_ml: Karl Fischer titer, mg water/mL.\n    known_acid_value: Adds the ester value to saponification.\n",
+    "inputSchema": {
+      "properties": {
+        "a1_1cm": {
+          "default": 0.0,
+          "title": "A1 1Cm",
+          "type": "number"
+        },
+        "blank_ml": {
+          "default": 0.0,
+          "title": "Blank Ml",
+          "type": "number"
+        },
+        "declared_content": {
+          "default": 100.0,
+          "title": "Declared Content",
+          "type": "number"
+        },
+        "dilution_factor": {
+          "default": 1.0,
+          "title": "Dilution Factor",
+          "type": "number"
+        },
+        "factor_mg_per_ml": {
+          "default": 0.0,
+          "title": "Factor Mg Per Ml",
+          "type": "number"
+        },
+        "flask_volume_ml": {
+          "default": 0.0,
+          "title": "Flask Volume Ml",
+          "type": "number"
+        },
+        "known_acid_value": {
+          "default": 0.0,
+          "title": "Known Acid Value",
+          "type": "number"
+        },
+        "measurements": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Measurements",
+          "type": "array"
+        },
+        "method": {
+          "enum": [
+            "titration",
+            "photometry",
+            "acid_value",
+            "saponification_value",
+            "iodine_value",
+            "water_kf"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "path_length_cm": {
+          "default": 1.0,
+          "title": "Path Length Cm",
+          "type": "number"
+        },
+        "reference_volumes_ml": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference Volumes Ml"
+        },
+        "reference_weights_mg": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference Weights Mg"
+        },
+        "titer": {
+          "default": 1.0,
+          "title": "Titer",
+          "type": "number"
+        },
+        "titer_mg_per_ml": {
+          "default": 0.0,
+          "title": "Titer Mg Per Ml",
+          "type": "number"
+        },
+        "titrant_concentration": {
+          "default": 0.0,
+          "title": "Titrant Concentration",
+          "type": "number"
+        },
+        "weights_mg": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Weights Mg",
+          "type": "array"
+        }
+      },
+      "required": [
+        "method",
+        "weights_mg",
+        "measurements"
+      ],
+      "title": "remote_calculate_contentArguments",
+      "type": "object"
+    },
+    "name": "calculate_content",
+    "outputSchema": {
+      "properties": {
+        "result": {
+          "title": "Result",
+          "type": "string"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "remote_calculate_contentOutput",
+      "type": "object"
+    },
+    "title": "Calculate a content"
+  },
+  {
+    "_meta": null,
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Calculate pharmacokinetics"
+    },
+    "description": "Calculate pharmacokinetics in a one-compartment model, with the working.\n\nHalf-life, concentration over time, AUC, peak after an oral dose, steady\nstate and loading dose, computed on the server. Give Vd plus any one of\nke, half-life or clearance; the others follow, and values that contradict\neach other are named. The parameters are supplied by the caller.\n\nTopics:\n- \"half_life\": Vd plus ke, half_life_h or clearance_l_per_h.\n- \"iv_bolus\": dose_mg plus the above; time_h adds the concentration then.\n- \"oral\": as iv_bolus plus ka_per_h; gives tmax, Cmax and AUC (set\n  bioavailability F below 1 if not fully absorbed).\n- \"steady_state\": dose_mg, tau_h plus the above; accumulation, average\n  level, time to 90 % of steady state.\n- \"loading_dose\": target_mg_per_l plus the above; loading dose and\n  maintenance rate.\n\nNot this tool for: drawing the concentration-time curve, preparing a\nsolution, or pH and ionisation.\n\nArgs:\n    topic: Which case to solve.\n    dose_mg: Dose in mg.\n    bioavailability: Fraction F that reaches the circulation (0-1).\n    vd_l: Volume of distribution in L.\n    ke_per_h: Elimination rate constant in 1/h.\n    half_life_h: Elimination half-life in h.\n    clearance_l_per_h: Clearance in L/h.\n    ka_per_h: Absorption rate constant in 1/h (\"oral\").\n    tau_h: Dosing interval in h (\"steady_state\").\n    time_h: Time after the dose in h.\n    target_mg_per_l: Target plasma concentration in mg/L (\"loading_dose\").\n",
+    "inputSchema": {
+      "properties": {
+        "bioavailability": {
+          "default": 1.0,
+          "title": "Bioavailability",
+          "type": "number"
+        },
+        "clearance_l_per_h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clearance L Per H"
+        },
+        "dose_mg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dose Mg"
+        },
+        "half_life_h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Half Life H"
+        },
+        "ka_per_h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ka Per H"
+        },
+        "ke_per_h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ke Per H"
+        },
+        "target_mg_per_l": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Mg Per L"
+        },
+        "tau_h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tau H"
+        },
+        "time_h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time H"
+        },
+        "topic": {
+          "enum": [
+            "half_life",
+            "iv_bolus",
+            "oral",
+            "steady_state",
+            "loading_dose"
+          ],
+          "title": "Topic",
+          "type": "string"
+        },
+        "vd_l": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vd L"
+        }
+      },
+      "required": [
+        "topic"
+      ],
+      "title": "remote_calculate_pharmacokineticsArguments",
+      "type": "object"
+    },
+    "name": "calculate_pharmacokinetics",
+    "outputSchema": {
+      "properties": {
+        "result": {
+          "title": "Result",
+          "type": "string"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "remote_calculate_pharmacokineticsOutput",
+      "type": "object"
+    },
+    "title": "Calculate pharmacokinetics"
   }
 ]

@@ -27,8 +27,12 @@ from starlette.testclient import TestClient
 
 # Vor jedem Umbiegen von HOME laden: matplotlib legt beim ersten Import seinen Schriftcache
 # unter HOME an — das ist die Bibliothek, kein Werkzeugaufruf.
+import chempane.calibration_plot  # noqa: F401
 import chempane.energy_profile  # noqa: F401
 import chempane.ph_plots  # noqa: F401
+import chempane.pk_plots  # noqa: F401
+import chempane.spectrum  # noqa: F401
+import chempane.tlc  # noqa: F401
 from chempane import remote, resolver, result_budget
 from chempane import server as srv
 from chempane.remote import (
@@ -42,6 +46,9 @@ from chempane.remote import (
 SNAPSHOT_DIR = Path(__file__).parent / "__snapshots__" / "remote"
 FROZEN = SNAPSHOT_DIR / "tools.json"
 SNAPSHOT_ALL = SNAPSHOT_DIR / "tools-all.json"
+# Ausrollliste nach der Freigabe im Verzeichnis: alles außer generate_3d (Einbettung zu langsam für
+# die jetzige Maschine), so wie der Betreiber sie als Kommaliste setzt.
+SNAPSHOT_OHNE_3D = SNAPSHOT_DIR / "tools-ohne-3d.json"
 UPDATE_HINT = (
     "Bewusst neu segnen mit:  UPDATE_REMOTESNAP_ALL=1 uv run pytest tests/test_remote_tools.py   "
     "(Diff vorher ansehen!)"
@@ -49,6 +56,8 @@ UPDATE_HINT = (
 
 GESAMT_MAX = 120_000
 EXTRA = tuple(n for n in REMOTE_TOOL_NAMES if n != "generate_molecule")
+OHNE_3D = tuple(n for n in REMOTE_TOOL_NAMES if n != "generate_3d")
+AUSROLLLISTE = ",".join(OHNE_3D)
 PANEL_TOOLS = (
     "generate_molecule",
     "generate_3d",
@@ -56,8 +65,14 @@ PANEL_TOOLS = (
     "generate_energy_profile",
     "generate_titration_curve",
     "generate_species_distribution",
+    "generate_spectrum",
+    "generate_tlc",
+    "generate_calibration_curve",
+    "generate_pk_curve",
+    "generate_dose_response",
 )
-TEXT_TOOLS = ("predict_spectrum", "calculate_ph")
+TEXT_TOOLS = ("predict_spectrum", "calculate_ph", "calculate_solution", "calculate_content",
+              "calculate_pharmacokinetics")
 # Werkzeuge, die einen Namen über resolve() nach außen auflösen können.
 ONLINE = {"generate_molecule", "generate_3d", "generate_reaction", "predict_spectrum"}
 
@@ -73,6 +88,22 @@ FAELLE = {
     "generate_species_distribution": {"substance": "Phosphoric acid", "pka_values": [2.15, 7.2, 12.35]},
     "predict_spectrum": {"topic": "ir_bands", "structure": ASPIRIN},
     "calculate_ph": {"topic": "weak_acid", "concentration": 0.1, "pka": 4.76},
+    "generate_spectrum": {"spectrum_type": "ir", "title": "Aspirin IR", "peaks": [
+        {"position": 1750, "intensity": 0.9, "label": "C=O"}, {"position": 2900, "intensity": 0.6, "width": 300}]},
+    "generate_tlc": {"title": "Esterification", "solvent": "Toluene/EtOAc 8:2", "detection": "UV 254 nm",
+                     "lanes": [{"name": "Acid", "spots": [{"rf": 0.3}]}, {"name": "Reaction", "spots": [{"rf": 0.65}]},
+                               {"name": "Co-spot", "spots": [{"rf": 0.3}, {"rf": 0.65}]}]},
+    "generate_calibration_curve": {"concentrations": [2, 4, 6, 8, 10], "signals": [0.101, 0.198, 0.305, 0.399, 0.502],
+                                   "unknown_signals": [0.25], "substance": "Caffeine", "x_label": "c in mg/L",
+                                   "y_label": "Absorbance"},
+    "generate_pk_curve": {"dose_mg": 500, "vd_l": 40, "half_life_h": 6, "ka_per_h": 1.2, "bioavailability": 0.8,
+                          "tau_h": 8, "mec_mg_per_l": 5, "mtc_mg_per_l": 20, "drug": "Example drug"},
+    "generate_dose_response": {"ec50": 10, "unit": "nM", "antagonist_concentration": 100, "antagonist_kb": 10,
+                               "drug": "Agonist"},
+    "calculate_solution": {"topic": "weigh_in", "substance": "NaOH", "concentration": 0.1, "volume_ml": 250},
+    "calculate_content": {"method": "titration", "weights_mg": [150.2, 149.8, 151.0],
+                          "measurements": [8.31, 8.29, 8.36], "factor_mg_per_ml": 18.02},
+    "calculate_pharmacokinetics": {"topic": "oral", "dose_mg": 500, "vd_l": 40, "half_life_h": 6, "ka_per_h": 1.2},
 }
 
 
@@ -157,11 +188,25 @@ def test_unbekannter_name_ist_ein_startfehler(monkeypatch, wert):
 
 
 def test_positivliste_ohne_datenbank_und_dateiwerkzeuge():
-    """Was nicht auf die Liste gehört, steht nicht darauf (Brief: kein neuer Empfänger, keine Datei)."""
+    """Was nicht auf die Liste gehört, steht nicht darauf (Brief: kein neuer Empfänger, keine Datei).
+    Die drei Rechenwerkzeuge des Pharma-Profils standen hier bis 12.12.2026; seitdem sind sie gehostet
+    (nur Zahlen und Formeln, kein Netz, kleine Textantworten)."""
     for name in ("lookup", "lookup_molecule_data", "batch_generate", "generate_scope_table",
                  "generate_protein_or_antibody", "export_anki_deck", "save_png", "load_panel_part",
-                 "calculate_solution", "calculate_content", "calculate_pharmacokinetics"):
+                 "compare_molecules", "generate_mechanism"):
         assert name not in REMOTE_TOOL_NAMES
+
+
+def test_positivliste_in_fester_reihenfolge():
+    """Neue Werkzeuge kommen hinten dazu: die Reihenfolge ist die der Werkzeugliste im Verzeichnis."""
+    assert REMOTE_TOOL_NAMES == (
+        "generate_molecule", "generate_3d", "generate_reaction", "generate_energy_profile",
+        "generate_titration_curve", "generate_species_distribution", "predict_spectrum", "calculate_ph",
+        "generate_spectrum", "generate_tlc", "generate_calibration_curve", "generate_pk_curve",
+        "generate_dose_response", "calculate_solution", "calculate_content", "calculate_pharmacokinetics",
+    )
+    assert set(PANEL_TOOLS) | set(TEXT_TOOLS) == set(REMOTE_TOOL_NAMES)
+    assert set(FAELLE) == set(REMOTE_TOOL_NAMES)
 
 
 # --- Eingefrorener Stand mit Schalter --------------------------------------------------------
@@ -175,6 +220,43 @@ def test_werkzeugliste_mit_allen_werkzeugen_ist_eingefroren(alle):
     assert actual == SNAPSHOT_ALL.read_text(encoding="utf-8"), (
         f"Die Werkzeugliste mit CHEMPANE_REMOTE_TOOLS=all weicht vom eingefrorenen Stand ab.\n{UPDATE_HINT}"
     )
+
+
+@pytest.fixture(scope="module")
+def ohne_3d():
+    return create_remote_server(OHNE_3D)
+
+
+def test_ausrollliste_ohne_3d_ist_eingefroren(monkeypatch):
+    """Die Liste, die nach der Freigabe gesetzt wird: als Kommaliste über die Umgebung, wie auf dem Host.
+    Ein neues Werkzeug auf der Positivliste verschiebt sie nur mit neu gesegnetem Snapshot."""
+    monkeypatch.setenv("CHEMPANE_REMOTE_TOOLS", AUSROLLLISTE)
+    assert RemoteConfig.from_env().tools == OHNE_3D
+    actual = _serialize(_tool_list(create_remote_server()))
+    if os.environ.get("UPDATE_REMOTESNAP_ALL") == "1":
+        SNAPSHOT_OHNE_3D.write_text(actual, encoding="utf-8")
+    assert SNAPSHOT_OHNE_3D.is_file(), f"Kein Snapshot ({SNAPSHOT_OHNE_3D}).\n{UPDATE_HINT}"
+    assert actual == SNAPSHOT_OHNE_3D.read_text(encoding="utf-8"), (
+        f"Die Werkzeugliste der Ausrollliste (ohne generate_3d) weicht vom eingefrorenen Stand ab.\n{UPDATE_HINT}"
+    )
+    assert [t["name"] for t in json.loads(actual)] == list(OHNE_3D)
+
+
+def test_ausrollliste_instructions_nennen_kein_3d(ohne_3d):
+    text = ohne_3d.instructions or ""
+    for wort in ("3D", "3-D", "conformer", "rotatable"):
+        assert wort not in text, wort
+    assert "Structures:" in text and "2D" in text
+
+
+@pytest.mark.parametrize("name", [n for n in PANEL_TOOLS if n != "generate_3d"])
+def test_ausrollliste_panel_ergebnis_ohne_generate_3d(ohne_3d, name):
+    result = asyncio.run(ohne_3d.call_tool(name, FAELLE[name]))
+    assert not result.is_error
+    data = result.structured_content
+    assert data["remote"] is True
+    assert data["remoteTools"] == list(OHNE_3D)
+    assert "generate_3d" not in data["remoteTools"]
 
 
 def test_generate_molecule_beschreibung_bleibt_mit_schalter_dieselbe(alle):
@@ -250,7 +332,9 @@ def test_panel_ergebnis_traegt_remote_und_die_werkzeugliste(alle, name):
     assert data["remoteTools"] == list(REMOTE_TOOL_NAMES)
     # Kompaktes JSON, beide Kopien gleich, nichts zurückgehalten (kein load_panel_part hier).
     assert json.loads(result.content[0].text) == data
-    assert ": " not in result.content[0].text[:200]
+    # Genau die kompakte Form (vorher: kein ": " in den ersten 200 Zeichen — das schlug bei einem
+    # Titel mit Doppelpunkt an, „Calibration curve: Caffeine“).
+    assert result.content[0].text == json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     assert result_budget.DEFERRED_KEY not in data
 
 
@@ -382,6 +466,40 @@ def test_gegenprobe_ein_name_loest_die_sperre_aus(alle, netz_gesperrt, monkeypat
         ("predict_spectrum", {"topic": "ir_bands", "structure": "C" * 201}, "limited to 200 heavy atoms"),
         ("calculate_ph", {"topic": "weak_acid", "concentration": 0.1, "pka_values": [1, 2, 3, 4, 5, 6, 7]},
          "At most 6 pKa"),
+        ("generate_spectrum", {"spectrum_type": "x" * 21, "peaks": [{"position": 1700}]}, "spectrum_type is too long"),
+        ("generate_spectrum", {"spectrum_type": "ir", "peaks": [{"position": 1000 + i} for i in range(21)]},
+         "At most 20 peaks"),
+        ("generate_spectrum", {"spectrum_type": "ir", "peaks": [{"position": 1700, "label": "x" * 41}]},
+         "Peak label is too long"),
+        ("generate_spectrum", {"spectrum_type": "ir", "peaks": [{"position": 1700}], "title": "x" * 121},
+         "Title is too long"),
+        ("generate_tlc", {"lanes": [{"name": str(i), "spots": []} for i in range(7)]}, "At most 6 lanes"),
+        ("generate_tlc", {"lanes": [{"name": "a", "spots": [{"rf": 0.05 * (j + 1)} for j in range(13)]}]},
+         "At most 12 spots"),
+        ("generate_tlc", {"lanes": [{"name": "x" * 21, "spots": []}]}, "Lane name is too long"),
+        ("generate_tlc", {"lanes": [{"name": "a", "spots": [{"rf": 0.5, "label": "x" * 21}]}]},
+         "Spot label is too long"),
+        ("generate_tlc", {"lanes": [{"name": "a"}], "solvent": "x" * 41}, "solvent is too long"),
+        ("generate_tlc", {"lanes": [{"name": "a"}], "detection": "x" * 41}, "detection is too long"),
+        ("generate_calibration_curve", {"concentrations": list(range(1, 22)), "signals": list(range(1, 22))},
+         "at most 20 values"),
+        ("generate_calibration_curve", {"concentrations": [1, 2], "signals": [1, 2], "unknown_signals": [1] * 21},
+         "at most 20 values"),
+        ("generate_calibration_curve", {"concentrations": [1, 2], "signals": [1, 2], "x_label": "x" * 41},
+         "x_label is too long"),
+        ("generate_calibration_curve", {"concentrations": [1, 2], "signals": [1, 2], "substance": "x" * 121},
+         "substance is too long"),
+        ("generate_pk_curve", {"dose_mg": 100, "vd_l": 10, "half_life_h": 4, "drug": "x" * 121}, "drug is too long"),
+        ("generate_dose_response", {"ec50": 1, "unit": "x" * 41}, "unit is too long"),
+        ("generate_dose_response", {"ec50": 1, "drug": "x" * 121}, "drug is too long"),
+        ("calculate_solution", {"topic": "molar_mass", "substance": "C" * 121}, "substance is too long"),
+        ("calculate_solution", {"topic": "yield", "substance": "H2O", "reactants": ["H2"] * 7,
+                                "reactant_masses_g": [1] * 7}, "at most 6 values"),
+        ("calculate_content", {"method": "titration", "weights_mg": [1] * 21, "measurements": [1] * 21,
+                               "factor_mg_per_ml": 1}, "at most 20 values"),
+        ("calculate_content", {"method": "titration", "weights_mg": [1], "measurements": [1], "factor_mg_per_ml": 1,
+                               "reference_weights_mg": [1] * 21, "reference_volumes_ml": [1] * 21},
+         "at most 20 values"),
     ],
 )
 def test_grenzen_je_aufruf(alle, name, args, meldung):
@@ -437,13 +555,55 @@ GROESSTE = {
     "IR-Banden bei 195 Schweratomen": ("predict_spectrum", {
         "topic": "ir_bands", "structure": "OC(=O)" + "C(O)C(N)C(Cl)C(=O)" * 24}),
     "pH mit 6 pKa": ("calculate_ph", {"topic": "weak_acid", "concentration": 0.1, "pka_values": [1, 2, 3, 4, 5, 6]}),
+    **{
+        f"Spektrum {typ}, 20 Peaks, volle Texte": ("generate_spectrum", {
+            "spectrum_type": typ, "title": _BREIT[:120],
+            "peaks": [{"position": start + i * schritt, "intensity": 0.3 + 0.03 * i, "width": breite,
+                       "label": _BREIT[i % 10:i % 10 + 40]} for i in range(20)]})
+        for typ, start, schritt, breite in (
+            ("nmr_13c", 5, 7, None), ("ir", 400, 160, None), ("raman", 200, 140, 15.5), ("nmr_1h", 0.2, 0.45, None),
+            ("ms", 20, 6, None))
+    },
+    "DC-Platte, 6 Bahnen, 12 Flecken, volle Texte": ("generate_tlc", {
+        "title": _BREIT[:120], "solvent": _BREIT[:40], "detection": _BREIT[:40],
+        "lanes": [{"name": _BREIT[i:i + 20], "spots": [
+            {"rf": 0.123 + 0.35 * j + 0.05 * i, "label": _BREIT[i + j:i + j + 20], "intensity": 0.55} for j in range(2)]}
+            for i in range(6)]}),
+    "DC-Platte, eine Bahn, 12 Flecken": ("generate_tlc", {
+        "title": _BREIT[:120], "solvent": _BREIT[:40], "detection": _BREIT[:40],
+        "lanes": [{"name": _BREIT[:20], "spots": [
+            {"rf": round(0.07 * (j + 1), 3), "label": _BREIT[j:j + 20]} for j in range(12)]}]}),
+    "Kalibrierung, 20 Standards, 20 Proben, volle Texte": ("generate_calibration_curve", {
+        "concentrations": [i + 1.123456 for i in range(20)],
+        "signals": [0.1 * i + 0.01 * (i % 3) + 0.0123456 for i in range(20)],
+        "unknown_signals": [0.1 * i + 0.05 if i < 18 else 9.0 for i in range(20)],
+        "substance": _BREIT[:120], "x_label": _BREIT[:40], "y_label": _BREIT[:40]}),
+    "PK, 40 Gaben oral, Fenster, voller Name": ("generate_pk_curve", {
+        "dose_mg": 500.123, "vd_l": 40.5, "half_life_h": 100, "ka_per_h": 1.2, "bioavailability": 0.8,
+        "tau_h": 0.5, "mec_mg_per_l": 5, "mtc_mg_per_l": 20, "drug": _BREIT[:120]}),
+    "Dosis-Wirkung mit Antagonist, volle Texte": ("generate_dose_response", {
+        "ec50": 10.123, "unit": _BREIT[:40], "hill": 0.7, "antagonist_concentration": 1000.5,
+        "antagonist_kb": 1.25, "drug": _BREIT[:120]}),
+    "Gehalt, 20 Messungen mit Referenztitration": ("calculate_content", {
+        "method": "titration", "weights_mg": [150.0 + i * 0.37 for i in range(20)],
+        "measurements": [8.3 + i * 0.011 for i in range(20)], "factor_mg_per_ml": 18.02,
+        "reference_weights_mg": [100.0 + i for i in range(20)], "reference_volumes_ml": [5.5 + 0.05 * i for i in range(20)]}),
+    "Lösung, Ausbeute mit 6 Edukten": ("calculate_solution", {
+        "topic": "yield", "substance": "C" * 60 + "H" * 60, "reactants": ["CuSO4·5H2O"] * 6,
+        "reactant_masses_g": [1.0] * 6, "coefficients": [1] * 7, "mass_g": 0.5}),
+    "PK-Rechnung, Fließgleichgewicht": ("calculate_pharmacokinetics", {
+        "topic": "steady_state", "dose_mg": 500, "vd_l": 40, "half_life_h": 6, "tau_h": 8, "time_h": 3}),
 }
 
 
+@pytest.mark.parametrize("modus", ["all", "ohne 3D"])
 @pytest.mark.parametrize("fall", list(GROESSTE))
-def test_groesster_erlaubter_fall_passt_in_ein_stueck(alle, fall):
+def test_groesster_erlaubter_fall_passt_in_ein_stueck(alle, ohne_3d, modus, fall):
     name, args = GROESSTE[fall]
-    result = asyncio.run(alle.call_tool(name, args))
+    if modus == "ohne 3D" and name == "generate_3d":
+        pytest.skip("generate_3d steht nicht auf der Ausrollliste")
+    server = alle if modus == "all" else ohne_3d
+    result = asyncio.run(server.call_tool(name, args))
     assert not result.is_error, result.content[0].text[:300]
     groesse = _leitung(result)
     assert groesse <= GESAMT_MAX, f"{fall}: {groesse:,} Zeichen (Deckel {GESAMT_MAX:,})"
@@ -564,6 +724,55 @@ def test_log_filter_folgt_der_aktiven_werkzeugmenge(caplog):
     assert "geheim" not in caplog.text
     # Nicht registriert: bleibt verborgen, auch wenn es auf der Positivliste steht.
     assert "calculate_ph" not in caplog.text
+
+
+# --- Datenschutzseite: stimmt für ein und für viele Werkzeuge -----------------------------------
+
+# Wortlaut ohne Schalter (Stand 1cb3ae5): dieser Teil der Seite bleibt ohne Schalter Zeichen für Zeichen.
+_EMPFANG_HEUTE = (
+    "Only the arguments of a tool call: the compound name or structure string you asked Claude to draw, an "
+    "optional label and display options. It does not receive your conversation, your files or your account "
+    "details."
+)
+_RECHTSGRUNDLAGE_HEUTE = "Handling a tool call to return the requested structure is based on Art. 6(1)(b) GDPR"
+
+
+def _datenschutzseite(tools) -> str:
+    cfg = RemoteConfig(operator="Erika Mustermann", contact="kontakt-platzhalter", tools=tools)
+    with TestClient(create_remote_app(cfg)) as client:
+        antwort = client.get("/privacy")
+    assert antwort.status_code == 200
+    return " ".join(antwort.text.split())
+
+
+def test_datenschutzseite_ohne_schalter_wie_heute():
+    seite = _datenschutzseite(("generate_molecule",))
+    assert _EMPFANG_HEUTE in seite
+    assert _RECHTSGRUNDLAGE_HEUTE in seite
+    for neu in ("pKa", "numbers", "on the server only", "calculation"):
+        assert neu not in seite, neu
+
+
+@pytest.mark.parametrize("tools", [REMOTE_TOOL_NAMES, OHNE_3D], ids=["all", "ohne 3D"])
+def test_datenschutzseite_mit_schalter_nennt_zahlen_und_texte(tools):
+    seite = _datenschutzseite(tools)
+    assert _EMPFANG_HEUTE not in seite
+    assert "the compound names or structure strings you asked Claude to draw" in seite
+    # Je Werkzeug, was an Zahlen und Texten dazukommt — die Seite folgt der aktiven Menge.
+    for erwartet in ("pKa values", "energies", "reaction conditions", "labels and titles", "display options"):
+        assert erwartet in seite, erwartet
+    assert "used on the server only and sent to no other service" in seite
+    assert "to return the requested drawing or calculation" in seite
+    assert _RECHTSGRUNDLAGE_HEUTE not in seite
+    # Empfänger bleiben dieselben drei.
+    for text in ("PubChem", "NCI Chemical Identifier Resolver", "UniProt", "sent to no other service"):
+        assert text in seite, text
+
+
+def test_datenschutzseite_folgt_der_aktiven_menge():
+    nur_ph = _datenschutzseite(("generate_molecule", "calculate_ph"))
+    assert "pKa values" in nur_ph
+    assert "energies" not in nur_ph and "reaction conditions" not in nur_ph
 
 
 # --- Über HTTP ----------------------------------------------------------------------------------

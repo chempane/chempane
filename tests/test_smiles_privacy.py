@@ -507,3 +507,143 @@ def test_echte_namen_gelten_nie_als_unlesbare_struktur(name):
             return
         found = resolver.structure_notation(name)
     assert found is None or found[0] in ("InChI", "molfile", "CXSMILES"), (name, found)
+
+
+# --- Gehosteter Server (chempane.remote) mit allen Werkzeugen hinter dem Schalter -----------------
+# Je gehostetes Werkzeug: eine getippte Struktur (wo es eine nimmt) geht an keinen Dienst, Zahlen und
+# Texte gehen nirgendwohin, und ein Name geht nur an die Empfänger der Datenschutzseite.
+_EMPFAENGER = {"pubchem.ncbi.nlm.nih.gov", "cactus.nci.nih.gov", "rest.uniprot.org"}
+_TEXT = "Probe batch-7"
+
+# Name → Liste von Argumenten, die keine Netzanfrage auslösen dürfen (Struktur getippt oder nur Zahlen/Texte).
+GEHOSTET_OHNE_NETZ = {
+    "generate_molecule": [{"name_or_smiles": BROMID, "label": _TEXT}, {"name_or_smiles": _inchi(AMID)},
+                          {"name_or_smiles": CHIRAL, "stereo_variants": True}],
+    "generate_3d": [{"name_or_smiles": AMID, "label": _TEXT}],
+    "generate_reaction": [{"reactants": [BROMID, "[OH-]"], "products": [ALKOHOL, "[Br-]"],
+                           "conditions": _TEXT, "name": _TEXT}],
+    "generate_energy_profile": [{"energies": [0, 80, -20], "labels": ["A", "TS", "B"], "title": _TEXT}],
+    "generate_titration_curve": [{"substance": _TEXT, "pka_values": [4.76], "c_acid": 0.1, "v_acid_ml": 25,
+                                  "c_titrant": 0.1, "indicator": {"name": _TEXT, "ph_range": [8.2, 10]}}],
+    "generate_species_distribution": [{"substance": _TEXT, "pka_values": [2.1, 7.2], "labels": ["a", "b", "c"]}],
+    "predict_spectrum": [{"topic": "ir_bands", "structure": AMID}, {"topic": "nmr_signals", "structure": BROMID},
+                         {"topic": "assign_wavenumber", "wavenumber": 1715}],
+    "calculate_ph": [{"topic": "buffer", "acid_concentration": 0.1, "base_concentration": 0.1, "pka": 4.76}],
+    "generate_spectrum": [{"spectrum_type": "ir", "peaks": [{"position": 1715, "label": _TEXT}], "title": _TEXT}],
+    "generate_tlc": [{"lanes": [{"name": _TEXT, "spots": [{"rf": 0.4, "label": _TEXT}]}], "title": _TEXT,
+                      "solvent": _TEXT, "detection": _TEXT}],
+    "generate_calibration_curve": [{"concentrations": [1, 2, 3], "signals": [0.11, 0.2, 0.31],
+                                    "unknown_signals": [0.25], "substance": _TEXT, "x_label": _TEXT}],
+    "generate_pk_curve": [{"dose_mg": 500, "vd_l": 40, "half_life_h": 6, "ka_per_h": 1.2, "tau_h": 8,
+                           "drug": _TEXT}],
+    "generate_dose_response": [{"ec50": 10, "antagonist_concentration": 100, "antagonist_kb": 10, "drug": _TEXT}],
+    "calculate_solution": [{"topic": "weigh_in", "substance": "NaOH", "concentration": 0.1, "volume_ml": 250},
+                           {"topic": "molar_mass", "substance": "CuSO4·5H2O"}],
+    "calculate_content": [{"method": "titration", "weights_mg": [100, 101, 99], "measurements": [5.6, 5.7, 5.5],
+                           "factor_mg_per_ml": 18.02}],
+    "calculate_pharmacokinetics": [{"topic": "oral", "dose_mg": 500, "vd_l": 40, "half_life_h": 6, "ka_per_h": 1.2}],
+}
+# Werkzeuge, die einen Namen über resolve() auflösen: Name → Argumente.
+GEHOSTET_NAME = {
+    "generate_molecule": {"name_or_smiles": "Koffein"},
+    "generate_3d": {"name_or_smiles": "Koffein"},
+    "generate_reaction": {"reactants": ["Koffein"], "products": ["O"]},
+    "predict_spectrum": {"topic": "ir_bands", "structure": "Koffein"},
+}
+
+
+@pytest.fixture(scope="module")
+def gehostet():
+    from chempane.remote import create_remote_server
+
+    return create_remote_server(("all",))
+
+
+def _gehostet_rufen(server, name, args):
+    import asyncio
+
+    return asyncio.run(server.call_tool(name, args))
+
+
+def test_jedes_gehostete_werkzeug_hat_einen_datenschutzfall():
+    from chempane.remote import REMOTE_TOOL_NAMES
+
+    fehlend = [n for n in REMOTE_TOOL_NAMES if n not in GEHOSTET_OHNE_NETZ]
+    assert not fehlend, f"Kein Datenschutzfall für {fehlend}"
+
+
+def _gehostete_namen():
+    from chempane.remote import REMOTE_TOOL_NAMES
+
+    return list(REMOTE_TOOL_NAMES)
+
+
+@pytest.mark.parametrize("name", _gehostete_namen())
+def test_gehostet_struktur_zahlen_und_texte_gehen_nirgendwohin(abfang, gehostet, name):
+    for args in GEHOSTET_OHNE_NETZ[name]:
+        result = _gehostet_rufen(gehostet, name, args)
+        assert not result.is_error, (name, args, result.content[0].text[:200])
+    assert not abfang.lecks(), "\n".join(abfang.lecks())
+    assert abfang.aufrufe == [], f"{name}: Netzanfrage ohne Namen: {abfang.aufrufe[:3]}"
+
+
+@pytest.mark.parametrize("name", sorted(GEHOSTET_NAME))
+def test_gehostet_ein_name_geht_nur_an_die_genannten_empfaenger(abfang, gehostet, name, monkeypatch):
+    from urllib.parse import urlparse
+
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    from chempane.remote import REMOTE_TOOL_NAMES
+
+    assert name in REMOTE_TOOL_NAMES
+    monkeypatch.setattr(resolver, "_opsin_lookup", lambda *a, **kw: None)
+    monkeypatch.setattr(resolver, "_ROUTE_CACHE", {})
+    try:
+        _gehostet_rufen(gehostet, name, GEHOSTET_NAME[name])
+    except ToolError:
+        pass  # Die Attrappe kennt den Namen nicht — gezählt wird, wohin gefragt wurde.
+    assert abfang.aufrufe, "Gar nicht gefragt: der Test prüft dann nichts."
+    hosts = {urlparse(u).hostname for _, u, _ in abfang.aufrufe}
+    assert hosts <= _EMPFAENGER, hosts - _EMPFAENGER
+
+
+def test_gehostet_name_tools_sind_genau_die_offenen():
+    """Wer einen Namen auflöst, ist openWorldHint=True — und hat hier einen Empfängerfall."""
+    import asyncio
+
+    from chempane.remote import create_remote_server
+
+    offen = {t.name for t in asyncio.run(create_remote_server(("all",)).list_tools())
+             if t.annotations and t.annotations.open_world_hint}
+    assert offen == set(GEHOSTET_NAME)
+
+
+# Gemischte Schreibweisen, die lokal schon einmal hinausgingen (E8, E12): Struktur mit Etikett, Genkürzel
+# oder Proteinwort davor, Reaktions-SMILES. Ein Fehler ist erlaubt, hinausgehen darf die Struktur nicht.
+GEHOSTET_GEMISCHT = {
+    "generate_molecule": [BROMID + " batch-7", "(S)-" + BROMID, "batch-7 " + BROMID, "RecA " + BROMID,
+                          "lysozyme " + BROMID, BROMID + ">>" + ALKOHOL, AMID + " |$;;;;;;;;;;;;;;;;;;;;;;$|"],
+    "generate_3d": ["LipA " + AMID, "lysozyme " + BROMID, AMID + " batch-7", BROMID + ">>" + ALKOHOL],
+    "generate_reaction": [BROMID + " batch-7", "RecA " + BROMID, "lysozyme " + AMID],
+    "predict_spectrum": ["lysozyme " + BROMID, AMID + " batch-7", BROMID + ">>" + ALKOHOL, "RecA " + AMID],
+}
+
+
+def _gemischt_args(name: str, text: str) -> dict:
+    if name == "generate_reaction":
+        return {"reactants": [text, "[OH-]"], "products": [ALKOHOL]}
+    if name == "predict_spectrum":
+        return {"topic": "ir_bands", "structure": text}
+    return {"name_or_smiles": text}
+
+
+@pytest.mark.parametrize("name", sorted(GEHOSTET_GEMISCHT))
+def test_gehostet_gemischte_schreibweise_laesst_die_struktur_nicht_hinaus(abfang, gehostet, name):
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    for text in GEHOSTET_GEMISCHT[name]:
+        try:
+            _gehostet_rufen(gehostet, name, _gemischt_args(name, text))
+        except ToolError:
+            pass
+    assert not abfang.lecks(), "\n".join(abfang.lecks())

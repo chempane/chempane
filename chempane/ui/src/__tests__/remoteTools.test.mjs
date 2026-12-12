@@ -7,6 +7,8 @@ import MoleculeView from "../MoleculeView.jsx";
 import PlotView from "../PlotView.jsx";
 import ReactionView from "../ReactionView.jsx";
 import Molecule3DView from "../Molecule3DView.jsx";
+import SpectrumView from "../SpectrumView.jsx";
+import TlcView from "../TlcView.jsx";
 import { AppContext } from "../AppContext.js";
 import { exportDeps } from "../components/ExportPngButton.jsx";
 import { buttonByText, click, render } from "./harness.mjs";
@@ -21,7 +23,9 @@ if (!globalThis.ResizeObserver) {
 }
 
 const TOOLS = ["generate_molecule", "generate_3d", "generate_reaction", "generate_energy_profile",
-  "generate_titration_curve", "generate_species_distribution", "predict_spectrum", "calculate_ph"];
+  "generate_titration_curve", "generate_species_distribution", "predict_spectrum", "calculate_ph",
+  "generate_spectrum", "generate_tlc", "generate_calibration_curve", "generate_pk_curve", "generate_dose_response",
+  "calculate_solution", "calculate_content", "calculate_pharmacokinetics"];
 
 const REMOTE_MOLECULE = {
   ...MOLECULE, remote: true, remoteTools: TOOLS, views: ["all_h"],
@@ -99,4 +103,34 @@ test("Reaktion und 3D gehostet: Export ruft nie save_png", async () => {
   assert.deepEqual(await exportCalls(React.createElement(ReactionView, { data: reaction })), []);
   const conformer = { ...CONFORMER, remote: true, remoteTools: TOOLS };
   assert.deepEqual(await exportCalls(React.createElement(Molecule3DView, { data: conformer })), []);
+});
+
+const SPECTRUM = { type: "spectrum", spectrum_type: "ir", name: "Aspirin IR", svg: SVG, files: {} };
+const TLC = { type: "tlc", name: "Plate", solvent: "", detection: "", lanes: [{ name: "A", spots: [{ rf: 0.3 }] }],
+  svg: SVG, files: {} };
+
+test("Spektrum und DC-Platte: lokal ruft der Export save_png, gehostet nie", async () => {
+  assert.deepEqual(await exportCalls(React.createElement(SpectrumView, { data: SPECTRUM })), ["save_png"]);
+  assert.deepEqual(await exportCalls(React.createElement(TlcView, { data: TLC })), ["save_png"]);
+  const spectrum = { ...SPECTRUM, remote: true, remoteTools: TOOLS };
+  assert.deepEqual(await exportCalls(React.createElement(SpectrumView, { data: spectrum })), []);
+  const tlc = { ...TLC, remote: true, remoteTools: TOOLS };
+  assert.deepEqual(await exportCalls(React.createElement(TlcView, { data: tlc })), []);
+});
+
+test("Spektrum, DC-Platte, Plot gehostet: keine Dateizeile, nur Erklär-Folgeknopf", () => {
+  for (const [View, data] of [[SpectrumView, SPECTRUM], [TlcView, TLC], [PlotView, PLOT]]) {
+    const hosted = { ...data, remote: true, remoteTools: TOOLS };
+    const { container, unmount } = mount(React.createElement(View, { data: hosted }), {
+      getHostCapabilities: () => ({ message: {} }), sendMessage: async () => ({}) });
+    try {
+      // Boolean statt Element: assert mit DOM-Element hängt bei Rot (jsdom).
+      assert.equal(Boolean(container.querySelector(".panel-footer-file")), false);
+      const follow = [...container.querySelectorAll("[data-testid='continue-row'] button")].map((e) => e.textContent.trim());
+      assert.ok(follow.length > 0, "keine Folgeknöpfe gerendert — der Test prüft dann nichts");
+      assert.ok(follow.every((t) => /^Explain/.test(t)), follow.join(" | "));
+    } finally {
+      unmount();
+    }
+  }
 });

@@ -1,8 +1,11 @@
-// End-to-End Host-Test für den gehosteten Server MIT Schalter (CHEMPANE_REMOTE_TOOLS=all):
+// End-to-End Host-Test für den gehosteten Server MIT Schalter (CHEMPANE_REMOTE_TOOLS):
 // startet `python -m chempane.remote` auf einem freien Loopback-Port, ruft jedes Werkzeug der
-// Positivliste einmal über Streamable HTTP und rendert jedes Panel-Ergebnis im echten Panel
+// Liste einmal über Streamable HTTP und rendert jedes Panel-Ergebnis im echten Panel
 // (sandboxed iframe + AppBridge). Dazu zwei Knopfwege: 3D aus der Strukturformel heraus und
 // „Apply coefficients“ in der Reaktion. Der Stand ohne Schalter bleibt bei remote.e2e.mjs.
+//
+// Liste als erstes Argument: `all` (Vorgabe) oder `ohne-3d` — die Ausrollliste, als Kommaliste
+// gesetzt wie auf dem Host; dort darf das Panel keinen 3D-Knopf zeigen.
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { build } from "esbuild";
 import { chromium } from "playwright";
@@ -18,8 +21,15 @@ const repo = join(here, "..", "..", "..", "..");
 const pyBin = join(repo, ".venv", "bin", "python");
 if (!existsSync(pyBin)) throw new Error("venv fehlt — erst `uv sync`");
 
-const EXPECTED = ["generate_molecule", "generate_3d", "generate_reaction", "generate_energy_profile",
-  "generate_titration_curve", "generate_species_distribution", "predict_spectrum", "calculate_ph"];
+const ALL = ["generate_molecule", "generate_3d", "generate_reaction", "generate_energy_profile",
+  "generate_titration_curve", "generate_species_distribution", "predict_spectrum", "calculate_ph",
+  "generate_spectrum", "generate_tlc", "generate_calibration_curve", "generate_pk_curve", "generate_dose_response",
+  "calculate_solution", "calculate_content", "calculate_pharmacokinetics"];
+const MODE = process.argv[2] || "all";
+if (!["all", "ohne-3d"].includes(MODE)) throw new Error(`Unbekannte Liste: ${MODE} (all | ohne-3d)`);
+const WITH_3D = MODE === "all";
+const EXPECTED = WITH_3D ? ALL : ALL.filter((n) => n !== "generate_3d");
+const SWITCH = WITH_3D ? "all" : EXPECTED.join(",");
 
 // Je Werkzeug ein Aufruf; `ready` ist der Selektor, an dem das Panel als gerendert gilt.
 const CASES = [
@@ -31,7 +41,15 @@ const CASES = [
   { name: "generate_species_distribution", args: { substance: "Phosphoric acid", pka_values: [2.15, 7.2, 12.35] }, ready: ".plot-panel svg" },
   { name: "predict_spectrum", args: { topic: "ir_bands", structure: "CC(=O)Oc1ccccc1C(=O)O" }, text: /Expected IR bands/ },
   { name: "calculate_ph", args: { topic: "weak_acid", concentration: 0.1, pka: 4.76 }, text: /pH = 2\.88/ },
-];
+  { name: "generate_spectrum", args: { spectrum_type: "ir", title: "Aspirin IR", peaks: [{ position: 1750, label: "C=O" }, { position: 2950, width: 300, intensity: 0.5 }] }, ready: ".plot-panel svg" },
+  { name: "generate_tlc", args: { title: "Esterification", solvent: "Toluene/EtOAc 8:2", lanes: [{ name: "Acid", spots: [{ rf: 0.3 }] }, { name: "Co-spot", spots: [{ rf: 0.3 }, { rf: 0.65 }] }] }, ready: ".plot-panel svg" },
+  { name: "generate_calibration_curve", args: { concentrations: [2, 4, 6, 8], signals: [0.1, 0.2, 0.3, 0.4], unknown_signals: [0.25], substance: "Caffeine" }, ready: ".plot-panel svg" },
+  { name: "generate_pk_curve", args: { dose_mg: 500, vd_l: 40, half_life_h: 6, ka_per_h: 1.2, tau_h: 8, drug: "Example" }, ready: ".plot-panel svg" },
+  { name: "generate_dose_response", args: { ec50: 10, antagonist_concentration: 100, antagonist_kb: 10, drug: "Agonist" }, ready: ".plot-panel svg" },
+  { name: "calculate_solution", args: { topic: "weigh_in", substance: "NaOH", concentration: 0.1, volume_ml: 250 }, text: /Weigh 0\.9999 g of NaOH/ },
+  { name: "calculate_content", args: { method: "titration", weights_mg: [150.2, 149.8, 151.0], measurements: [8.31, 8.29, 8.36], factor_mg_per_ml: 18.02 }, text: /Outlier check \(Grubbs\)/ },
+  { name: "calculate_pharmacokinetics", args: { topic: "oral", dose_mg: 500, vd_l: 40, half_life_h: 6, ka_per_h: 1.2 }, text: /Cmax = / },
+].filter((c) => EXPECTED.includes(c.name));
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -44,7 +62,9 @@ function freePort() {
   });
 }
 
-async function waitHealth(url, timeoutMs = 15000) {
+// 60 s: mit frischem MPLCONFIGDIR baut matplotlib beim Import seinen Schriftcache neu; der Import
+// des Servers dauert dann rund 15 s (gemessen 12.12.2026, auch auf dem Stand vor den neuen Werkzeugen).
+async function waitHealth(url, timeoutMs = 60000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
@@ -71,7 +91,7 @@ const proc = spawn(pyBin, ["-m", "chempane.remote"], {
     CHEMPANE_REMOTE_HOST: "127.0.0.1",
     CHEMPANE_REMOTE_PORT: String(port),
     CHEMPANE_REMOTE_RATE_LIMIT: "200",
-    CHEMPANE_REMOTE_TOOLS: "all",
+    CHEMPANE_REMOTE_TOOLS: SWITCH,
   },
   stdio: ["ignore", "pipe", "pipe"],
 });
@@ -140,7 +160,7 @@ try {
     frames[c.name] = frame;
   }
 
-  // Strukturformel: 3D-Knopf da (generate_3d registriert), Data-Tab und Anki weiter nicht.
+  // Strukturformel: 3D-Knopf nur mit generate_3d in der Liste, Data-Tab und Anki nie.
   const mol = frames.generate_molecule;
   const ui = await mol.evaluate(() => ({
     tabs: [...document.querySelectorAll('[role="tab"]')].map((e) => e.textContent.trim()),
@@ -148,13 +168,21 @@ try {
     anki: Boolean(document.querySelector(".add-anki")),
     follow: [...document.querySelectorAll("[data-testid='continue-row'] button")].map((e) => e.textContent.trim()),
   }));
-  check(ui.axis.includes("3D"), `3D-Knopf im gehosteten Panel (${ui.axis.join(", ")})`);
+  check(ui.axis.includes("3D") === WITH_3D,
+    `${WITH_3D ? "3D-Knopf" : "kein 3D-Knopf"} im gehosteten Panel (${ui.axis.join(", ")})`);
   check(JSON.stringify(ui.tabs) === JSON.stringify(["Structure", "Study"]) && !ui.anki, "kein Data-Tab, kein Anki");
   check(ui.follow.some((t) => /IR bands/.test(t)) && !ui.follow.some((t) => /mechanism|Compare/i.test(t)),
     `Folgeknöpfe nur für registrierte Werkzeuge (${ui.follow.join(" | ")})`);
-  await mol.locator("[data-view-axis] button", { hasText: "3D" }).click();
-  await mol.waitForSelector(".structure-3d svg");
-  check(called.includes("generate_3d"), "3D-Knopf holt den Konformer über generate_3d");
+  if (!WITH_3D) {
+    const all3d = await mol.evaluate(() => [...document.querySelectorAll("button")].map((e) => e.textContent.trim())
+      .filter((t) => /\b3D\b|conformer/i.test(t)));
+    check(all3d.length === 0, `kein Knopf nennt 3D (${all3d.join(" | ") || "keiner"})`);
+  }
+  if (WITH_3D) {
+    await mol.locator("[data-view-axis] button", { hasText: "3D" }).click();
+    await mol.waitForSelector(".structure-3d svg");
+    check(called.includes("generate_3d"), "3D-Knopf holt den Konformer über generate_3d");
+  }
 
   // Reaktion: „Apply coefficients“ wiederholt den Aufruf mit Koeffizienten.
   const rx = frames.generate_reaction;
@@ -162,11 +190,11 @@ try {
   await rx.waitForSelector("[data-testid='balance-badge'][data-state='balanced']");
   check(called.filter((n) => n === "generate_reaction").length === 1, "Apply coefficients über generate_reaction");
 
-  check(!called.includes("save_png") && !called.includes("load_panel_part") && !called.includes("lookup_molecule_data"),
+  check(called.every((n) => EXPECTED.includes(n)),
     `kein Aufruf eines nicht registrierten Werkzeugs (${called.join(", ")})`);
   check(readdirSync(wegwerfHome).length === 0, "HOME des Servers ist nach allen Aufrufen leer");
 
-  console.log("✅ Remote-Host-Test mit CHEMPANE_REMOTE_TOOLS=all komplett grün.");
+  console.log(`✅ Remote-Host-Test mit CHEMPANE_REMOTE_TOOLS=${MODE} (${EXPECTED.length} Werkzeuge) komplett grün.`);
 } finally {
   await browser?.close();
   await client.close().catch(() => {});

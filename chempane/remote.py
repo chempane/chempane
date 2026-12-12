@@ -47,6 +47,10 @@ from chempane.payloads import (
     MoleculeCore,
     PlotPayload,
     ReactionPayload,
+    SpectrumPayload,
+    SpectrumPeak,
+    TlcLane,
+    TlcPayload,
 )
 from chempane.render_style import condense_groups, get_style
 from chempane.resolver import (
@@ -58,26 +62,37 @@ from chempane.resolver import (
 from chempane.server import (
     _RESOURCE_URI,
     _UI_META,
+    ContentMethod,
     EnergyQuantity,
     EnergyTemplate,
     PhTopic,
+    PkTopic,
+    SolutionTopic,
     SpectroTopic,
     _ambiguous_payload,
+    _calibration_figure,
     _conformer_payload,
+    _dose_response_figure,
     _energy_profile_figure,
     _found_as,
+    _pk_figure,
     _projection_note,
     _projection_views,
     _reaction_scheme,
     _shown_name,
     _species_figure,
+    _spectrum_figure,
     _spectrum_prediction,
     _stereo_fields,
     _stereo_variants_payload,
     _titration_figure,
+    _tlc_figure,
     _user_facing_errors,
     _view_drawing,
+    calculate_content,
     calculate_ph,
+    calculate_pharmacokinetics,
+    calculate_solution,
     chem_app_ui,
 )
 from chempane.settings import PACKAGE, env
@@ -146,6 +161,14 @@ REMOTE_TOOL_NAMES = (
     "generate_species_distribution",
     "predict_spectrum",
     "calculate_ph",
+    "generate_spectrum",
+    "generate_tlc",
+    "generate_calibration_curve",
+    "generate_pk_curve",
+    "generate_dose_response",
+    "calculate_solution",
+    "calculate_content",
+    "calculate_pharmacokinetics",
 )
 
 _REMOTE_INSTRUCTIONS = """\
@@ -189,6 +212,20 @@ class RemoteReactionPayload(ReactionPayload):
 
 class RemoteMolecule3DPayload(Molecule3DPayload):
     """3D conformer from the hosted server (atoms and bonds only, no files)."""
+
+    remote: bool = True
+    remoteTools: list[str] = []
+
+
+class RemoteSpectrumPayload(SpectrumPayload):
+    """Schematic spectrum from the hosted server (no files)."""
+
+    remote: bool = True
+    remoteTools: list[str] = []
+
+
+class RemoteTlcPayload(TlcPayload):
+    """TLC plate sketch from the hosted server (no files)."""
 
     remote: bool = True
     remoteTools: list[str] = []
@@ -775,6 +812,454 @@ def remote_calculate_ph(
     )
 
 
+# --- Laborgrafik und Rechnen (seit 12.12.2026): nur Zahlen und kurze Texte, kein Netz -----------
+# Grenzen aus Messungen mit breiten, verschiedenen Glyphen (tests/test_remote_tools.py, GROESSTE):
+# matplotlib zeichnet jede Glyphe einzeln, die Größe folgt also Zahl und Vielfalt der Zeichen.
+# 20 Peaks mit 40 breiten Zeichen je Beschriftung: ¹³C-NMR 95.114 Zeichen; 25 Peaks: 111.167 (12.12.2026).
+MAX_SPECTRUM_PEAKS = 20
+MAX_TLC_LANES = 6
+MAX_TLC_SPOTS = 12  # über alle Bahnen
+MAX_TLC_LABEL = 20  # Bahn- und Fleckname: steht bis zu zwölfmal auf der Platte
+MAX_CALIBRATION_POINTS = 20  # Standards und Proben je
+MAX_SERIES = 20  # Einwaagen, Messwerte, Referenztitrationen
+MAX_YIELD_REACTANTS = 6
+
+
+def _check_series(values: list | None, what: str, limit: int = MAX_SERIES) -> None:
+    if values is not None and len(values) > limit:
+        raise ValueError(f"{what}: at most {limit} values; got {len(values)}.")
+
+
+def remote_generate_spectrum(
+    spectrum_type: str,
+    peaks: list[SpectrumPeak],
+    title: str = "",
+) -> RemoteSpectrumPayload:
+    """Draw a schematic spectrum from a peak list in the interactive panel.
+
+    IR, NIR, Raman, UV/Vis, fluorescence, ORD, CD, ¹H/¹³C NMR or mass spectrum,
+    drawn on the server from exactly the peaks it is given; it predicts nothing.
+    Axis conventions follow the type (IR: inverted wavenumber axis with
+    transmission dips; NMR: ppm right to left; MS: bars; ORD/CD: signed curve).
+    Read-only: writes no files. The peak positions are supplied by the caller.
+
+    Not this tool for: working out which bands a structure should show, or what
+    a measured wavenumber belongs to — that answer is a list of bands, not a
+    drawing; nor for the structure formula itself.
+
+    At most 20 peaks, labels up to 40 characters.
+
+    Args:
+        spectrum_type: "ir", "nir", "raman", "uv_vis", "fluorescence", "ord",
+            "cd", "nmr_1h", "nmr_13c" or "ms".
+        peaks: position in the type's unit (cm⁻¹, nm, ppm or m/z), intensity
+            (relative; negative only for ord/cd), optional width (half-width in
+            x units) and label (e.g. "C=O").
+        title: Display name (max 120 chars).
+    """
+    if len(peaks or []) > MAX_SPECTRUM_PEAKS:
+        raise ValueError(f"At most {MAX_SPECTRUM_PEAKS} peaks; got {len(peaks)}.")
+    # Die Fehlermeldung bei unbekanntem Typ zitiert die Eingabe: kurz halten.
+    spectrum_type = _check_text(spectrum_type, "spectrum_type", 20)
+    title = _check_text(title, "Title")
+    checked = [SpectrumPeak.model_validate(p) for p in peaks or []]
+    for peak in checked:
+        _check_text(peak.label, "Peak label", MAX_SHORT_TEXT)
+    payload, _ = _spectrum_figure(spectrum_type, checked, title)
+    return _remote(RemoteSpectrumPayload, payload)
+
+
+def remote_generate_tlc(
+    lanes: list[TlcLane],
+    title: str = "",
+    solvent: str = "",
+    detection: str = "",
+) -> RemoteTlcPayload:
+    """Draw a thin-layer chromatography (TLC) plate sketch from Rf values.
+
+    The plate reads from the bottom: start line at Rf 0, solvent front at Rf 1.
+    One lane is one application point with its own caption; a co-spot lane
+    simply carries two spots. Every spot is annotated with its Rf value.
+    Drawn on the server from exactly the values given; read-only, writes no
+    files.
+
+    Not this tool for: the reaction scheme of the reaction being monitored, or a
+    spectrum.
+
+    At most 6 lanes and 12 spots in total; lane names and spot labels up to
+    20 characters.
+
+    Args:
+        lanes: Lanes from left to right, e.g. [{"name": "Educt", "spots":
+            [{"rf": 0.30, "label": "acid"}]}, {"name": "Co-spot", "spots":
+            [{"rf": 0.30}, {"rf": 0.65}]}]. rf lies between 0 and 1;
+            intensity (0-1, default 1) draws a faint spot fainter.
+        title: Display name (max 120 chars).
+        solvent: Mobile phase, e.g. "Toluene/ethyl acetate 8:2" (max 40 chars).
+        detection: How spots were made visible, e.g. "UV 254 nm" (max 40 chars).
+    """
+    checked = [TlcLane.model_validate(lane) for lane in lanes or []]
+    if len(checked) > MAX_TLC_LANES:
+        raise ValueError(f"At most {MAX_TLC_LANES} lanes; got {len(checked)}.")
+    spots = sum(len(lane.spots) for lane in checked)
+    if spots > MAX_TLC_SPOTS:
+        raise ValueError(f"At most {MAX_TLC_SPOTS} spots in total; got {spots}.")
+    for lane in checked:
+        _check_text(lane.name, "Lane name", MAX_TLC_LABEL)
+        for spot in lane.spots:
+            _check_text(spot.label, "Spot label", MAX_TLC_LABEL)
+    title = _check_text(title, "Title")
+    solvent = _check_text(solvent, "solvent", MAX_SHORT_TEXT)
+    detection = _check_text(detection, "detection", MAX_SHORT_TEXT)
+    payload, _ = _tlc_figure(checked, title, solvent, detection)
+    return _remote(RemoteTlcPayload, payload)
+
+
+def remote_generate_calibration_curve(
+    concentrations: list[float],
+    signals: list[float],
+    unknown_signals: list[float] | None = None,
+    substance: str = "",
+    x_label: str = "Concentration",
+    y_label: str = "Signal",
+    through_origin: bool = False,
+) -> RemotePlotPayload:
+    """Draw a calibration line and read unknown samples off it.
+
+    Least-squares fit through the standards on the server, with equation, R²
+    and residuals; for each unknown signal the concentration behind it, marked
+    on the plot. A sample outside the calibrated range is labelled as
+    extrapolated. Also gives the limit of detection and quantitation (ICH Q2
+    estimate: 3.3 and 10 × residual standard deviation / slope). Read-only:
+    writes no files.
+
+    Not this tool for: a content from a monograph method with a known A(1%,1cm)
+    or titration factor, which needs no series of standards.
+
+    At most 20 standards and 20 unknown signals.
+
+    Args:
+        concentrations: The standards, in the unit you report in.
+        signals: Measured signal per standard, same length and order.
+        unknown_signals: Signals of samples to read back off the line.
+        substance: Display name (max 120 chars).
+        x_label: Axis label for the concentration, with unit (max 40 chars).
+        y_label: Axis label for the signal (max 40 chars).
+        through_origin: Force the line through zero (only for a method without blank).
+    """
+    _check_series(concentrations, "concentrations", MAX_CALIBRATION_POINTS)
+    _check_series(signals, "signals", MAX_CALIBRATION_POINTS)
+    _check_series(unknown_signals, "unknown_signals", MAX_CALIBRATION_POINTS)
+    substance = _check_text(substance, "substance")
+    x_label = _check_text(x_label, "x_label", MAX_SHORT_TEXT)
+    y_label = _check_text(y_label, "y_label", MAX_SHORT_TEXT)
+    payload, _ = _calibration_figure(
+        concentrations, signals, unknown_signals, substance, x_label, y_label, through_origin
+    )
+    return _remote(RemotePlotPayload, payload)
+
+
+def remote_generate_pk_curve(
+    dose_mg: float,
+    vd_l: float,
+    ke_per_h: float | None = None,
+    half_life_h: float | None = None,
+    clearance_l_per_h: float | None = None,
+    ka_per_h: float | None = None,
+    bioavailability: float = 1.0,
+    tau_h: float | None = None,
+    mec_mg_per_l: float | None = None,
+    mtc_mg_per_l: float | None = None,
+    drug: str = "",
+) -> RemotePlotPayload:
+    """Draw plasma concentration over time for a dose (one-compartment model).
+
+    A single dose, or repeated doses every tau_h hours with the build-up to
+    steady state; oral when ka_per_h is given, otherwise an i.v. bolus. Minimal
+    effective and toxic concentrations draw as a therapeutic window. Computed
+    and drawn on the server; read-only, writes no files. The parameters are
+    supplied by the caller: Vd plus one of ke, half-life or clearance.
+
+    Not this tool for: the numbers with their working (half-life, Cmax, steady
+    state, loading dose); this one draws the curve.
+
+    Args:
+        dose_mg: Dose in mg.
+        vd_l: Volume of distribution in L.
+        ke_per_h: Elimination rate constant in 1/h.
+        half_life_h: Elimination half-life in h.
+        clearance_l_per_h: Clearance in L/h.
+        ka_per_h: Absorption rate constant in 1/h; leave empty for i.v.
+        bioavailability: Fraction F absorbed (0-1), oral only.
+        tau_h: Dosing interval in h for repeated doses.
+        mec_mg_per_l: Minimal effective concentration in mg/L.
+        mtc_mg_per_l: Minimal toxic concentration in mg/L.
+        drug: Display name (max 120 chars).
+    """
+    drug = _check_text(drug, "drug")
+    payload, _ = _pk_figure(
+        dose_mg, vd_l, ke_per_h, half_life_h, clearance_l_per_h, ka_per_h,
+        bioavailability, tau_h, mec_mg_per_l, mtc_mg_per_l, drug,
+    )
+    return _remote(RemotePlotPayload, payload)
+
+
+def remote_generate_dose_response(
+    ec50: float,
+    unit: str = "nM",
+    emax: float = 100.0,
+    hill: float = 1.0,
+    antagonist_concentration: float | None = None,
+    antagonist_kb: float | None = None,
+    drug: str = "",
+) -> RemotePlotPayload:
+    """Draw a dose-response curve of an agonist, optionally with a competitive antagonist.
+
+    Response against the logarithm of the concentration (Hill equation) with
+    EC50 marked. With an antagonist concentration and its KB the curve shifts
+    parallel to the right by the dose ratio r = 1 + [B]/KB while Emax stays.
+    Drawn on the server; read-only, writes no files. EC50, [B] and KB are
+    supplied by the caller.
+
+    Not this tool for: fractions of protonation species over pH, or a
+    titration — those sigmoids sit on a pH axis, this one on a concentration
+    axis.
+
+    Args:
+        ec50: Agonist concentration for the half-maximal response.
+        unit: Concentration unit of all values, e.g. "nM" (max 40 chars).
+        emax: Maximal response (100 means percent).
+        hill: Hill coefficient (slope), 1 by default.
+        antagonist_concentration: Competitive antagonist [B], same unit.
+        antagonist_kb: Antagonist dissociation constant KB, same unit.
+        drug: Display name (max 120 chars).
+    """
+    unit = _check_text(unit, "unit", MAX_SHORT_TEXT)
+    drug = _check_text(drug, "drug")
+    payload, _ = _dose_response_figure(ec50, unit, emax, hill, antagonist_concentration, antagonist_kb, drug)
+    return _remote(RemotePlotPayload, payload)
+
+
+def remote_calculate_solution(
+    topic: SolutionTopic,
+    substance: str = "",
+    concentration: float = 0.0,
+    volume_ml: float = 0.0,
+    mass_g: float = 0.0,
+    molar_mass_g: float = 0.0,
+    target: float = 0.0,
+    stock_concentration: float = 0.0,
+    stock_volume_ml: float = 0.0,
+    final_concentration: float = 0.0,
+    final_volume_ml: float = 0.0,
+    high: float = 0.0,
+    low: float = 0.0,
+    total: float = 0.0,
+    reactants: list[str] | None = None,
+    reactant_masses_g: list[float] | None = None,
+    coefficients: list[int] | None = None,
+) -> str:
+    """Do the bench maths before an experiment, with the full working shown.
+
+    Computed on the server; every step comes back with formula, substituted
+    numbers and result. Pick the `topic`:
+
+    - "weigh_in": substance, concentration (mol/L), volume_ml → mass to weigh.
+    - "concentration": substance, mass_g, volume_ml; `target` adds the deviation.
+    - "dilution": C₁V₁ = C₂V₂ — give exactly three of stock_concentration,
+      stock_volume_ml, final_concentration, final_volume_ml.
+    - "mixing": mixing cross; high, low and target in the same unit, `total`
+      scales the parts. Diluting with water is low=0.
+    - "molar_mass": molar mass with element breakdown; handles hydrates.
+    - "yield": limiting reactant, theoretical and percent yield; reactants
+      (formulas) with reactant_masses_g, the product formula as `substance`,
+      mass_g = product obtained, coefficients if not all 1.
+
+    `substance` takes a chemical formula ("NaOH", "CuSO4·5H2O"), not a trivial
+    name; without a clean formula pass `molar_mass_g`.
+
+    Not this tool for: a content determination from titration or photometry,
+    or pH and buffers.
+
+    Args:
+        topic: Which calculation to run.
+        substance: Formula (max 120 chars); the product for "yield".
+        concentration: Wanted concentration, mol/L ("weigh_in").
+        volume_ml: Volume being prepared, mL.
+        mass_g: Mass weighed or obtained, g.
+        molar_mass_g: Molar mass in g/mol if there is no usable formula.
+        target: Target concentration or content.
+        reactants: Reactant formulas ("yield", at most 6).
+        reactant_masses_g: Reactant masses in g, same order.
+        coefficients: Reactants in order, then the product ("yield").
+    """
+    substance = _check_text(substance, "substance")
+    _check_series(reactants, "reactants", MAX_YIELD_REACTANTS)
+    _check_series(reactant_masses_g, "reactant_masses_g", MAX_YIELD_REACTANTS)
+    _check_series(coefficients, "coefficients", MAX_YIELD_REACTANTS + 1)
+    reactants = _check_texts(reactants, "Reactant formula", MAX_TEXT_LENGTH)
+    return calculate_solution(
+        topic,
+        substance=substance,
+        concentration=concentration,
+        volume_ml=volume_ml,
+        mass_g=mass_g,
+        molar_mass_g=molar_mass_g,
+        target=target,
+        stock_concentration=stock_concentration,
+        stock_volume_ml=stock_volume_ml,
+        final_concentration=final_concentration,
+        final_volume_ml=final_volume_ml,
+        high=high,
+        low=low,
+        total=total,
+        reactants=reactants,
+        reactant_masses_g=reactant_masses_g,
+        coefficients=coefficients,
+    )
+
+
+def remote_calculate_content(
+    method: ContentMethod,
+    weights_mg: list[float],
+    measurements: list[float],
+    factor_mg_per_ml: float = 0.0,
+    titer: float = 1.0,
+    blank_ml: float = 0.0,
+    a1_1cm: float = 0.0,
+    path_length_cm: float = 1.0,
+    dilution_factor: float = 1.0,
+    flask_volume_ml: float = 0.0,
+    reference_weights_mg: list[float] | None = None,
+    reference_volumes_ml: list[float] | None = None,
+    declared_content: float = 100.0,
+    titrant_concentration: float = 0.0,
+    titer_mg_per_ml: float = 0.0,
+    known_acid_value: float = 0.0,
+) -> str:
+    """Work out a content determination the way a lab report wants it.
+
+    Computed on the server in protocol order: content per measurement → Grubbs
+    outlier check → mean and spread → t-test against the declared content,
+    each step with formula, substituted numbers and result.
+
+    Methods:
+    - "titration": weights_mg, measurements (mL), factor_mg_per_ml; a
+      reference titration determines the titer first.
+    - "photometry": weights_mg, measurements (absorbance), a1_1cm,
+      flask_volume_ml, dilution_factor.
+    - "acid_value" (mg KOH/g), "saponification_value" (mg KOH/g),
+      "iodine_value" (g I₂/100 g), "water_kf" (Karl Fischer, %): all need
+      titrant_concentration; for the two back titrations blank_ml is the
+      reference reading, for water_kf the drift.
+
+    weights_mg is in mg for every method. At most 20 measurements.
+
+    Not this tool for: preparing or diluting a solution, drawing a titration
+    curve, or quantifying against a measured series of standards.
+
+    Args:
+        method: One of the methods above.
+        weights_mg: Weighed portions, mg, one per measurement.
+        measurements: mL titrant or absorbance, order of weights_mg.
+        factor_mg_per_ml: Titration factor from the monograph.
+        titer: Titer of the volumetric solution; 1.0 if exact.
+        blank_ml: Blank, mL (reference reading for back titrations).
+        a1_1cm: Specific absorbance A(1%,1cm).
+        path_length_cm: Cuvette path length, normally 1.
+        dilution_factor: Dilution of the measured solution.
+        flask_volume_ml: Volumetric flask, mL.
+        reference_weights_mg, reference_volumes_ml: Reference titration (at most 20).
+        declared_content: Declared content, %; the t-test uses it.
+        titrant_concentration: mol/L, for fat characteristics.
+        titer_mg_per_ml: Karl Fischer titer, mg water/mL.
+        known_acid_value: Adds the ester value to saponification.
+    """
+    _check_series(weights_mg, "weights_mg")
+    _check_series(measurements, "measurements")
+    _check_series(reference_weights_mg, "reference_weights_mg")
+    _check_series(reference_volumes_ml, "reference_volumes_ml")
+    return calculate_content(
+        method,
+        weights_mg,
+        measurements,
+        factor_mg_per_ml=factor_mg_per_ml,
+        titer=titer,
+        blank_ml=blank_ml,
+        a1_1cm=a1_1cm,
+        path_length_cm=path_length_cm,
+        dilution_factor=dilution_factor,
+        flask_volume_ml=flask_volume_ml,
+        reference_weights_mg=reference_weights_mg,
+        reference_volumes_ml=reference_volumes_ml,
+        declared_content=declared_content,
+        titrant_concentration=titrant_concentration,
+        titer_mg_per_ml=titer_mg_per_ml,
+        known_acid_value=known_acid_value,
+    )
+
+
+def remote_calculate_pharmacokinetics(
+    topic: PkTopic,
+    dose_mg: float | None = None,
+    bioavailability: float = 1.0,
+    vd_l: float | None = None,
+    ke_per_h: float | None = None,
+    half_life_h: float | None = None,
+    clearance_l_per_h: float | None = None,
+    ka_per_h: float | None = None,
+    tau_h: float | None = None,
+    time_h: float | None = None,
+    target_mg_per_l: float | None = None,
+) -> str:
+    """Calculate pharmacokinetics in a one-compartment model, with the working.
+
+    Half-life, concentration over time, AUC, peak after an oral dose, steady
+    state and loading dose, computed on the server. Give Vd plus any one of
+    ke, half-life or clearance; the others follow, and values that contradict
+    each other are named. The parameters are supplied by the caller.
+
+    Topics:
+    - "half_life": Vd plus ke, half_life_h or clearance_l_per_h.
+    - "iv_bolus": dose_mg plus the above; time_h adds the concentration then.
+    - "oral": as iv_bolus plus ka_per_h; gives tmax, Cmax and AUC (set
+      bioavailability F below 1 if not fully absorbed).
+    - "steady_state": dose_mg, tau_h plus the above; accumulation, average
+      level, time to 90 % of steady state.
+    - "loading_dose": target_mg_per_l plus the above; loading dose and
+      maintenance rate.
+
+    Not this tool for: drawing the concentration-time curve, preparing a
+    solution, or pH and ionisation.
+
+    Args:
+        topic: Which case to solve.
+        dose_mg: Dose in mg.
+        bioavailability: Fraction F that reaches the circulation (0-1).
+        vd_l: Volume of distribution in L.
+        ke_per_h: Elimination rate constant in 1/h.
+        half_life_h: Elimination half-life in h.
+        clearance_l_per_h: Clearance in L/h.
+        ka_per_h: Absorption rate constant in 1/h ("oral").
+        tau_h: Dosing interval in h ("steady_state").
+        time_h: Time after the dose in h.
+        target_mg_per_l: Target plasma concentration in mg/L ("loading_dose").
+    """
+    return calculate_pharmacokinetics(
+        topic,
+        dose_mg=dose_mg,
+        bioavailability=bioavailability,
+        vd_l=vd_l,
+        ke_per_h=ke_per_h,
+        half_life_h=half_life_h,
+        clearance_l_per_h=clearance_l_per_h,
+        ka_per_h=ka_per_h,
+        tau_h=tau_h,
+        time_h=time_h,
+        target_mg_per_l=target_mg_per_l,
+    )
+
+
 def _hints(online: bool, title: str) -> ToolAnnotations:
     return ToolAnnotations(
         title=title,
@@ -799,6 +1284,14 @@ _EXTRA_TOOLS = {
     ),
     "predict_spectrum": (remote_predict_spectrum, "Predict IR bands and NMR signals", True, False),
     "calculate_ph": (remote_calculate_ph, "Calculate a pH", False, False),
+    "generate_spectrum": (remote_generate_spectrum, "Draw a spectrum", False, True),
+    "generate_tlc": (remote_generate_tlc, "Draw a TLC plate", False, True),
+    "generate_calibration_curve": (remote_generate_calibration_curve, "Plot a calibration curve", False, True),
+    "generate_pk_curve": (remote_generate_pk_curve, "Plot a concentration-time curve", False, True),
+    "generate_dose_response": (remote_generate_dose_response, "Plot a dose-response curve", False, True),
+    "calculate_solution": (remote_calculate_solution, "Calculate a solution", False, False),
+    "calculate_content": (remote_calculate_content, "Calculate a content", False, False),
+    "calculate_pharmacokinetics": (remote_calculate_pharmacokinetics, "Calculate pharmacokinetics", False, False),
 }
 
 
@@ -887,13 +1380,34 @@ _AREA_LINES = (
         },
     ),
     (
-        ("generate_titration_curve", "generate_species_distribution", "calculate_ph", "predict_spectrum"),
+        ("generate_titration_curve", "generate_species_distribution", "calculate_ph", "predict_spectrum",
+         "generate_spectrum", "generate_tlc", "generate_calibration_curve"),
         "Lab work and spectra: {}.",
         {
             "generate_titration_curve": "titration curves",
             "generate_species_distribution": "species distributions over pH",
             "calculate_ph": "pH and buffer calculations with the working",
             "predict_spectrum": "expected IR bands and ¹H NMR signal counts",
+            "generate_spectrum": "schematic spectra from peak lists",
+            "generate_tlc": "TLC plate sketches from Rf values",
+            "generate_calibration_curve": "calibration lines with samples read back",
+        },
+    ),
+    (
+        ("generate_pk_curve", "generate_dose_response", "calculate_pharmacokinetics"),
+        "Pharmacology: {}.",
+        {
+            "generate_pk_curve": "concentration-time curves",
+            "generate_dose_response": "dose-response curves",
+            "calculate_pharmacokinetics": "pharmacokinetic calculations with the working",
+        },
+    ),
+    (
+        ("calculate_solution", "calculate_content"),
+        "Bench calculations: {}.",
+        {
+            "calculate_solution": "weighing, dilution, mixing and yield with the working",
+            "calculate_content": "content determinations with outlier test and statistics",
         },
     ),
 )
@@ -1266,15 +1780,14 @@ The local chempane server that runs on your own computer is covered by its own
 <p>The hosted connector is run by {operator}, contact {contact}. chempane is an unofficial open-source
 project (Apache-2.0) and is not affiliated with Revvity (ChemDraw) or Anthropic.</p>
 <h2>What the server receives</h2>
-<p>Only the arguments of a tool call: the compound name or structure string you asked Claude to draw, an
-optional label and display options. It does not receive your conversation, your files or your account
+<p>Only the arguments of a tool call: {receives}. It does not receive your conversation, your files or your account
 details. When used as a connector in claude.ai, tool calls travel through Anthropic's infrastructure, so
 the server sees Anthropic's network address, not yours. When connected directly from your machine (for
 example via Claude Code), the server sees your network address for the request and the in-memory rate
 limit.</p>
 <h2>What leaves the server</h2>
 <p>A structure you type (SMILES, InChI) is parsed, laid out and drawn in memory on the server. It is
-sent to no other service.</p>
+sent to no other service.</p>{elsewhere}
 <p>A compound name is resolved to a structure. Systematic names are read on the server first. To look a
 name up or to cross-check that reading, the name itself can be sent to PubChem (U.S. National Institutes
 of Health) and to the NCI Chemical Identifier Resolver in the United States. To recognise the name of a
@@ -1299,7 +1812,7 @@ the network address it comes from, and passes it on under its own
 times of recent requests per network address in memory only. They count for one minute and are gone when
 the server restarts at the latest.</p>
 <h2>Legal basis</h2>
-<p>Handling a tool call to return the requested structure is based on Art. 6(1)(b) GDPR (providing the
+<p>Handling a tool call to return the requested {legal_purpose} is based on Art. 6(1)(b) GDPR (providing the
 service you requested). Technical request logs and in-memory rate limiting are based on Art. 6(1)(f) GDPR
 (legitimate interest in keeping the server reliable and preventing abuse).</p>
 <h2>Your rights</h2>
@@ -1316,6 +1829,65 @@ alleged infringement.</p>
 <p>Version {version}.</p>
 </body></html>
 """
+
+
+# Was ein Werkzeug an Eingaben bekommt, für die Datenschutzseite: (nimmt Stoffnamen/Strukturen,
+# kurze Texte über Beschriftung und Titel hinaus, Zahlen). Fehlt ein Werkzeug, scheitert die Seite
+# laut (KeyError) statt still zu wenig zu nennen.
+_RECEIVES = {
+    "generate_molecule": (True, (), ()),
+    "generate_3d": (True, (), ()),
+    "generate_reaction": (True, ("reaction conditions",), ("stoichiometric coefficients",)),
+    "generate_energy_profile": (False, (), ("energies",)),
+    "generate_titration_curve": (False, ("indicator names",), ("pKa values", "concentrations and volumes")),
+    "generate_species_distribution": (False, (), ("pKa values",)),
+    "predict_spectrum": (True, (), ("a measured wavenumber",)),
+    "calculate_ph": (False, (), ("pKa values", "concentrations and volumes", "molar masses")),
+    "generate_spectrum": (False, ("peak labels",), ("peak positions and intensities",)),
+    "generate_tlc": (False, ("lane and spot names, mobile phase and detection method",), ("Rf values",)),
+    "generate_calibration_curve": (False, ("axis labels",), ("concentrations and measured signals",)),
+    "generate_pk_curve": (False, (), ("doses and pharmacokinetic parameters",)),
+    "generate_dose_response": (False, ("concentration units",), ("EC50 values and antagonist constants",)),
+    "calculate_solution": (False, ("chemical formulas",), ("masses, concentrations and volumes",)),
+    "calculate_content": (False, (), ("weighed amounts and measured values",)),
+    "calculate_pharmacokinetics": (False, (), ("doses and pharmacokinetic parameters",)),
+}
+# Ohne Schalter: Wortlaut wie vor dem Schalter, Zeilenumbruch eingeschlossen.
+_RECEIVES_DEFAULT = (
+    "the compound name or structure string you asked Claude to draw, an\noptional label and display options"
+)
+
+
+def _unique(items) -> list[str]:
+    return list(dict.fromkeys(items))
+
+
+def _and_list(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def _privacy_fields(tools: tuple[str, ...]) -> dict[str, str]:
+    """Die Absätze der Datenschutzseite, die von der aktiven Werkzeugmenge abhängen."""
+    if tuple(tools) == _DEFAULT_TOOLS:
+        return {"receives": _RECEIVES_DEFAULT, "elsewhere": "", "legal_purpose": "structure"}
+    kinds = [_RECEIVES[t] for t in tools]
+    parts = []
+    if any(names for names, _, _ in kinds):
+        parts.append("the compound names or structure strings you asked Claude to draw")
+    parts.append("optional labels and titles")
+    parts += _unique(text for _, texts, _ in kinds for text in texts)
+    parts.append("display options")
+    numbers = _unique(n for _, _, nums in kinds for n in nums)
+    if numbers:
+        parts.append("the numbers a tool works with (" + _and_list(numbers) + ")")
+    return {
+        "receives": ", ".join(parts[:-1]) + ", and " + parts[-1],
+        "elsewhere": (
+            "\n<p>Everything else a tool receives (numbers, labels, titles, conditions, formulas) is used on "
+            "the server only and sent to no other service.</p>"
+        ),
+        "legal_purpose": "drawing or calculation",
+    }
 
 
 # Listing-Bilder und Icon für das Claude-Directory: das Portal verlangt Bilder von einer eigenen Domain.
@@ -1375,6 +1947,7 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
                 version=html.escape(_pkg_version(PACKAGE)),
                 cache_max=_ROUTE_CACHE_MAX,
                 cache_hours=_ROUTE_CACHE_TTL_SECONDS // 3600,
+                **_privacy_fields(active_remote_tools(",".join(cfg.tools))),
             )
         )
 
