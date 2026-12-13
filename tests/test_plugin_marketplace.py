@@ -214,5 +214,8 @@ def test_plugin_readme_ohne_code_schrift_und_zeichenketten_die_wie_code_aussehen
     assert "`" not in readme
     ohne_links = re.sub(r"\]\([^)]*\)", "]", readme)
     treffer = re.findall(r"[A-Za-z0-9]\(=|[=@$]|\b[A-Za-z][A-Za-z0-9-]*(?:\.[a-z]{2,})+\b|\w/\w", ohne_links)
-    erlaubt = {"Fly.io"}
-    assert not [t for t in treffer if t not in erlaubt], treffer
+    assert not treffer, treffer
+    # 13.12.2026: letzte Reste, die einer Wortprüfung wie Adresse oder Zeichencode vorkommen können
+    # („Fly.io" war hier bis dahin erlaubt; „U.S." und „&" in der Überschrift). Ob sie der Auslöser waren, ist unbelegt.
+    for rest in ("Fly.io", "U.S.", "&"):
+        assert rest not in ohne_links, rest
