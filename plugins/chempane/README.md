@@ -19,7 +19,7 @@ Ask Claude to draw a compound by its English or IUPAC name, or paste a SMILES st
 
 ## Data flow and privacy
 
-- **Remote endpoint:** The plugin connects to the hosted chempane server (it runs at the provider Fly in Frankfurt, Germany, and reached through Cloudflare as a reverse proxy). It is read-only and writes no files on your computer.
+- **Remote endpoint:** The plugin connects to the hosted chempane server (run by the provider Fly in Frankfurt, Germany, and reached through Cloudflare as a reverse proxy). It is read-only and writes no files on your computer.
 - **What is sent:** Only the tool call arguments: the compound name or SMILES string with an optional label and display options, and for the other tools the numbers, labels, titles, conditions and formulas you give, including short texts such as a mobile phase or an indicator name. A reaction scheme and the spectrum prediction also receive compound names or SMILES strings. It never receives your conversation, your files or your account details.
 - **Typed structures stay on the server:** A SMILES or InChI string you provide is parsed, laid out and rendered in memory on the server and sent to no external database.
 - **Compound names:** Systematic names are read on the server first. To look a name up or to cross-check that reading, the name can be sent to [PubChem](https://pubchem.ncbi.nlm.nih.gov) (United States National Institutes of Health) and to the [NCI Chemical Identifier Resolver](https://cactus.nci.nih.gov). To recognise protein and enzyme names, which the server does not draw, the name can also be sent to [UniProt](https://rest.uniprot.org).
