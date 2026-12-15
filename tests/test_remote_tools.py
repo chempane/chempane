@@ -899,8 +899,11 @@ def test_startbeispiele_nehmen_keine_argumente_und_beschreiben_statt_zu_werben(a
 
 
 @pytest.mark.parametrize("name", list(STARTBEISPIELE))
-def test_startbeispiel_aufruf_oeffnet_ein_panel(alle, name):
-    result = asyncio.run(alle.call_tool(STARTBEISPIELE[name], STARTAUFRUFE[name]))
+def test_startbeispiel_aufruf_oeffnet_ein_panel(ohne_3d, name):
+    # Gelistet auf dem ausgerollten Server, und der Aufruf, den sein Text beschreibt, liefert ein Panel.
+    assert name in _beispiele(ohne_3d)
+    assert STARTBEISPIELE[name] in _beispieltext(ohne_3d, name)
+    result = asyncio.run(ohne_3d.call_tool(STARTBEISPIELE[name], STARTAUFRUFE[name]))
     assert not result.is_error, name
     assert result.structured_content["remote"] is True
 

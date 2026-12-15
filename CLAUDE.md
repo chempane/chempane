@@ -366,8 +366,8 @@ and both re-blessed snapshots — `tests/test_remote_tools.py` checks each (`doc
 The hosted `generate_molecule` (both modes) goes through `chempane/remote_budget.py`: compact SVG and text block,
 then visible steps (2D on click, no atom lists, skeletal instead of view, refusal), each under 110,000 characters;
 `tests/test_remote_size.py` measures the real HTTP body over a molecule series up to the input limits.
-Starter prompts (`chempane/remote_prompts.py`, 15.12.2026): one per panel tool, registered only when that tool is
-active (without the switch: `draw_caffeine` alone), no arguments (an argument would reach the server via `prompts/get`,
+Starter prompts (`chempane/remote_prompts.py`, 15.12.2026): four examples, each tied to one panel tool and registered
+only when that tool is active (without the switch: `draw_caffeine` alone), no arguments (an argument would reach the server via `prompts/get`,
 which `/privacy` does not list), the text names exactly that tool (`tests/test_remote_tools.py`).
 
 A component test for an async panel path is worthless outside `act()`: the
