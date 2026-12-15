@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import socket
 from pathlib import Path
 
@@ -821,3 +822,111 @@ def test_karl_fischer_beschreibung_nennt_den_titer(alle):
     text = tools["calculate_content"].description
     kf = text[text.index('"water_kf"'):]
     assert "titer_mg_per_ml" in kf.split("weights_mg is in mg")[0]
+
+
+# --- Startbeispiele (MCP-Prompts) und Zuständigkeit in den instructions ---------------------------
+# Anlass (15.12.2026): viele Installationen, kaum Aufrufe. Ein Startbeispiel ist ein Klick, der sofort
+# ein Panel öffnet. Es darf nur ein Werkzeug nennen, das gerade registriert ist, und nimmt keine
+# Argumente: sonst erreichte über prompts/get eine Eingabe den Server, die /privacy nicht nennt.
+
+STARTBEISPIELE = {
+    "draw_caffeine": "generate_molecule",
+    "plot_acetic_acid_titration": "generate_titration_curve",
+    "draw_esterification": "generate_reaction",
+    "plot_phosphoric_acid_species": "generate_species_distribution",
+}
+# Der Aufruf, den der Text des Beispiels beschreibt — mit SMILES statt Namen, damit der Test kein Netz braucht.
+STARTAUFRUFE = {
+    "draw_caffeine": {"name_or_smiles": "Cn1c(=O)c2c(ncn2C)n(C)c1=O", "label": "Caffeine"},
+    "plot_acetic_acid_titration": {
+        "substance": "Acetic acid with NaOH", "pka_values": [4.76], "c_acid": 0.1, "v_acid_ml": 25, "c_titrant": 0.1},
+    "draw_esterification": {"reactants": ["CC(=O)O", "CCO"], "products": ["CC(=O)OCC", "O"], "conditions": "H2SO4"},
+    "plot_phosphoric_acid_species": {"substance": "Phosphoric acid", "pka_values": [2.15, 7.2, 12.35]},
+}
+
+
+def _beispiele(server) -> dict:
+    return {p.name: p for p in asyncio.run(server.list_prompts())}
+
+
+def _beispieltext(server, name: str) -> str:
+    result = asyncio.run(server.get_prompt(name, {}))
+    return "\n".join(m.content.text for m in result.messages)
+
+
+@pytest.mark.parametrize(
+    ("tools", "erwartet"),
+    [
+        (None, ["draw_caffeine"]),
+        (("generate_molecule",), ["draw_caffeine"]),
+        (("calculate_ph",), ["draw_caffeine"]),
+        (("generate_reaction",), ["draw_caffeine", "draw_esterification"]),
+        (OHNE_3D, list(STARTBEISPIELE)),
+        (("all",), list(STARTBEISPIELE)),
+    ],
+)
+def test_startbeispiele_folgen_der_aktiven_werkzeugmenge(tools, erwartet):
+    server = create_remote_server(tools)
+    assert list(_beispiele(server)) == erwartet
+
+
+@pytest.mark.parametrize("tools", [None, ("calculate_ph",), ("generate_reaction",), OHNE_3D, ("all",)])
+def test_startbeispiel_nennt_nur_ein_aktives_panel_werkzeug(tools):
+    server = create_remote_server(tools)
+    aktiv = set(active_remote_tools(",".join(tools)) if tools else ("generate_molecule",))
+    beispiele = _beispiele(server)
+    assert beispiele, "kein Startbeispiel"
+    for name, prompt in beispiele.items():
+        text = _beispieltext(server, name) + (prompt.description or "") + (prompt.title or "")
+        genannt = {w for w in REMOTE_TOOL_NAMES if w in text} | set(
+            re.findall(r"\b(?:generate|calculate|lookup|export|compare|batch|predict|save)_[a-z0-9_]+", text))
+        assert genannt == {STARTBEISPIELE[name]}, (name, genannt)
+        assert genannt <= aktiv, (name, genannt - aktiv)
+        assert STARTBEISPIELE[name] in PANEL_TOOLS, name
+
+
+def test_startbeispiele_nehmen_keine_argumente_und_beschreiben_statt_zu_werben(alle):
+    from tests.test_server_taxonomy import SUPERLATIVES
+
+    beispiele = _beispiele(alle)
+    assert set(beispiele) == set(STARTBEISPIELE)
+    for name, prompt in beispiele.items():
+        assert not prompt.arguments, name
+        assert prompt.title and prompt.description, name
+        text = (_beispieltext(alle, name) + prompt.description).lower()
+        for phrase in SUPERLATIVES:
+            assert phrase.lower() not in text, (name, phrase)
+
+
+@pytest.mark.parametrize("name", list(STARTBEISPIELE))
+def test_startbeispiel_aufruf_oeffnet_ein_panel(alle, name):
+    result = asyncio.run(alle.call_tool(STARTBEISPIELE[name], STARTAUFRUFE[name]))
+    assert not result.is_error, name
+    assert result.structured_content["remote"] is True
+
+
+def test_instructions_nennen_zustaendigkeit_und_den_blossen_stoffnamen(alle, ohne_3d):
+    eingefroren = create_remote_server().instructions or ""
+    for text in (eingefroren, alle.instructions or "", ohne_3d.instructions or ""):
+        assert "name no tool" in text
+        assert 'a compound name on its own ("caffeine")' in text.lower()
+        assert "generate_molecule" in text
+        for wort in ("Use ", "whenever", "always", "must", "IMPORTANT", "pilot", "best", "most "):
+            assert wort not in text, wort
+    # Zuständig nur für das, was die aktive Liste kann.
+    assert "reaction" not in eingefroren.lower() and "calculation" not in eingefroren.lower()
+    for bereich in ("structures", "reactions", "lab work and spectra", "pharmacology", "bench calculations"):
+        assert bereich in (ohne_3d.instructions or "").split("\n")[1], bereich
+    nur_ph = create_remote_server(("calculate_ph",)).instructions or ""
+    zeile = next(z for z in nur_ph.split("\n") if "name no tool" in z)
+    assert "lab work and spectra" in zeile and "reactions" not in zeile and "pharmacology" not in zeile
+
+
+def test_http_liefert_die_startbeispiele():
+    headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+    for cfg, erwartet in ((RemoteConfig(tools=OHNE_3D, rate_limit_requests=100), list(STARTBEISPIELE)),
+                          (RemoteConfig(), ["draw_caffeine"])):
+        with TestClient(create_remote_app(cfg)) as client:
+            antwort = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "prompts/list"}, headers=headers)
+            assert antwort.status_code == 200, antwort.text
+            assert [p["name"] for p in antwort.json()["result"]["prompts"]] == erwartet

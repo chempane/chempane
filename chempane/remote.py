@@ -52,6 +52,7 @@ from chempane.payloads import (
     TlcLane,
     TlcPayload,
 )
+from chempane.remote_prompts import register_starter_prompts
 from chempane.render_style import condense_groups, get_style
 from chempane.resolver import (
     _ROUTE_CACHE_MAX,
@@ -174,6 +175,8 @@ REMOTE_TOOL_NAMES = (
 _REMOTE_INSTRUCTIONS = """\
 chempane draws one chemical compound as an interactive 2D skeletal structure with \
 highlighted functional groups, molecular formula and molar mass.
+It answers requests to see a compound's structure, also when they name no tool; a compound \
+name on its own ("caffeine") is drawn by generate_molecule.
 Input is an English or IUPAC compound name or a SMILES string; a name in another \
 language goes in `label`."""
 
@@ -1422,6 +1425,12 @@ def _remote_instructions(tools: tuple[str, ...]) -> str:
         return _REMOTE_INSTRUCTIONS
     lines = ["chempane draws chemical structures, reactions and lab graphics on the server and shows them in an "
              "interactive panel."]
+    # Zuständigkeit als Tatsache, nur für Bereiche mit aktivem Werkzeug (Struktur ist immer dabei).
+    areas = [template.split(":")[0].lower() for names, template, _ in _AREA_LINES if any(n in tools for n in names)]
+    lines.append(
+        f"It answers chemistry requests that name no tool: {', '.join(areas)}. A compound name on its own "
+        '("caffeine") is drawn as a structure by generate_molecule.'
+    )
     for names, template, parts in _AREA_LINES:
         present = [parts[n] for n in names if n in tools and n in parts]
         if names[0] == "generate_molecule":
@@ -1473,7 +1482,8 @@ def create_remote_server(tools: tuple[str, ...] | None = None, usage: _UsageCoun
 
     `tools=None` reads CHEMPANE_REMOTE_TOOLS. Without the switch (or with only
     generate_molecule) the server is exactly the frozen one: one tool, its payload
-    without a tool list, the short instructions.
+    without a tool list, the short instructions. Starter prompts follow the active
+    tools (chempane/remote_prompts.py).
     """
     active = active_remote_tools() if tools is None else active_remote_tools(",".join(tools))
     extended = active != _DEFAULT_TOOLS
@@ -1526,6 +1536,7 @@ def create_remote_server(tools: tuple[str, ...] | None = None, usage: _UsageCoun
         name="chem_app_ui",
         meta={"ui": {"permissions": {"clipboardWrite": {}}}},
     )(remote_app_ui)
+    register_starter_prompts(instance, active)
     return instance
 
 

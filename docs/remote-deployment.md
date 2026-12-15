@@ -143,6 +143,14 @@ under 110,000 characters, a payload builder in `chempane/server.py` that writes 
 in `_RECEIVES` for the privacy page, a case in `tests/test_smiles_privacy.py`, and re-blessed `all`
 and rollout snapshots (`UPDATE_REMOTESNAP_ALL=1 uv run pytest tests/test_remote_tools.py`).
 
+## Starter prompts
+
+The server lists MCP prompts as one-click examples, each a fixed user message that names one panel tool:
+`draw_caffeine` (`generate_molecule`), `plot_acetic_acid_titration` (`generate_titration_curve`),
+`draw_esterification` (`generate_reaction`) and `plot_phosphoric_acid_species` (`generate_species_distribution`).
+A prompt is listed only when its tool is active, so without `CHEMPANE_REMOTE_TOOLS` only `draw_caffeine` remains.
+Prompts take no arguments: `prompts/get` carries no user input, and the privacy page stays complete.
+
 ## Result size of `generate_molecule`
 
 Claude Desktop shows no panel once a tool result passes about 150,000 characters, and the result

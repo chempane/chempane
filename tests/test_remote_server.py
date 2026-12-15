@@ -48,7 +48,9 @@ def test_remote_server_exposes_only_readonly_generate_molecule_and_panel_resourc
     assert (tool.meta or {}).get("ui", {}).get("resourceUri") == "ui://chem-app/index.html"
     assert "formats" not in (tool.input_schema.get("properties") or {})
     assert [str(r.uri) for r in resources] == ["ui://chem-app/index.html"]
-    assert prompts == []
+    # Seit 15.12.2026 ein Startbeispiel (tests/test_remote_tools.py); ohne Argumente, also keine neue Eingabe.
+    assert [p.name for p in prompts] == ["draw_caffeine"]
+    assert not prompts[0].arguments
 
 
 def test_remote_server_rejects_local_and_anki_tools():
