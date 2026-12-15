@@ -229,3 +229,63 @@ def test_quellen_nennen_richtlinie_und_bedingungen_des_verzeichnisses():
     urls = " ".join(e["url"] for e in quellen.get("einzelseiten", []))
     assert "anthropic-software-directory-policy" in urls
     assert "anthropic-software-directory-terms" in urls
+
+
+# --- Agenten-Vorspann (15.12.2026): jede Seite bekam denselben YAML-Kopf, 72 Fehlmeldungen ---------
+
+VORSPANN = """---
+agent:
+  instructions: Use this search API to find relevant content across this site.
+  endpoint: https://claude.com/docs/.well-known/search?q={query}
+  method: GET
+---
+
+> ## Documentation Index
+# Titel
+
+Text.
+"""
+
+
+def test_agenten_vorspann_zaehlt_nicht_zum_inhalt():
+    ohne = "> ## Documentation Index\n# Titel\n\nText.\n"
+    assert sync.bereinige(VORSPANN) == ohne
+    assert sync.fingerabdruck(sync.bereinige(VORSPANN)) == sync.fingerabdruck(ohne)
+    # ein anderer Vorspann (z. B. title:) bleibt Inhalt
+    eigen = "---\ntitle: Seite\n---\n# Titel\n"
+    assert sync.bereinige(eigen) == eigen
+
+
+def test_pruefung_meldet_nur_den_neuen_vorspann_nicht(tmp_path):
+    seiten = {"https://x/index.txt": "- [A](https://x/a.md): a\n", "https://x/a.md": "# Titel\n\nText.\n"}
+    quellen = {"indizes": [{"name": "x", "url": "https://x/index.txt", "einschliessen": ["/"]}]}
+    stand, cache = tmp_path / "stand.json", tmp_path / "cache"
+    sync.pruefe(quellen, stand, cache, abruf=seiten.__getitem__, aktualisieren=True)
+    seiten["https://x/a.md"] = VORSPANN.replace("> ## Documentation Index\n", "")
+    assert sync.pruefe(quellen, stand, cache, abruf=seiten.__getitem__)["geaendert"] == []
+
+
+def test_volltext_holt_eine_seite_bereinigt():
+    # `--text URL`: der aktuelle Text einer beliebigen Seite, so wie der Cache ihn speichern würde
+    seiten = {"https://x/a.md": VORSPANN, "https://x/p": HTML_A}
+    assert sync.volltext("https://x/a.md", abruf=seiten.__getitem__).startswith("> ## Documentation Index")
+    assert "Rule one & two." in sync.volltext("https://x/p", abruf=seiten.__getitem__)
+
+
+def test_quellen_decken_entwicklung_einreichung_und_meldungen_ab():
+    # Abgleich 15.12.2026: diese Seiten braucht die Quellenkarte (plans/belege/anthropic/quellenkarte.md)
+    quellen = json.loads((SKRIPT.parent.parent / "docs" / "anthropic" / "quellen.json").read_text())
+    muster = [m for i in quellen["indizes"] for m in i["einschliessen"]]
+    assert "https://code.claude.com/docs/llms.txt" in [i["url"] for i in quellen["indizes"]]
+    for url in (
+        "https://claude.com/docs/skills/how-to.md",
+        "https://claude.com/docs/connectors/interactive.md",
+        "https://claude.com/docs/connectors/building/skills.md",
+        "https://code.claude.com/docs/en/plugins/troubleshooting.md",
+        "https://code.claude.com/docs/en/plugins/manifest-reference.md",
+        "https://code.claude.com/docs/en/plugin-evals.md",
+        "https://platform.claude.com/docs/en/api/ip-addresses.md",
+    ):
+        assert any(re.search(m, url) for m in muster), url
+    # Mods von Claude Code bewusst nicht
+    assert not any(re.search(m, "https://code.claude.com/docs/en/plugins/mods/api.md") for m in muster)

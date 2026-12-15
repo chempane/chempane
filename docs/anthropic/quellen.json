@@ -1,5 +1,5 @@
 {
-  "hinweis": "Welche Seiten für dieses Projekt zählen. `einschliessen` sind Muster auf die URL, gematcht gegen die Einträge der Indizes. Neue Seiten, die passen, erscheinen von selbst als NEU. `einzelseiten` sind feste Adressen außerhalb der Indizes; von HTML zählt nur der Text des Artikels.",
+  "hinweis": "Welche Seiten für dieses Projekt zählen. `einschliessen` sind Muster auf die URL, gematcht gegen die Einträge der Indizes. Neue Seiten, die passen, erscheinen von selbst als NEU. `einzelseiten` sind feste Adressen außerhalb der Indizes; von HTML zählt nur der Text des Artikels. Bewusst draußen (15.12.2026): Claude Tag, Government, Office Agents, Third-party Desktop, Cowork außer Plugins und Changelog, die Science-Desktop-App außer Connectors, die Mods von Claude Code, Agent SDK, das Claude-Code-Changelog (täglich, nur Rauschen) und die Übersetzungen. Einzelne Seiten von dort lädt `--text URL` bei Bedarf.",
   "indizes": [
     {
       "name": "claude-docs",
@@ -14,7 +14,22 @@
         "/docs/build/",
         "/docs/plugins/",
         "/docs/extend/",
-        "/docs/cowork/changelog\\.md$"
+        "/docs/cowork/changelog\\.md$",
+        "/docs/connectors/interactive\\.md$",
+        "/docs/skills/",
+        "/docs/cowork/guide/plugins\\.md$",
+        "/docs/claude-science-in-claude/(overview|core-concepts|connectors-and-skills|troubleshooting)\\.md$",
+        "/docs/claude-science/(connectors-and-skills|custom-connectors)\\.md$"
+      ]
+    },
+    {
+      "name": "claude-code",
+      "url": "https://code.claude.com/docs/llms.txt",
+      "einschliessen": [
+        "/docs/en/plugins/(?!mods/)",
+        "/docs/en/plugin-evals\\.md$",
+        "/docs/en/skills\\.md$",
+        "/docs/en/mcp\\.md$"
       ]
     },
     {
@@ -22,7 +37,9 @@
       "url": "https://modelcontextprotocol.io/llms.txt",
       "einschliessen": [
         "/extensions/apps/",
-        "/specification/[0-9-]+/(changelog|deprecated|server/tools|server/resources|basic/transports/stdio)\\.md"
+        "/specification/[0-9-]+/(changelog|deprecated|server/tools|server/resources|basic/transports/stdio)\\.md",
+        "/extensions/(overview|client-matrix|skills/overview)\\.md$",
+        "/specification/2026-07-28/server/prompts\\.md$"
       ]
     },
     {
@@ -31,7 +48,9 @@
       "einschliessen": [
         "/docs/en/models/overview\\.md$",
         "/docs/en/about-claude/model-deprecations\\.md$",
-        "/docs/en/release-notes/overview\\.md$"
+        "/docs/en/release-notes/overview\\.md$",
+        "/docs/en/agents-and-tools/agent-skills/(overview|best-practices)\\.md$",
+        "/docs/en/api/ip-addresses\\.md$"
       ]
     }
   ],

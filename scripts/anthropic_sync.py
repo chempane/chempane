@@ -6,15 +6,17 @@ Warum: Was Claude Desktop für MCP-Apps, Extensions und Panels anbietet, ändert
 holt die Seiten, die für dieses Projekt zählen, und sagt, was NEU, GEÄNDERT oder WEG ist —
 und welche Pakete eine neue Version haben.
 
-Quellen: die maschinenlesbaren Indizes `llms.txt` von claude.com/docs und modelcontextprotocol.io
-(Liste in docs/anthropic/quellen.json). Es werden nur Seiten aus diesen Indizes geholt, deren Pfad
-zu einem Muster passt.
+Quellen: die maschinenlesbaren Indizes `llms.txt` von claude.com/docs, code.claude.com/docs,
+platform.claude.com und modelcontextprotocol.io (Liste in docs/anthropic/quellen.json). Es werden nur
+Seiten aus diesen Indizes geholt, deren Pfad zu einem Muster passt, dazu feste Einzelseiten.
+Welche Seite zu welchem Arbeitsschritt gehört: plans/belege/anthropic/quellenkarte.md (privat).
 
 Urheberrecht: Die Texte bleiben LOKAL (`.cache/anthropic/`, nicht im Git). Ins Repository kommen nur
 Fingerabdrücke, Titel und Links (`docs/anthropic/stand.json`).
 
     uv run python scripts/anthropic_sync.py --check         # holen und vergleichen, nichts speichern
     uv run python scripts/anthropic_sync.py --diff URL      # Textunterschied einer Seite
+    uv run python scripts/anthropic_sync.py --text URL      # aktueller Volltext einer beliebigen Seite (auch ohne Cache)
     uv run python scripts/anthropic_sync.py --update        # Stand übernehmen (nach dem Lesen!)
     uv run python scripts/anthropic_sync.py --alter         # nur Altersmeldung, ohne Netz (für den Sitzungsstart)
     python scripts/anthropic_sync.py --check --exit-code    # täglicher Wächter (.github/workflows/doku-waechter.yml): Exit 3 = melden
@@ -86,6 +88,19 @@ def lesbar(text: str) -> str:
     t = html.unescape(re.sub(r"<[^>]+>", " ", t))
     zeilen = (re.sub(r"\s+", " ", z).strip() for z in t.split("\n"))
     return "\n".join(z for z in zeilen if z) + "\n"
+
+
+_AGENTEN_VORSPANN = re.compile(r"\A---\nagent:\n(?:[ \t]+.*\n)*---\n\s*")
+
+
+def bereinige(text: str) -> str:
+    """Abgerufener Text → was zählt: Artikeltext (`lesbar`) ohne den Agenten-Vorspann der Doku-Seiten.
+
+    Seit Dezember 2026 beginnt jede Seite von claude.com/docs und modelcontextprotocol.io mit demselben
+    YAML-Block `agent:` (Hinweis auf die Such-API der Seite). Er ist kein Inhalt und meldete jede Seite
+    als GEÄNDERT; ein anderer Vorspann (etwa `title:`) bleibt stehen.
+    """
+    return _AGENTEN_VORSPANN.sub("", lesbar(text), count=1)
 
 
 def slug(url: str) -> str:
@@ -186,7 +201,7 @@ def sammle(quellen: dict, abruf=hole, fehler: list | None = None) -> dict[str, d
     gewaehlt += [("einzelseite", {"beschreibung": "", **e}) for e in quellen.get("einzelseiten", [])]
     for quelle, e in gewaehlt:
         try:
-            text = lesbar(abruf(e["url"]))
+            text = bereinige(abruf(e["url"]))
         except Exception as fehler_:  # noqa: BLE001 — eine tote Seite darf den Rest nicht stoppen
             print(f"  ! {e['url']}: {fehler_}", file=sys.stderr)
             if fehler is not None:
@@ -231,6 +246,11 @@ def pruefe(quellen: dict, stand_datei: Path, cache: Path, abruf=hole, aktualisie
     return ergebnis
 
 
+def volltext(url: str, abruf=hole) -> str:
+    """Aktueller Text einer Seite, bereinigt wie im Cache — auch für Seiten außerhalb von quellen.json."""
+    return bereinige(abruf(url))
+
+
 def neueste_versionen() -> dict:
     def json_von(url):
         return json.loads(hole(url))
@@ -255,6 +275,7 @@ def main() -> int:
     ap.add_argument("--check", action="store_true", help="holen und vergleichen, nichts speichern")
     ap.add_argument("--update", action="store_true", help="Stand und lokalen Cache übernehmen")
     ap.add_argument("--diff", metavar="URL", help="Textunterschied einer Seite gegen den lokalen Cache")
+    ap.add_argument("--text", metavar="URL", help="aktueller Volltext einer Seite (bereinigt, nichts gespeichert)")
     ap.add_argument("--alter", action="store_true", help="nur Altersmeldung (ohne Netz)")
     ap.add_argument("--exit-code", action="store_true", help="Exit 3, wenn es etwas zu melden gibt (täglicher Wächter)")
     a = ap.parse_args()
@@ -264,9 +285,12 @@ def main() -> int:
         if meldung:
             print(meldung)
         return 0
+    if a.text:
+        sys.stdout.write(volltext(a.text))
+        return 0
     quellen = json.loads(QUELLEN.read_text())
     if a.diff:
-        neu = hole(a.diff)
+        neu = bereinige(hole(a.diff))  # wie der Cache, sonst zeigt der Diff Rauschen
         datei = CACHE / slug(a.diff)
         alt = datei.read_text() if datei.exists() else ""
         sys.stdout.writelines(difflib.unified_diff(alt.splitlines(True), neu.splitlines(True), "lokal", "jetzt", n=2))

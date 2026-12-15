@@ -1,12 +1,48 @@
 {
- "geprueft": "2026-12-10",
+ "geprueft": "2026-12-15",
  "hinweis": "Fingerabdrücke und Titel — die Texte liegen lokal in .cache/anthropic/ und gehören Anthropic.",
  "seiten": {
   "https://claude.com/docs/build/overview.md": {
    "titel": "Build for Claude",
    "beschreibung": "Build a plugin people use inside Claude: an MCP connector to your product, skills for your workflows, optional MCP Apps UI, and a listing in the directory.",
    "quelle": "claude-docs",
-   "hash": "53b645c7a9fa07be"
+   "hash": "d64b0be6941cb56f"
+  },
+  "https://claude.com/docs/claude-science-in-claude/connectors-and-skills.md": {
+   "titel": "Connectors and skills in Claude Science in Claude",
+   "beschreibung": "See what each plugin in Claude Science in Claude covers, and how its skills and connectors work in a chat.",
+   "quelle": "claude-docs",
+   "hash": "188e74baa7bf4931"
+  },
+  "https://claude.com/docs/claude-science-in-claude/core-concepts.md": {
+   "titel": "Core concepts in Claude Science in Claude",
+   "beschreibung": "Understand how plugins, files, code, and permissions work together in Claude Science in Claude.",
+   "quelle": "claude-docs",
+   "hash": "24fb5ea46b52e387"
+  },
+  "https://claude.com/docs/claude-science-in-claude/overview.md": {
+   "titel": "Claude Science in Claude",
+   "beschreibung": "Claude Science in Claude adds tools for scientific research to Claude. Learn what it does, who can use it, and where to start.",
+   "quelle": "claude-docs",
+   "hash": "349df9dded034a47"
+  },
+  "https://claude.com/docs/claude-science-in-claude/troubleshooting.md": {
+   "titel": "Troubleshoot Claude Science in Claude",
+   "beschreibung": "Fix problems with finding, adding, or using Claude Science in Claude, and see how to contact support.",
+   "quelle": "claude-docs",
+   "hash": "5583cc3eb53a462d"
+  },
+  "https://claude.com/docs/claude-science/connectors-and-skills.md": {
+   "titel": "Connectors and skills in the Claude Science desktop app",
+   "beschreibung": "In the Claude Science desktop app, the terms that apply to connectors, how to turn them off, and how skills load.",
+   "quelle": "claude-docs",
+   "hash": "a2ad18f559bf7fc7"
+  },
+  "https://claude.com/docs/claude-science/custom-connectors.md": {
+   "titel": "Custom connectors in the Claude Science desktop app",
+   "beschreibung": "In the Claude Science desktop app, how custom connectors you've added sign in, run, and ask for approval, and how your organization controls them.",
+   "quelle": "claude-docs",
+   "hash": "771b777ffdfdd182"
   },
   "https://claude.com/docs/connectors/building/after-publishing.md": {
    "titel": "Manage your listing after publishing",
@@ -18,7 +54,7 @@
    "titel": "Authentication for connectors",
    "beschreibung": "Meet Claude's OAuth requirements for remote MCP servers: supported authentication types, client registration, discovery, callback URLs, and token refresh.",
    "quelle": "claude-docs",
-   "hash": "2d13059ab6bd2e2c"
+   "hash": "9955cad2b0fdfc6a"
   },
   "https://claude.com/docs/connectors/building/directory-vs-custom.md": {
    "titel": "Directory connectors vs custom connectors",
@@ -30,13 +66,13 @@
    "titel": "Ask the user for input with MCP elicitation",
    "beschreibung": "MCP elicitation in Claude: where Claude shows form and link requests from your connector, the specification version to target, and the limits.",
    "quelle": "claude-docs",
-   "hash": "b6bc39ed6eea94a6"
+   "hash": "9f97e9e30b5a02f5"
   },
   "https://claude.com/docs/connectors/building/enterprise-managed-auth.md": {
    "titel": "Enterprise Managed Auth for connectors",
    "beschreibung": "Let organizations connect their users to your connector automatically. Accept identity assertions from their identity provider or Claude to skip OAuth consent.",
    "quelle": "claude-docs",
-   "hash": "a22ff05e79d767c1"
+   "hash": "5f49fde9a1de2ff4"
   },
   "https://claude.com/docs/connectors/building/files.md": {
    "titel": "Support file uploads and downloads",
@@ -48,7 +84,7 @@
    "titel": "Build an MCP server for Claude",
    "beschreibung": "Build a remote MCP server that people use as a connector in Claude: where it runs, authentication, what it exposes, size and timeout limits, and distribution.",
    "quelle": "claude-docs",
-   "hash": "dc4a85a05a44b7fb"
+   "hash": "fb3bf543b4258057"
   },
   "https://claude.com/docs/connectors/building/lazy-authentication.md": {
    "titel": "Lazy authentication for MCP servers",
@@ -164,6 +200,12 @@
    "quelle": "claude-docs",
    "hash": "613f3e371eea3d1c"
   },
+  "https://claude.com/docs/connectors/building/skills.md": {
+   "titel": "Serve skills from your MCP server",
+   "beschreibung": "Serve skills from your MCP server to Claude with the Skills extension: capabilities, skill entries, frontmatter rules, limits, scanning, and testing.",
+   "quelle": "claude-docs",
+   "hash": "07219c6196094ced"
+  },
   "https://claude.com/docs/connectors/building/submission.md": {
    "titel": "Submit a connector to the directory",
    "beschreibung": "Submit a remote MCP server or MCP App to the Connectors Directory through the developer portal: requirements, screenshot specs, and what each step asks for.",
@@ -174,7 +216,7 @@
    "titel": "Test your connector",
    "beschreibung": "Test your MCP server against Claude as a custom connector before you submit it to the directory, including a local server exposed through a tunnel.",
    "quelle": "claude-docs",
-   "hash": "b9ef706a4da81493"
+   "hash": "afc199009fb1ab03"
   },
   "https://claude.com/docs/connectors/building/troubleshooting.md": {
    "titel": "Troubleshoot your connector",
@@ -192,13 +234,13 @@
    "titel": "Add a connector that isn't in the directory",
    "beschreibung": "Connect Claude to an MCP server that isn't in the Connectors Directory, by its URL or as a local desktop extension.",
    "quelle": "claude-docs",
-   "hash": "6d8f63425897dde9"
+   "hash": "dce224c4b34189ac"
   },
   "https://claude.com/docs/connectors/custom/desktop-extensions-admin.md": {
    "titel": "Manage desktop extensions for your organization",
    "beschreibung": "Upload desktop extensions for a Team or Enterprise organization, choose which extensions members can install, or block desktop extensions on their computers.",
    "quelle": "claude-docs",
-   "hash": "22c3d67dc1c803f9"
+   "hash": "5a653ecfa8b0ac7a"
   },
   "https://claude.com/docs/connectors/directory.md": {
    "titel": "Connectors directory",
@@ -212,6 +254,12 @@
    "quelle": "claude-docs",
    "hash": "67bad93f2f93a1fb"
   },
+  "https://claude.com/docs/connectors/interactive.md": {
+   "titel": "Use interactive connectors",
+   "beschreibung": "Work in a connector's own app inside a Claude conversation: find interactive connectors, know what asks for approval, and turn their tools off.",
+   "quelle": "claude-docs",
+   "hash": "06dfa9212df6932c"
+  },
   "https://claude.com/docs/connectors/verification.md": {
    "titel": "Connector verification",
    "beschreibung": "How Anthropic reviews connectors in the directory, what the Verified, Community, and Custom labels mean, and how to stay safe with third-party connectors.",
@@ -222,7 +270,13 @@
    "titel": "Changelog",
    "beschreibung": "Release notes for Claude Desktop",
    "quelle": "claude-docs",
-   "hash": "cdad18d4b382a42e"
+   "hash": "4bcb1112d77b78d2"
+  },
+  "https://claude.com/docs/cowork/guide/plugins.md": {
+   "titel": "Install plugins",
+   "beschreibung": "Add packaged skills, connectors, and agents to Cowork from the plugin marketplace or a file.",
+   "quelle": "claude-docs",
+   "hash": "8ecce01045507bee"
   },
   "https://claude.com/docs/directory/publish.md": {
    "titel": "Publish to the directory",
@@ -288,7 +342,7 @@
    "titel": "Plugin pre-submission checklist",
    "beschreibung": "Fix every finding before you submit a plugin to the Claude plugin directory: what the developer portal's validation and scan check, and what each result means.",
    "quelle": "claude-docs",
-   "hash": "85375fd9ef60de71"
+   "hash": "4b2ccb5c437163af"
   },
   "https://claude.com/docs/plugins/quickstart.md": {
    "titel": "Build your first plugin",
@@ -314,6 +368,156 @@
    "quelle": "claude-docs",
    "hash": "f1c1ed8d6fa77ec8"
   },
+  "https://claude.com/docs/skills/how-to.md": {
+   "titel": "Create custom skills",
+   "beschreibung": "Create a custom skill for Claude: write the SKILL.md file, add resources and scripts, package the skill, and test it.",
+   "quelle": "claude-docs",
+   "hash": "58d1e0751746bcc7"
+  },
+  "https://claude.com/docs/skills/overview.md": {
+   "titel": "Skills overview",
+   "beschreibung": "Find, turn on, and use skills: directories of instructions, scripts, and resources that Claude loads to handle specific tasks",
+   "quelle": "claude-docs",
+   "hash": "21520e6f53736593"
+  },
+  "https://code.claude.com/docs/en/mcp.md": {
+   "titel": "Connect Claude Code to tools via MCP",
+   "beschreibung": "Learn how to connect Claude Code to your tools with the Model Context Protocol.",
+   "quelle": "claude-code",
+   "hash": "b90e3406e0c726a0"
+  },
+  "https://code.claude.com/docs/en/plugin-evals.md": {
+   "titel": "Test plugins with evals",
+   "beschreibung": "Write eval cases for your Claude Code plugin, run them with claude plugin eval, grade the results, compare against a no-plugin baseline, and gate CI on the score.",
+   "quelle": "claude-code",
+   "hash": "90d886a4ab8fd930"
+  },
+  "https://code.claude.com/docs/en/plugins/anthropic-marketplaces.md": {
+   "titel": "Anthropic's marketplaces",
+   "beschreibung": "Get Anthropic's official plugin marketplace for Claude Code, browse its plugins, and move off the deprecated marketplaces.",
+   "quelle": "claude-code",
+   "hash": "7582dc59a3845106"
+  },
+  "https://code.claude.com/docs/en/plugins/cli-hints.md": {
+   "titel": "Recommend your plugin from your CLI",
+   "beschreibung": "Prompt Claude Code users to install your official-marketplace plugin by emitting a claude-code-hint tag from your CLI or SDK.",
+   "quelle": "claude-code",
+   "hash": "3213e77b78a39b39"
+  },
+  "https://code.claude.com/docs/en/plugins/cli-reference.md": {
+   "titel": "Plugin commands reference",
+   "beschreibung": "Reference for the claude plugin shell commands, /plugin and /reload-plugins in a session, and the flags that load a plugin for one session.",
+   "quelle": "claude-code",
+   "hash": "8af655a4d9eeb73e"
+  },
+  "https://code.claude.com/docs/en/plugins/code-intelligence.md": {
+   "titel": "Code intelligence plugins",
+   "beschreibung": "Install a language server plugin so Claude sees type errors after edits and navigates code by symbol, and answer the LSP plugin recommendation dialog.",
+   "quelle": "claude-code",
+   "hash": "b14539f17f647dad"
+  },
+  "https://code.claude.com/docs/en/plugins/components.md": {
+   "titel": "Add components to a plugin",
+   "beschreibung": "Add skills, hooks, MCP servers, and other component types to a Claude Code plugin, with an example that validates for each.",
+   "quelle": "claude-code",
+   "hash": "6ccfc11d56e42d20"
+  },
+  "https://code.claude.com/docs/en/plugins/create-marketplace.md": {
+   "titel": "Create a marketplace",
+   "beschreibung": "Build a plugin marketplace from a marketplace.json file and test it locally before you host it.",
+   "quelle": "claude-code",
+   "hash": "7fc6422962df1dc1"
+  },
+  "https://code.claude.com/docs/en/plugins/create.md": {
+   "titel": "Create a Claude Code plugin",
+   "beschreibung": "Build your first Claude Code plugin from an empty directory, test it without a marketplace, and convert an existing .claude/ setup.",
+   "quelle": "claude-code",
+   "hash": "84e58b644f1e87a0"
+  },
+  "https://code.claude.com/docs/en/plugins/dependencies.md": {
+   "titel": "Plugin dependencies",
+   "beschreibung": "Declare the plugins your plugin depends on, with version ranges such as ^1.2, and see how Claude Code installs, resolves, and prunes them.",
+   "quelle": "claude-code",
+   "hash": "c2794bc2fd7879cf"
+  },
+  "https://code.claude.com/docs/en/plugins/host-marketplace.md": {
+   "titel": "Host and maintain a marketplace",
+   "beschreibung": "Publish a plugin marketplace where users can reach it, grant access to a private one, and release updates and renames without breaking installs.",
+   "quelle": "claude-code",
+   "hash": "6a31684cc3cd3fd9"
+  },
+  "https://code.claude.com/docs/en/plugins/install.md": {
+   "titel": "Install and manage plugins",
+   "beschreibung": "Install Claude Code plugins from a marketplace on any surface you use, choose an install scope, and update or remove them later.",
+   "quelle": "claude-code",
+   "hash": "3e96ba910ddbca32"
+  },
+  "https://code.claude.com/docs/en/plugins/loading.md": {
+   "titel": "Plugin loading reference",
+   "beschreibung": "Trace where Claude Code loads each plugin from, which settings file decides whether it loads, and why an update changed nothing.",
+   "quelle": "claude-code",
+   "hash": "b037b820cc210258"
+  },
+  "https://code.claude.com/docs/en/plugins/manifest-reference.md": {
+   "titel": "Plugin manifest reference",
+   "beschreibung": "Reference for plugin.json: fields with types and defaults, accepted path forms, and the userConfig and environment variable schemas.",
+   "quelle": "claude-code",
+   "hash": "90f15f484480cf75"
+  },
+  "https://code.claude.com/docs/en/plugins/marketplace-reference.md": {
+   "titel": "Marketplace reference",
+   "beschreibung": "Reference for marketplace.json fields, plugin entries, and the plugin and marketplace source objects, with where each is valid.",
+   "quelle": "claude-code",
+   "hash": "812a6dbbb5d1fb25"
+  },
+  "https://code.claude.com/docs/en/plugins/measure.md": {
+   "titel": "Measure plugin cost and usage",
+   "beschreibung": "Measure a Claude Code plugin's token cost, find out whether people still use it, and pick the telemetry events for organization-wide plugin questions.",
+   "quelle": "claude-code",
+   "hash": "9be2ebe8132cf9fc"
+  },
+  "https://code.claude.com/docs/en/plugins/org.md": {
+   "titel": "Manage Claude Code plugins for your organization",
+   "beschreibung": "Control which plugins Claude Code installs and allows across your organization through managed settings.",
+   "quelle": "claude-code",
+   "hash": "aef033c03a453aa4"
+  },
+  "https://code.claude.com/docs/en/plugins/overview.md": {
+   "titel": "Plugins overview",
+   "beschreibung": "Understand what a Claude Code plugin is, when you need one instead of a standalone skill or MCP server, and which page to read to install or create one.",
+   "quelle": "claude-code",
+   "hash": "8067be45ac205d93"
+  },
+  "https://code.claude.com/docs/en/plugins/publish.md": {
+   "titel": "Publish and distribute a plugin",
+   "beschreibung": "Publish a Claude Code plugin through your own marketplace or Anthropic's directory, with a pre-release checklist and how users get updates.",
+   "quelle": "claude-code",
+   "hash": "396cad0da295c01e"
+  },
+  "https://code.claude.com/docs/en/plugins/relevance.md": {
+   "titel": "Recommend plugins for your org",
+   "beschreibung": "Add a relevance block to marketplace plugin entries so Claude Code suggests them when a user's work matches, and allowlist the marketplace in managed settings.",
+   "quelle": "claude-code",
+   "hash": "818d6b1431967ff5"
+  },
+  "https://code.claude.com/docs/en/plugins/security.md": {
+   "titel": "Plugin security and trust",
+   "beschreibung": "Decide whether to trust a plugin before you install it, from what a plugin can do on your machine to how to review one and remove it.",
+   "quelle": "claude-code",
+   "hash": "7d2ab38c7d04d1db"
+  },
+  "https://code.claude.com/docs/en/plugins/troubleshooting.md": {
+   "titel": "Troubleshoot plugins",
+   "beschreibung": "Fix plugin errors in Claude Code. Find the exact message you saw, grouped by stage from where /plugin runs through install and org policy.",
+   "quelle": "claude-code",
+   "hash": "3639211f5fbaeb75"
+  },
+  "https://code.claude.com/docs/en/skills.md": {
+   "titel": "Extend Claude with skills",
+   "beschreibung": "Create, manage, and share skills to extend Claude's capabilities in Claude Code. Includes custom commands and bundled skills.",
+   "quelle": "claude-code",
+   "hash": "d02edae18c2de8ee"
+  },
   "https://modelcontextprotocol.io/extensions/apps/build.md": {
    "titel": "Build an MCP App",
    "beschreibung": "Getting started guide for building interactive UI applications with MCP Apps",
@@ -325,6 +529,24 @@
    "beschreibung": "Interactive UI applications that render inside MCP hosts like Claude Desktop",
    "quelle": "mcp-standard",
    "hash": "fca63c097983426b"
+  },
+  "https://modelcontextprotocol.io/extensions/client-matrix.md": {
+   "titel": "Extension Support Matrix",
+   "beschreibung": "Which MCP clients implement which official extensions",
+   "quelle": "mcp-standard",
+   "hash": "3a87d590846b458f"
+  },
+  "https://modelcontextprotocol.io/extensions/overview.md": {
+   "titel": "Extensions Overview",
+   "beschreibung": "Optional extensions to the Model Context Protocol",
+   "quelle": "mcp-standard",
+   "hash": "d992605db620d05f"
+  },
+  "https://modelcontextprotocol.io/extensions/skills/overview.md": {
+   "titel": "Skills",
+   "beschreibung": "Discover and read Agent Skills from MCP servers",
+   "quelle": "mcp-standard",
+   "hash": "af8e3a4fb544692d"
   },
   "https://modelcontextprotocol.io/specification/2024-11-05/server/resources.md": {
    "titel": "Resources",
@@ -410,6 +632,12 @@
    "quelle": "mcp-standard",
    "hash": "a335168f9a5bea40"
   },
+  "https://modelcontextprotocol.io/specification/2026-07-28/server/prompts.md": {
+   "titel": "Prompts",
+   "beschreibung": "",
+   "quelle": "mcp-standard",
+   "hash": "e09f46a043c88e3a"
+  },
   "https://modelcontextprotocol.io/specification/2026-07-28/server/resources.md": {
    "titel": "Resources",
    "beschreibung": "",
@@ -428,17 +656,35 @@
    "quelle": "claude-plattform",
    "hash": "a8e0c46590552bb0"
   },
+  "https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices.md": {
+   "titel": "Best practices",
+   "beschreibung": "Skill authoring best practices",
+   "quelle": "claude-plattform",
+   "hash": "bbe17157b83963db"
+  },
+  "https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview.md": {
+   "titel": "Overview",
+   "beschreibung": "Agent Skills",
+   "quelle": "claude-plattform",
+   "hash": "c1bf24ddaeee676d"
+  },
+  "https://platform.claude.com/docs/en/api/ip-addresses.md": {
+   "titel": "IP addresses",
+   "beschreibung": "",
+   "quelle": "claude-plattform",
+   "hash": "16c33bce851f7d80"
+  },
   "https://platform.claude.com/docs/en/models/overview.md": {
    "titel": "Models overview",
    "beschreibung": "",
    "quelle": "claude-plattform",
-   "hash": "44b4d5859bf85e91"
+   "hash": "bd414b3ac3aefb37"
   },
   "https://platform.claude.com/docs/en/release-notes/overview.md": {
    "titel": "Overview",
    "beschreibung": "Claude Platform release notes",
    "quelle": "claude-plattform",
-   "hash": "74694e8f3c96591b"
+   "hash": "cb3e7709e994ead8"
   },
   "https://support.claude.com/en/articles/13145338-anthropic-software-directory-terms": {
    "titel": "Anthropic Software Directory Terms",
