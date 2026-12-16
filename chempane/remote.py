@@ -42,6 +42,7 @@ from starlette.routing import Route
 from chempane import remote_budget
 from chempane.generator import generate_2d
 from chempane.payloads import (
+    CalibrationAssay,
     FunctionalGroup,
     Molecule3DPayload,
     MoleculeCore,
@@ -928,15 +929,15 @@ def remote_generate_calibration_curve(
     x_label: str = "Concentration",
     y_label: str = "Signal",
     through_origin: bool = False,
+    assay: CalibrationAssay | None = None,
 ) -> RemotePlotPayload:
     """Draw a calibration line and read unknown samples off it.
 
-    Least-squares fit through the standards on the server, with equation, R²
-    and residuals; for each unknown signal the concentration behind it, marked
-    on the plot. A sample outside the calibrated range is labelled as
-    extrapolated. Also gives the limit of detection and quantitation (ICH Q2
-    estimate: 3.3 and 10 × residual standard deviation / slope). Read-only:
-    writes no files.
+    Least-squares fit on the server with equation, R², extrapolation warnings and LOD/LOQ
+    (ICH Q2 estimates from residual scatter and absolute slope). Use assay for
+    measured standards plus replicate readings, serial dilution, original
+    concentration or content by mass. Each preparation plots one mean.
+    A reading outside the range or below estimated LOQ blocks content.
 
     Not this tool for: a content from a monograph method with a known A(1%,1cm)
     or titration factor, which needs no series of standards.
@@ -946,7 +947,15 @@ def remote_generate_calibration_curve(
     Args:
         concentrations: The standards, in the unit you report in.
         signals: Measured signal per standard, same length and order.
-        unknown_signals: Signals of samples to read back off the line.
+        unknown_signals: Individual readings without preparation. Omit for assay.
+        assay: Standard unit and samples (20 readings total). Per sample:
+            readings are repeats of one solution, dilution_factors are successive
+            final/aliquot ratios (e.g. [2, 5] for tenfold, omit if undiluted).
+            stock_ml is original final volume in mL, sample_mg the mass dissolved
+            for % and mg/g, tablets the number of whole tablets dissolved for
+            mg/tablet. Omit tablets for a powder aliquot. Leave x_label
+            at default. Example: {"unit":"mg/L","samples":[{"readings":[0.35,
+            0.352],"dilution_factors":[10],"stock_ml":100,"sample_mg":250}]}
         substance: Display name (max 120 chars).
         x_label: Axis label for the concentration, with unit (max 40 chars).
         y_label: Axis label for the signal (max 40 chars).
@@ -959,7 +968,7 @@ def remote_generate_calibration_curve(
     x_label = _check_text(x_label, "x_label", MAX_SHORT_TEXT)
     y_label = _check_text(y_label, "y_label", MAX_SHORT_TEXT)
     payload, _ = _calibration_figure(
-        concentrations, signals, unknown_signals, substance, x_label, y_label, through_origin
+        concentrations, signals, unknown_signals, substance, x_label, y_label, through_origin, assay
     )
     return _remote(RemotePlotPayload, payload)
 
@@ -1859,7 +1868,7 @@ _RECEIVES = {
     "calculate_ph": (False, (), ("pKa values", "concentrations and volumes", "molar masses")),
     "generate_spectrum": (False, ("peak labels",), ("peak positions and intensities",)),
     "generate_tlc": (False, ("lane and spot names, mobile phase and detection method",), ("Rf values",)),
-    "generate_calibration_curve": (False, ("axis labels",), ("concentrations and measured signals",)),
+    "generate_calibration_curve": (False, ("axis labels",), ("concentrations and measured signals", "units, dilution factors, stock volumes, sample masses and tablet counts")),
     "generate_pk_curve": (False, (), ("doses and pharmacokinetic parameters",)),
     "generate_dose_response": (False, ("concentration units",), ("EC50 values and antagonist constants",)),
     "calculate_solution": (False, ("chemical formulas",), ("masses, concentrations and volumes",)),

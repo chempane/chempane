@@ -56,6 +56,7 @@ from chempane.payloads import (
     AnkiCard,
     AnkiDeckPayload,
     BatchPayload,
+    CalibrationAssay,
     DatabasePayload,
     DatabaseRow,
     DatabaseSource,
@@ -2075,22 +2076,15 @@ def generate_calibration_curve(
     x_label: str = "Concentration",
     y_label: str = "Signal",
     through_origin: bool = False,
+    assay: CalibrationAssay | None = None,
 ) -> PlotPayload:
     """Draw a calibration line and read unknown samples off it.
 
-    Least-squares fit through the standards, with the equation, R² and the
-    residuals — and, if `unknown_signals` are given, the concentration behind
-    each measured signal, marked on the plot the way you would read it off
-    with a ruler.
-
-    Reading unknowns back is the point of a calibration; slope and R² alone
-    answer no question anyone actually asks. A sample outside the calibrated
-    range is labelled as extrapolated rather than quietly reported — the line
-    was never verified there.
-
-    Also reports the limit of detection and quantitation (ICH Q2 estimate:
-    3.3 and 10 × residual standard deviation / slope), which is what a
-    validation question asks for.
+    Least-squares fit with equation, R², extrapolation warnings and LOD/LOQ
+    (ICH Q2 estimates from residual scatter and absolute slope). Use assay for
+    measured standards plus replicate readings, serial dilution, original
+    concentration or content by mass. Each preparation plots one mean.
+    A reading outside the range or below estimated LOQ blocks content.
 
     Not this tool for: content from a monograph method with a known
     A(1%,1cm) or titration factor — that is calculate_content, which needs no
@@ -2100,7 +2094,15 @@ def generate_calibration_curve(
         concentrations: The standards, in whatever unit you report in.
         signals: Measured signal per standard — absorbance, peak area,
             same length and order as concentrations.
-        unknown_signals: Signals of samples to read back off the line.
+        unknown_signals: Individual readings without preparation. Omit for assay.
+        assay: Standard unit and samples (20 readings total). Per sample:
+            readings are repeats of one solution, dilution_factors are successive
+            final/aliquot ratios (e.g. [2, 5] for tenfold, omit if undiluted).
+            stock_ml is original final volume in mL, sample_mg the mass dissolved
+            for % and mg/g, tablets the number of whole tablets dissolved for
+            mg/tablet. Omit tablets for a powder aliquot. Leave x_label
+            at default. Example: {"unit":"mg/L","samples":[{"readings":[0.35,
+            0.352],"dilution_factors":[10],"stock_ml":100,"sample_mg":250}]}
         substance: Display name for the title (localizable).
         x_label: Axis label for the concentration, with its unit.
         y_label: Axis label for the signal.
@@ -2110,18 +2112,24 @@ def generate_calibration_curve(
     from chempane import calibration_plot
 
     payload, kwargs = _calibration_figure(
-        concentrations, signals, unknown_signals, substance, x_label, y_label, through_origin
+        concentrations, signals, unknown_signals, substance, x_label, y_label, through_origin, assay
     )
-    stem = _slugify(substance) if substance else _default_slug(
-        "calibration-curve", concentrations, signals, unknown_signals
-    )
+    if assay is not None:
+        preparation = CalibrationAssay.model_validate(assay).model_dump()
+        stem = _default_slug(
+            substance or "calibration-curve", concentrations, signals, preparation, through_origin, y_label
+        )
+    else:
+        stem = _slugify(substance) if substance else _default_slug(
+            "calibration-curve", concentrations, signals, unknown_signals
+        )
     payload.files = write_files(
         PLOT_DIR / stem, {"png": calibration_plot.render_png(**kwargs), "svg": payload.svg}
     )
     return payload
 
 
-def _calibration_figure(concentrations, signals, unknown_signals, substance, x_label, y_label, through_origin):
+def _calibration_figure(concentrations, signals, unknown_signals, substance, x_label, y_label, through_origin, assay=None):
     """Kalibriergerade ohne Dateien: Payload und die Zeichenargumente fürs PNG (geteilt mit chempane.remote)."""
     from chempane import calibration, calibration_plot
 
@@ -2131,13 +2139,33 @@ def _calibration_figure(concentrations, signals, unknown_signals, substance, x_l
             "concentrations and signals must both be filled."
         )
 
-    reg = calibration.linear_regression(concentrations, signals, through_origin)
-
-    unknowns = [calibration.interpolate(s, reg) for s in (unknown_signals or [])]
-    limits = calibration.detection_limits(reg)
-
     notes: list[str] = []
-    for u in unknowns:
+    if assay is not None:
+        from math import isfinite
+
+        from chempane.calculator.photometry import calibrated_sample
+
+        if unknown_signals is not None:
+            raise ValueError("Use either assay or unknown_signals, not both.")
+        assay = CalibrationAssay.model_validate(assay)
+        if x_label != "Concentration":
+            raise ValueError("Omit x_label for an assay. The axis uses assay.unit.")
+        if min(concentrations) < 0 or not all(isfinite(x) for x in concentrations + signals):
+            raise ValueError("Use finite standards and signals with nonnegative concentrations.")
+        x_label = f"Concentration ({assay.unit})"
+
+    reg = calibration.linear_regression(concentrations, signals, through_origin)
+    limits = calibration.detection_limits(reg)
+    unknowns = []
+    if assay is not None:
+        for index, sample in enumerate(assay.samples, 1):
+            point, steps = calibrated_sample(sample, assay.unit, reg, limits, index)
+            unknowns.append(point)
+            notes.extend(steps)
+
+    for signal in unknown_signals or []:
+        u = calibration.interpolate(signal, reg)
+        unknowns.append(u)
         line = (
             f"Signal {calibration.format_number(u['signal'])} → "
             f"**{calibration.format_number(u['concentration'])}** "
@@ -2159,9 +2187,10 @@ def _calibration_figure(concentrations, signals, unknown_signals, substance, x_l
             "your method criteria before using the line for quantitation."
         )
     if limits["lod"]:
+        unit = f" {assay.unit}" if assay is not None else ""
         notes.append(
-            f"Limit of detection ≈ {limits['lod']:.4g}, limit of quantitation "
-            f"≈ {limits['loq']:.4g} (ICH Q2 estimate from the residual standard "
+            f"Limit of detection ≈ {limits['lod']:.4g}{unit}, limit of quantitation "
+            f"≈ {limits['loq']:.4g}{unit} (ICH Q2 estimate from the residual standard "
             f"deviation and the slope: {limits['formula']}). Validate these estimates "
             "with low-level standards before reporting results."
         )

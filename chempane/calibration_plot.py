@@ -140,6 +140,8 @@ def _place_sample_labels(fig, ax, regression, x, y, line_x, labels) -> None:
         text = format_number(conc, ".4g") + (
             " (extrapolated)" if u.get("extrapolated") else ""
         )
+        if "sample_index" in u:
+            text = f"#{u['sample_index']}  {text}"
         candidates = _corners(conc, line_x, regression["slope"] >= 0)
         for dx, dy in candidates:
             ann = put(text, conc, sig, dx, dy)

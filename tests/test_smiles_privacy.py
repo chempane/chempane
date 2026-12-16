@@ -533,7 +533,10 @@ GEHOSTET_OHNE_NETZ = {
     "generate_tlc": [{"lanes": [{"name": _TEXT, "spots": [{"rf": 0.4, "label": _TEXT}]}], "title": _TEXT,
                       "solvent": _TEXT, "detection": _TEXT}],
     "generate_calibration_curve": [{"concentrations": [1, 2, 3], "signals": [0.11, 0.2, 0.31],
-                                    "unknown_signals": [0.25], "substance": _TEXT, "x_label": _TEXT}],
+                                    "unknown_signals": [0.25], "substance": _TEXT, "x_label": _TEXT},
+                                   {"concentrations": [1, 2, 3], "signals": [0.1, 0.2, 0.3], "substance": _TEXT,
+                                    "assay": {"unit": "mg/L", "samples": [
+                                        {"readings": [0.19, 0.21], "stock_ml": 100, "sample_mg": 250}]}}],
     "generate_pk_curve": [{"dose_mg": 500, "vd_l": 40, "half_life_h": 6, "ka_per_h": 1.2, "tau_h": 8,
                            "drug": _TEXT}],
     "generate_dose_response": [{"ec50": 10, "antagonist_concentration": 100, "antagonist_kb": 10, "drug": _TEXT}],

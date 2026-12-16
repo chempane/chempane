@@ -1,6 +1,11 @@
-"""Gehalt calculation from UV photometry (Beer-Lambert)."""
+"""Photometric assays from a measured calibration or specific absorbance."""
 
 from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from chempane.payloads import AssaySample
 
 SUBSTANCE_CONSTANTS: dict[str, dict] = {
     "ascorbinsaeure": {
@@ -109,3 +114,81 @@ def calculate_gehalt_uv(
             }
         )
     return results
+
+
+def calibrated_sample(
+    sample: AssaySample, unit: str, regression: dict, limits: dict, index: int,
+) -> tuple[dict, list[str]]:
+    """Eine Präparation je Punkt. Grenzen gelten vor der Rückrechnung auf den Ansatz."""
+    from math import isfinite, prod
+
+    from chempane.calculator.stats import descriptive_stats
+    from chempane.calibration import format_number, interpolate
+
+    def fmt(number):
+        if not isfinite(number):
+            raise ValueError("Sample calculation exceeds the numeric range. Check units and factors.")
+        return format_number(number)
+
+    mean = descriptive_stats(sample.readings)["mean"]
+    point = interpolate(mean, regression)
+    point["sample_index"] = index
+    readings = [interpolate(s, regression) for s in sample.readings]
+    stats = descriptive_stats([r["concentration"] for r in readings])
+    measured = point["concentration"]
+    n = len(readings)
+    summary = (
+        f"Sample {index} (n = {n}): mean signal {fmt(mean)} → "
+        f"({fmt(mean)} − ({fmt(regression['intercept'])})) / ({fmt(regression['slope'])})"
+        f" = {fmt(measured)} {unit}"
+    )
+    if n > 1:
+        summary += f", SD {fmt(stats['std_abs'])} {unit}"
+        if measured > 0:
+            summary += f", RSD {fmt(stats['std_abs'] / measured * 100)} %"
+
+    problems = []
+    for pos, reading in enumerate(readings, 1):
+        x = reading["concentration"]
+        flags = []
+        if reading["extrapolated"]:
+            flags.append("outside calibrated range")
+        if limits["lod"] and x < limits["lod"]:
+            flags.append("below estimated LOD")
+        elif limits["loq"] and x < limits["loq"]:
+            flags.append("below estimated LOQ")
+        elif x < 0:
+            flags.append("negative concentration")
+        if flags:
+            problems.append(f"#{pos} ({fmt(x)} {unit}) " + ", ".join(flags))
+
+    if problems:
+        return point, [summary, f"Content withheld (sample {index}) — " + "; ".join(problems) + "."]
+
+    factor = prod(sample.dilution_factors)
+    if not isfinite(factor):
+        raise ValueError("The combined dilution factor exceeds the numeric range.")
+    factors = " × ".join(map(fmt, sample.dilution_factors)) or "1"
+    stock = measured * factor
+    working = f"Stock (sample {index}): {fmt(measured)} {unit} × {factors} = **{fmt(stock)} {unit}**"
+    if sample.stock_ml is None:
+        return point, [summary, working]
+    # mg/mL und g/L sind numerisch gleich, ebenso µg/mL und mg/L.
+    divisor = 1 if unit in ("mg/mL", "g/L") else 1000
+    mass = stock * sample.stock_ml / divisor
+    working += f". Analyte: {fmt(stock)} {unit} × {fmt(sample.stock_ml)} mL"
+    if divisor != 1:
+        working += " / 1000"
+    working += f" = **{fmt(mass)} mg**"
+    notes = [summary, working]
+    if sample.sample_mg is not None:
+        fraction = mass / sample.sample_mg
+        notes.append(
+            f"Mass fraction (sample {index}): {fmt(mass)} mg / {fmt(sample.sample_mg)} mg"
+            f" = **{fmt(fraction * 100)} %** ({fmt(fraction * 1000)} mg/g)"
+        )
+        if fraction > 1:
+            notes.append(f"⚠ Sample {index}: above 100 % by mass. Check the units, sample mass and dilution factors.")
+    if sample.tablets is not None:
+        notes.append(f"Per tablet (sample {index}): {fmt(mass)} mg / {sample.tablets} = **{fmt(mass / sample.tablets)} mg/tablet**")
+    return point, notes

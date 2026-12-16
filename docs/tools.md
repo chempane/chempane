@@ -340,7 +340,9 @@ The `full` profile adds, and the `pharma` profile holds:
 - **`generate_calibration_curve`** — least-squares line through your
   standards, unknowns read back off it, LOD/LOQ (ICH Q2 estimate from residual
   standard deviation and slope); a sample outside the calibrated range is
-  labelled as extrapolated.
+  labelled as extrapolated. In the source checkout, use `assay` for repeated
+  readings and serial dilutions. Keep `unknown_signals` for independent readings
+  without sample preparation.
 - **`generate_pk_curve`** and **`generate_dose_response`** — plasma
   concentration over time (one-compartment model, single or repeated doses,
   therapeutic window) and the Hill curve with a competitive antagonist.
@@ -352,6 +354,52 @@ The `full` profile adds, and the `pharma` profile holds:
 <p align="center"><img src="../assets/scope-suzuki.png" alt="Substrate scope figure: Suzuki coupling equation with conditions on top, below it four biphenyl products labeled 3a to 3d with yields and ee/dr notes" width="760"></p>
 <p align="center"><img src="../assets/pk-curve.png" alt="Plasma concentration over time for repeated oral doses, building up to steady state around Css,av 4.76 mg/L between the MEC and MTC lines of the therapeutic window" width="640"></p>
 <p align="center"><img src="../assets/dose-response.png" alt="Hill curve of an agonist and the same curve shifted to the right by a competitive antagonist" width="640"></p>
+
+### From a calibration curve to the original sample
+
+With the local `pharma` or `full` profile, call `generate_calibration_curve`
+with the following arguments for a 250 mg powder sample dissolved to 100 mL.
+Two successive dilutions by factors of 2 and 5 give a total factor of 10.
+
+```json
+{
+  "concentrations": [2, 4, 6, 8, 10],
+  "signals": [0.102, 0.198, 0.303, 0.401, 0.498],
+  "y_label": "Absorbance",
+  "assay": {
+    "unit": "mg/L",
+    "samples": [{
+      "readings": [0.351, 0.348, 0.352],
+      "dilution_factors": [2, 5],
+      "stock_ml": 100,
+      "sample_mg": 250
+    }]
+  }
+}
+```
+
+The plotted point is the mean of one preparation. The panel shows 7.00369 mg/L
+in the measured solution, 70.0369 mg/L in the stock, and 7.00369 mg of analyte
+in the original sample (2.80147 % by mass, 28.0147 mg/g). The PNG and SVG contain
+the graph. The calculation appears below it in the panel.
+
+- Use the standards' unit (`mg/L`, `µg/mL`, `ug/mL`, `mg/mL` or `g/L`). Omit
+  `x_label`. The axis uses this unit automatically.
+- Group repeated readings of one solution together. Put separate preparations
+  in separate entries, up to 20 readings total. For two or more readings the
+  panel shows sample SD of the measured concentrations and RSD for a positive
+  mean. These describe repeatability only.
+- Each dilution factor is final volume divided by aliquot volume. Omit
+  `dilution_factors` for an undiluted sample. Supply `stock_ml` for analyte mass,
+  plus `sample_mg` for mass fraction or `tablets` for mg per tablet. Only enter
+  a tablet count when those whole tablets went into the stock.
+- A reading outside the calibrated range, below the estimated quantitation
+  limit or giving a negative concentration blocks the content calculation for
+  that preparation. Check the flagged readings individually. A perfect line
+  provides no residual estimate of the limits. The calculation assumes
+  quantitative transfer and recovery.
+
+### Switching profiles
 
 To switch, set `CHEMPANE_PROFILE` and restart the server:
 

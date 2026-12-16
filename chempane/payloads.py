@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, model_serializer
+from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
 
 
 class AtomData(BaseModel):
@@ -502,6 +502,37 @@ class AnkiDeckPayload(BaseModel):
     file: str = ""
     # Etappe 5: Vorschau der ersten Karten fürs Panel; leer bei älteren Ergebnissen.
     previews: list[AnkiCardPreview] = []
+
+
+class AssaySample(BaseModel):
+    """Repeat readings of one preparation, in measurement order."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False, strict=True)
+    readings: list[float] = Field(min_length=1, max_length=20)
+    dilution_factors: list[Annotated[float, Field(ge=1)]] = Field(default_factory=list, max_length=10)
+    stock_ml: float | None = Field(default=None, gt=0)
+    sample_mg: float | None = Field(default=None, gt=0)
+    tablets: int | None = Field(default=None, gt=0, le=1_000_000)
+
+    @model_validator(mode="after")
+    def check_volume(self):
+        if self.stock_ml is None and (self.sample_mg is not None or self.tablets is not None):
+            raise ValueError("Provide stock_ml to calculate content from sample_mg or tablets.")
+        return self
+
+
+class CalibrationAssay(BaseModel):
+    """Standard concentration unit and separate sample preparations."""
+
+    model_config = ConfigDict(extra="forbid")
+    unit: Literal["mg/L", "µg/mL", "ug/mL", "mg/mL", "g/L"]
+    samples: list[AssaySample] = Field(min_length=1, max_length=20)
+
+    @model_validator(mode="after")
+    def check_total(self):
+        if sum(len(s.readings) for s in self.samples) > 20:
+            raise ValueError("Use at most 20 readings across all samples.")
+        return self
 
 
 class PlotPayload(BaseModel):

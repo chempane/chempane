@@ -132,3 +132,117 @@ def test_decimal_line_does_not_invent_limits_from_roundoff():
     )
     assert any("scatter" in n for n in p.notes)
     assert not any("below estimated" in n for n in p.notes)
+
+
+def _assay(*samples, unit="mg/L", **kwargs):
+    return generate_calibration_curve(
+        [2, 4, 6, 8, 10], [0.102, 0.198, 0.303, 0.401, 0.498],
+        assay={"unit": unit, "samples": list(samples)}, **kwargs,
+    )
+
+
+def test_tablet_powder_from_replicates_with_serial_dilution():
+    # OLS: a = 199/4000, b = 19/10000. Mittel der Rückrechnungen = 20906/2985.
+    p = _assay(dict(readings=[0.351, 0.348, 0.352], dilution_factors=[2, 5],
+                    stock_ml=100, sample_mg=250))
+    text = " ".join(p.notes)
+    for expected in ("n = 3", "0.350333", "7.00369 mg/L", "SD 0.0418425 mg/L",
+                     "2 × 5", "70.0369 mg/L", "7.00369 mg", "2.80147 %", "28.0147 mg/g"):
+        assert expected in text
+    assert "mg/tablet" not in text
+    assert "mg/L" in p.svg
+
+
+def test_separate_preparations_and_units():
+    p = _assay(dict(readings=[0.2009], dilution_factors=[10], stock_ml=100, tablets=2),
+               dict(readings=[0.3004], dilution_factors=[2]), unit="mg/mL")
+    text = " ".join(p.notes)
+    assert "2000 mg/tablet" in text
+    assert "12 mg/mL" in text
+    assert "SD " not in text
+    assert "mg/mL" in p.svg
+
+
+@pytest.mark.parametrize("bad", [
+    {"readings": []}, {"readings": [float("nan")]}, {"readings": [0.35], "sample_mg": 1},
+    {"readings": [0.35], "dilution_factors": [0.1]}, {"readings": [0.35], "stock_ml": 0},
+    {"readings": [0.35], "stock_ml": 10, "tablets": 1.5},
+    {"readings": [0.35], "stock_ml": 10, "sample_mg": -1},
+    {"readings": [0.35], "dilution_factor": 10},
+    {"readings": [0.35], "dilution_factors": [1e200, 1e200]},
+])
+def test_bad_preparation_is_rejected(bad):
+    with pytest.raises(ValueError):
+        _assay(bad)
+
+
+def test_no_mixed_modes_or_ambiguous_units():
+    for kwargs in ({"unknown_signals": [1]}, {"unit": "mol/L"}, {"x_label": "mg/mL"}):
+        with pytest.raises(ValueError):
+            _assay(dict(readings=[0.35]), **kwargs)
+
+
+@pytest.mark.parametrize("readings, reason", [([8], "LOQ"), ([2, 28], "LOD"), ([12, 30], "outside")])
+def test_dilution_and_averaging_cannot_hide_bad_readings(readings, reason):
+    p = generate_calibration_curve(
+        [0, 7, 14, 21, 28], [1, 5, 15, 21, 28],
+        assay={"unit": "mg/L", "samples": [dict(readings=readings, dilution_factors=[10],
+                                                stock_ml=100, tablets=1)]},
+    )
+    text = " ".join(p.notes)
+    assert "Content withheld" in text and reason in text.split("Content withheld")[1]
+    assert "mg/tablet" not in text
+
+
+def test_remote_assay_matches_local_without_files():
+    from chempane.remote import remote_generate_calibration_curve
+
+    sample = dict(readings=[0.2009], stock_ml=100, tablets=2)
+    remote = remote_generate_calibration_curve(
+        [2, 4, 6, 8, 10], [0.102, 0.198, 0.303, 0.401, 0.498],
+        assay={"unit": "µg/mL", "samples": [sample]},
+    )
+    assert remote.notes == _assay(sample, unit="µg/mL").notes
+    assert "0.2 mg/tablet" in " ".join(remote.notes)
+    assert not remote.files
+
+
+def test_endpoint_roundoff_does_not_block_content_but_real_extrapolation_does():
+    p = generate_calibration_curve(
+        [1, 2, 3], [0.3, 0.5, 0.7],
+        assay={"unit": "mg/L", "samples": [
+            {"readings": [0.3], "stock_ml": 100, "tablets": 1},
+            {"readings": [0.29999], "stock_ml": 100, "tablets": 1},
+        ]},
+    )
+    assert "0.1 mg/tablet" in " ".join(p.notes)
+    assert sum("Content withheld" in n for n in p.notes) == 1
+
+
+def test_assay_export_uses_same_safe_name_from_mcp_and_python(_isolate):
+    from chempane.payloads import CalibrationAssay
+
+    args = dict(concentrations=[1, 2, 3], signals=[1, 2, 3], substance="A / B")
+    data = {"unit": "mg/L", "samples": [{"readings": [2]}]}
+    direct = generate_calibration_curve(**args, assay=data)
+    mcp = generate_calibration_curve(**args, assay=CalibrationAssay.model_validate(data))
+    assert Path(direct.files["png"]).parent == _isolate / "diagramme"
+    assert direct.files == mcp.files
+
+
+def test_withheld_preparation_skips_back_calculation_for_otherwise_valid_batch():
+    p = _assay(dict(readings=[0.6], dilution_factors=[1e200, 1e200]),
+               dict(readings=[0.2009], stock_ml=100, tablets=2))
+    text = " ".join(p.notes)
+    assert "Content withheld" in text and "0.2 mg/tablet" in text
+
+
+def test_each_stock_and_content_line_identifies_its_sample():
+    p = _assay(dict(readings=[0.2009], stock_ml=100, tablets=2, sample_mg=250),
+               dict(readings=[0.3004], dilution_factors=[2]))
+    # Kurze Zeilen der Form "Label = Wert" zieht PlotView vor alle anderen
+    # Zeilen. Die Probennummer in Klammern hält jeden Rechenweg zusammen.
+    assert "Stock (sample 1)" in p.notes[1]
+    assert "Mass fraction (sample 1)" in p.notes[2]
+    assert "Per tablet (sample 1)" in p.notes[3]
+    assert "Stock (sample 2)" in p.notes[5]

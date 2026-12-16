@@ -1737,9 +1737,123 @@
       "readOnlyHint": true,
       "title": "Plot a calibration curve"
     },
-    "description": "Draw a calibration line and read unknown samples off it.\n\nLeast-squares fit through the standards on the server, with equation, R²\nand residuals; for each unknown signal the concentration behind it, marked\non the plot. A sample outside the calibrated range is labelled as\nextrapolated. Also gives the limit of detection and quantitation (ICH Q2\nestimate: 3.3 and 10 × residual standard deviation / slope). Read-only:\nwrites no files.\n\nNot this tool for: a content from a monograph method with a known A(1%,1cm)\nor titration factor, which needs no series of standards.\n\nAt most 20 standards and 20 unknown signals.\n\nArgs:\n    concentrations: The standards, in the unit you report in.\n    signals: Measured signal per standard, same length and order.\n    unknown_signals: Signals of samples to read back off the line.\n    substance: Display name (max 120 chars).\n    x_label: Axis label for the concentration, with unit (max 40 chars).\n    y_label: Axis label for the signal (max 40 chars).\n    through_origin: Force the line through zero (only for a method without blank).\n",
+    "description": "Draw a calibration line and read unknown samples off it.\n\nLeast-squares fit on the server with equation, R², extrapolation warnings and LOD/LOQ\n(ICH Q2 estimates from residual scatter and absolute slope). Use assay for\nmeasured standards plus replicate readings, serial dilution, original\nconcentration or content by mass. Each preparation plots one mean.\nA reading outside the range or below estimated LOQ blocks content.\n\nNot this tool for: a content from a monograph method with a known A(1%,1cm)\nor titration factor, which needs no series of standards.\n\nAt most 20 standards and 20 unknown signals.\n\nArgs:\n    concentrations: The standards, in the unit you report in.\n    signals: Measured signal per standard, same length and order.\n    unknown_signals: Individual readings without preparation. Omit for assay.\n    assay: Standard unit and samples (20 readings total). Per sample:\n        readings are repeats of one solution, dilution_factors are successive\n        final/aliquot ratios (e.g. [2, 5] for tenfold, omit if undiluted).\n        stock_ml is original final volume in mL, sample_mg the mass dissolved\n        for % and mg/g, tablets the number of whole tablets dissolved for\n        mg/tablet. Omit tablets for a powder aliquot. Leave x_label\n        at default. Example: {\"unit\":\"mg/L\",\"samples\":[{\"readings\":[0.35,\n        0.352],\"dilution_factors\":[10],\"stock_ml\":100,\"sample_mg\":250}]}\n    substance: Display name (max 120 chars).\n    x_label: Axis label for the concentration, with unit (max 40 chars).\n    y_label: Axis label for the signal (max 40 chars).\n    through_origin: Force the line through zero (only for a method without blank).\n",
     "inputSchema": {
+      "$defs": {
+        "AssaySample": {
+          "additionalProperties": false,
+          "description": "Repeat readings of one preparation, in measurement order.",
+          "properties": {
+            "dilution_factors": {
+              "items": {
+                "minimum": 1,
+                "type": "number"
+              },
+              "maxItems": 10,
+              "title": "Dilution Factors",
+              "type": "array"
+            },
+            "readings": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "title": "Readings",
+              "type": "array"
+            },
+            "sample_mg": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Sample Mg"
+            },
+            "stock_ml": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Stock Ml"
+            },
+            "tablets": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 1000000,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Tablets"
+            }
+          },
+          "required": [
+            "readings"
+          ],
+          "title": "AssaySample",
+          "type": "object"
+        },
+        "CalibrationAssay": {
+          "additionalProperties": false,
+          "description": "Standard concentration unit and separate sample preparations.",
+          "properties": {
+            "samples": {
+              "items": {
+                "$ref": "#/$defs/AssaySample"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "title": "Samples",
+              "type": "array"
+            },
+            "unit": {
+              "enum": [
+                "mg/L",
+                "µg/mL",
+                "ug/mL",
+                "mg/mL",
+                "g/L"
+              ],
+              "title": "Unit",
+              "type": "string"
+            }
+          },
+          "required": [
+            "unit",
+            "samples"
+          ],
+          "title": "CalibrationAssay",
+          "type": "object"
+        }
+      },
       "properties": {
+        "assay": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CalibrationAssay"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "concentrations": {
           "items": {
             "type": "number"

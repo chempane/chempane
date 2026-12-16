@@ -579,6 +579,12 @@ GROESSTE = {
         "signals": [0.1 * i + 0.01 * (i % 3) + 0.0123456 for i in range(20)],
         "unknown_signals": [0.1 * i + 0.05 if i < 18 else 9.0 for i in range(20)],
         "substance": _BREIT[:120], "x_label": _BREIT[:40], "y_label": _BREIT[:40]}),
+    "Kalibrierung, 20 Präparationen mit je zehn Verdünnungen": ("generate_calibration_curve", {
+        "concentrations": list(range(20)), "signals": list(range(20)),
+        "assay": {"unit": "mg/L", "samples": [
+            {"readings": [i + 0.123456], "dilution_factors": [1.123456] * 10,
+             "stock_ml": 100.1234, "sample_mg": 250.1234, "tablets": 2} for i in range(20)]},
+        "substance": _BREIT[:120], "y_label": _BREIT[:40]}),
     "PK, 40 Gaben oral, Fenster, voller Name": ("generate_pk_curve", {
         "dose_mg": 500.123, "vd_l": 40.5, "half_life_h": 100, "ka_per_h": 1.2, "bioavailability": 0.8,
         "tau_h": 0.5, "mec_mg_per_l": 5, "mtc_mg_per_l": 20, "drug": _BREIT[:120]}),

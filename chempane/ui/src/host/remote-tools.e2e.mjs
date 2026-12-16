@@ -160,6 +160,25 @@ try {
     frames[c.name] = frame;
   }
 
+  // Messreihe → Originalprobe mit Zahlen im sichtbaren Panel.
+  const assayArgs = {
+    concentrations: [2, 4, 6, 8, 10], signals: [0.102, 0.198, 0.303, 0.401, 0.498],
+    assay: { unit: "mg/L", samples: [
+      { readings: [0.351, 0.348, 0.352], dilution_factors: [2, 5], stock_ml: 100, sample_mg: 250 },
+    ] },
+  };
+  const assayResult = await client.callTool({ name: "generate_calibration_curve", arguments: assayArgs });
+  check(!assayResult.isError, "Gehalt aus Kalibrierung über Streamable HTTP");
+  const { frame: assayFrame } = await openPanel(assayArgs, assayResult);
+  await assayFrame.waitForSelector(".plot-panel svg");
+  for (const value of ["70.0369 mg/L", "7.00369 mg", "2.80147 %"]) {
+    check(await assayFrame.getByText(value, { exact: true }).isVisible(), "Kalibrierung zeigt " + value);
+  }
+
+  const assayNotes = await assayFrame.locator(".plot-note").allTextContents();
+  check(assayNotes[0]?.startsWith("Sample 1 (") && assayNotes[1]?.startsWith("Stock (sample 1)")
+    && assayNotes[2]?.startsWith("Mass fraction (sample 1)"), "Rechenweg bleibt in Probenreihenfolge");
+
   // Strukturformel: 3D-Knopf nur mit generate_3d in der Liste, Data-Tab und Anki nie.
   const mol = frames.generate_molecule;
   const ui = await mol.evaluate(() => ({

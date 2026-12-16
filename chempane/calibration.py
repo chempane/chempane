@@ -126,6 +126,12 @@ def interpolate(signal: float, regression: dict) -> dict:
         )
 
     concentration = (signal - regression["intercept"]) / slope
+    # Eine Grenzprobe kann nach der Inversion wenige Gleitkommaschritte
+    # außerhalb liegen. Nur diese Rundungsreste am jeweiligen Rand abfangen.
+    for boundary in (regression["x_min"], regression["x_max"]):
+        if abs(concentration - boundary) <= 8 * math.ulp(boundary):
+            concentration = boundary
+            break
 
     notes = []
     extrapolated = not (
