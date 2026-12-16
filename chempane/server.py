@@ -2143,23 +2143,27 @@ def _calibration_figure(concentrations, signals, unknown_signals, substance, x_l
             f"**{calibration.format_number(u['concentration'])}** "
             f"({u['formula']}: {u['substitution']})"
         )
+        if limits["lod"] and u["concentration"] < limits["lod"]:
+            line += "  ⚠ below estimated LOD (detection limit)"
+        elif limits["loq"] and u["concentration"] < limits["loq"]:
+            line += "  ⚠ below estimated LOQ (quantitation limit)"
         if u["extrapolated"]:
             line += "  ⚠ outside the calibrated range"
         notes.append(line)
     for u in unknowns:
         notes.extend(u["notes"])
 
-    if reg["r_squared"] < 0.99 and not unknowns:
+    if reg["r_squared"] < 0.99:
         notes.append(
-            f"R² = {reg['r_squared']:.5f}. Below about 0.99 the linearity is "
-            "usually considered insufficient for a quantitative method — check "
-            "the standards before reading samples off this line."
+            f"R² = {reg['r_squared']:.5f}. Check the residuals and the fit against "
+            "your method criteria before using the line for quantitation."
         )
     if limits["lod"]:
         notes.append(
             f"Limit of detection ≈ {limits['lod']:.4g}, limit of quantitation "
             f"≈ {limits['loq']:.4g} (ICH Q2 estimate from the residual standard "
-            f"deviation and the slope: {limits['formula']})."
+            f"deviation and the slope: {limits['formula']}). Validate these estimates "
+            "with low-level standards before reporting results."
         )
     notes.extend(limits["notes"])
 

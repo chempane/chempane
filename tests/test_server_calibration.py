@@ -102,3 +102,33 @@ def test_axis_labels_reach_the_figure():
         STANDARDS, SIGNALS, x_label="c [µg/mL]", y_label="A (243 nm)"
     )
     assert "µg/mL" in p.svg
+
+
+@pytest.mark.parametrize("direction", [1, -1])
+def test_each_sample_is_checked_against_estimated_limits(direction):
+    # y = ±x, Residuen (1, −2, 1, 0, 0), s(y) = √2. LOD ≈ 4,67 und LOQ ≈ 14,14.
+    p = generate_calibration_curve(
+        [0, 7, 14, 21, 28],
+        [direction * y for y in (1, 5, 15, 21, 28)],
+        unknown_signals=[direction * y for y in (2, 8, 20, -1, 50)],
+    )
+    low, middle, high, below, above = [n for n in p.notes if n.startswith("Signal")]
+    assert "below estimated LOD" in low
+    assert "below estimated LOQ" in middle
+    assert "below estimated" not in high + above
+    assert "below estimated LOD" in below and "outside" in below
+    assert "outside" in above
+    low_note, high_note = [n for n in p.notes if "lies outside" in n]
+    assert "Check the blank" in low_note and "dilute" not in low_note.lower()
+    assert "dilute" in high_note.lower()
+    assert not any("should not anchor" in n for n in p.notes)
+    assert any("R²" in n for n in p.notes)
+    assert any("|a|" in n for n in p.notes)
+
+
+def test_decimal_line_does_not_invent_limits_from_roundoff():
+    p = generate_calibration_curve(
+        [1, 2, 3, 4, 5], [0.2, 1, 1.8, 2.6, 3.4], unknown_signals=[0]
+    )
+    assert any("scatter" in n for n in p.notes)
+    assert not any("below estimated" in n for n in p.notes)

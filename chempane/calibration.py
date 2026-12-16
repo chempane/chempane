@@ -132,11 +132,14 @@ def interpolate(signal: float, regression: dict) -> dict:
         regression["x_min"] <= concentration <= regression["x_max"]
     )
     if extrapolated:
+        advice = (
+            "Check the blank and extend the calibration to lower concentrations."
+            if concentration < regression["x_min"]
+            else "Dilute the sample into the range or extend the calibration."
+        )
         notes.append(
             f"{format_number(concentration, '.4g')} lies outside the calibrated range "
-            f"{format_number(regression['x_min'], '.4g')} … {format_number(regression['x_max'], '.4g')}. The line was "
-            "never verified there — dilute the sample into the range or extend "
-            "the calibration instead of trusting this number."
+            f"{format_number(regression['x_min'], '.4g')} … {format_number(regression['x_max'], '.4g')}. {advice}"
         )
 
     # Vertrauensbereich der Rückrechnung, Näherung über den Standardfehler
@@ -167,29 +170,25 @@ def detection_limits(regression: dict) -> dict:
     s_y = regression["s_y"]
 
     notes = []
-    if s_y == 0 or slope == 0:
+    # Rundungsreste einer exakten Geraden sind keine messbare Streuung.
+    noise_floor = 8 * math.ulp(max(map(abs, regression["y"])))
+    if slope == 0 or s_y <= noise_floor:
         notes.append(
-            "The points sit exactly on the line, so there is no residual "
-            "scatter to derive a limit from. Real measurements always scatter — "
-            "with constructed data these limits have no meaning."
+            "A zero slope prevents estimation of detection and quantitation limits."
+            if slope == 0
+            else "No residual scatter above numerical precision. Detection and "
+            "quantitation limits cannot be estimated from these standards."
         )
         return {"lod": 0.0, "loq": 0.0, "s_y": s_y, "notes": notes}
 
     lod = LOD_FACTOR * s_y / abs(slope)
     loq = LOQ_FACTOR * s_y / abs(slope)
 
-    if lod > regression["x_min"]:
-        notes.append(
-            f"The limit of detection ({format_number(lod, '.4g')}) is above the lowest standard "
-            f"({format_number(regression['x_min'], '.4g')}) — that standard is below what the "
-            "method can detect and should not anchor the line."
-        )
-
     return {
         "lod": lod,
         "loq": loq,
         "s_y": s_y,
-        "formula": "LOD = 3.3 · s(y) / a,  LOQ = 10 · s(y) / a",
+        "formula": "LOD = 3.3 · s(y) / |a|,  LOQ = 10 · s(y) / |a|",
         "substitution": f"s(y) = {format_number(s_y)}, a = {format_number(slope)}",
         "notes": notes,
     }
