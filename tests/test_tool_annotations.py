@@ -36,7 +36,7 @@ OFFLINE = {
     "generate_spectrum", "generate_tlc", "generate_titration_curve",
     "generate_species_distribution", "generate_calibration_curve",
     "generate_pk_curve", "generate_dose_response", "generate_energy_profile",
-    "calculate_solution", "calculate_content", "calculate_ph",
+    "calculate_solution", "calculate_content", "calculate_lab", "calculate_ph",
     "calculate_pharmacokinetics", "save_png",
     # liest nur den Zwischenspeicher des Servers (result_budget.py)
     "load_panel_part",

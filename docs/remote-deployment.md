@@ -86,11 +86,11 @@ Empty or unset: the server is exactly the one-tool server above (frozen in
 `generate_molecule` is always included; an unknown name stops the server at startup. The list is
 set in `fly.toml` for the public server (the rollout list below); for your own deployment setting it is a deliberate operator step.
 
-Rollout list of the public server (everything except `generate_3d`, whose embedding is too slow for the current
-machine), 15 tools, frozen in `tests/__snapshots__/remote/tools-ohne-3d.json`:
+Rollout list in this checkout (verify the live deployment separately) (everything except `generate_3d`, whose embedding is too slow for the current
+machine), 16 tools, frozen in `tests/__snapshots__/remote/tools-ohne-3d.json`:
 
 ```text
-generate_molecule,generate_reaction,generate_energy_profile,generate_titration_curve,generate_species_distribution,predict_spectrum,calculate_ph,generate_spectrum,generate_tlc,generate_calibration_curve,generate_pk_curve,generate_dose_response,calculate_solution,calculate_content,calculate_pharmacokinetics
+generate_molecule,generate_reaction,generate_energy_profile,generate_titration_curve,generate_species_distribution,predict_spectrum,calculate_ph,generate_spectrum,generate_tlc,generate_calibration_curve,generate_pk_curve,generate_dose_response,calculate_solution,calculate_content,calculate_pharmacokinetics,calculate_lab
 ```
 
 | Tool | Limits per call (on top of the 500/120-character input limits) |
@@ -109,6 +109,7 @@ generate_molecule,generate_reaction,generate_energy_profile,generate_titration_c
 | `generate_pk_curve` | drug name 120 characters; the plot itself stops at 40 doses as locally |
 | `generate_dose_response` | unit 40 characters, drug name 120 |
 | `calculate_solution` | formula 120 characters, 6 reactants with their masses; text answer |
+| `calculate_lab` | One method per call, up to 500 points for peak integration, 200 for reaction and titration series. See [method examples](tools.md#quantitative-laboratory-methods) for units. Text only. |
 | `calculate_content` | 20 measurements, 20 reference titrations; text answer |
 | `calculate_pharmacokinetics` | number ranges as locally; text answer |
 

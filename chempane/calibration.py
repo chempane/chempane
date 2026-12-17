@@ -86,14 +86,10 @@ def linear_regression(
     df = n - (1 if through_origin else 2)
     s_y = math.sqrt(ss_res / df) if df > 0 and ss_res > 0 else 0.0
 
-    mean_x = sum(x) / n
-    sxx_centered = sum((xi - mean_x) ** 2 for xi in x)
-    se_slope = s_y / math.sqrt(sxx_centered) if sxx_centered > 0 else 0.0
-    se_intercept = (
-        s_y * math.sqrt(1.0 / n + mean_x**2 / sxx_centered)
-        if sxx_centered > 0
-        else 0.0
-    )
+    # sxx ist nur bei freiem Achsenabschnitt zentriert. Ein fest vorgegebener
+    # Nullpunkt hat keine Schätzunsicherheit.
+    se_slope = s_y / math.sqrt(sxx)
+    se_intercept = 0.0 if through_origin else s_y * math.sqrt(1.0 / n + mean_x**2 / sxx)
 
     return {
         "slope": slope,
@@ -260,3 +256,60 @@ def interval_note(regression: dict, point: dict, repeats: int, unit: str = "",
     if ci["lower"] < regression["x_min"] or ci["upper"] > regression["x_max"]:
         note += " Interval extends outside the calibrated range."
     return note
+
+
+def signal_ratios(signals: list[float], reference: list[float], blank: float) -> list[float]:
+    """Je Injektion teilen, erst danach mitteln."""
+    if len(signals) != len(reference):
+        raise ValueError("Pair each analyte signal with one internal standard signal.")
+    if any(v <= blank for v in reference):
+        raise ValueError("Every blank-corrected internal standard signal must be positive.")
+    return [s / (r - blank) for s, r in zip(signals, reference)]
+
+
+def standard_addition_fit(concentrations, signals, addition):
+    """Abszissenschnitt bei gleichem Endvolumen oder mit Volumenkorrektur."""
+    volumes = addition.final_ml
+    aliquot = addition.aliquot_ml
+    if isinstance(volumes, list):
+        if len(volumes) != len(concentrations):
+            raise ValueError("Provide one final volume per addition.")
+    else:
+        volumes = [volumes] * len(concentrations)
+    if min(volumes) < aliquot:
+        raise ValueError("The final volume must include the whole aliquot.")
+    if min(concentrations) != 0:
+        raise ValueError("Include an unspiked aliquot (zero added), then positive additions.")
+    variable = len(set(volumes)) > 1
+    # Bei variablem Endvolumen beide Achsen auf das Aliquot beziehen.
+    scales = [v / aliquot if variable else 1 for v in volumes]
+    x = [c * f for c, f in zip(concentrations, scales)]
+    y = [s * f for s, f in zip(signals, scales)]
+    if len(set(x)) < 3:
+        raise ValueError("Use at least three distinct spike levels including zero.")
+    reg = linear_regression(x, y)
+    slope = reg["slope"]
+    if not slope or not all(math.isfinite(v) for v in (slope, reg["intercept"])):
+        raise ValueError("A finite nonzero slope is required for standard addition.")
+    intercept = -reg["intercept"] / slope
+    ratio = 1 if variable else volumes[0] / aliquot
+    original = -intercept * ratio
+    stock = original * addition.dilution_factor
+    if not math.isfinite(stock):
+        raise ValueError("Check volumes, signals and dilution factor.")
+    unit = addition.unit
+    fmt = format_number
+    notes = [
+        "Variable volumes: both axes multiplied by final volume / aliquot volume."
+        if variable else f"Constant final volume {fmt(volumes[0])} mL, aliquot {fmt(aliquot)} mL.",
+        f"x-intercept = −b / a = {fmt(intercept)} {unit}. Assumes a linear response and no residual background.",
+    ]
+    if original < 0 or abs(slope) <= _critical_95(len(x) - 2) * reg["se_slope"]:
+        notes.append("Content withheld: check the slope, blank and spike levels.")
+    else:
+        notes.extend([
+            f"Aliquot solution: −({fmt(intercept)}) × {fmt(ratio)} = **{fmt(original)} {unit}**",
+            f"Original sample: {fmt(original)} × {fmt(addition.dilution_factor)} = **{fmt(stock)} {unit}**",
+        ])
+    reg["addition_intercept"] = intercept
+    return reg, notes, variable

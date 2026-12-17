@@ -1,0 +1,253 @@
+"""Numerical HPLC and GC calculations from measurements supplied by the user."""
+
+from __future__ import annotations
+
+from bisect import bisect_left
+from math import fsum, isfinite
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+# Begrenzen auch Zwischenergebnisse bei Produkten und Quotienten.
+_Positive = Annotated[float, Field(ge=1e-20, le=1e20)]
+_Nonnegative = Annotated[float, Field(ge=0, le=1e20)]
+_Window = Annotated[list[_Nonnegative], Field(min_length=2, max_length=2)]
+_PeakList = Annotated[list[_Positive], Field(min_length=1, max_length=20)]
+
+
+class _ChromatographyInput(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+
+
+class PeakIntegration(_ChromatographyInput):
+    """Signed trapezoids above the line joining each [start, end] in minutes."""
+
+    method: Literal["peak_integration"]
+    times_min: list[_Nonnegative] = Field(min_length=3, max_length=500)
+    signals: list[Annotated[float, Field(ge=-1e20, le=1e20)]] = Field(min_length=3, max_length=500)
+    windows_min: list[_Window] = Field(min_length=1, max_length=20)
+
+
+class AreaPercent(_ChromatographyInput):
+    """One area per component. Relative sensitivities divide areas."""
+
+    method: Literal["area_percent"]
+    areas: list[_Nonnegative] = Field(min_length=1, max_length=20)
+    response_factors: _PeakList | None = None
+
+
+class _OnePoint(_ChromatographyInput):
+    standard_area: _Positive
+    sample_area: _Nonnegative
+    standard_mg_l: _Positive
+    dilution_factor: float = Field(default=1, ge=1, le=1e20)
+
+
+class ExternalStandard(_OnePoint):
+    """One-point external standard, blank-corrected areas."""
+
+    method: Literal["external_standard"]
+
+
+class InternalStandard(_OnePoint):
+    """One-point internal standard (IS). Give both vials' IS levels and areas."""
+
+    method: Literal["internal_standard"]
+    standard_is_area: _Positive
+    sample_is_area: _Positive
+    standard_is_mg_l: _Positive
+    sample_is_mg_l: _Positive
+
+
+class ChromatographyMetrics(_ChromatographyInput):
+    """Ordered peak times and full widths, one width convention throughout."""
+
+    method: Literal["chromatography_metrics"]
+    retention_min: _PeakList
+    widths_min: _PeakList
+    width_at: Literal["base", "half_height"]
+    dead_time_min: _Positive | None = None
+    column_mm: _Positive | None = None
+
+
+class PeakTailing(_ChromatographyInput):
+    """Full width and leading-edge-to-apex distance at 5% of peak height."""
+
+    method: Literal["peak_tailing"]
+    width_5_min: _Positive
+    front_5_min: _Positive
+
+
+ChromatographyRequest = (
+    PeakIntegration | AreaPercent | ExternalStandard | InternalStandard | ChromatographyMetrics | PeakTailing
+)
+
+
+def _fmt(number: float) -> str:
+    if not isfinite(number):
+        raise ValueError("Result outside numerical range. Check units and input values.")
+    return f"{number:.6g}"
+
+
+def _check_times(times: list[float]) -> None:
+    if any(t2 <= t1 for t1, t2 in zip(times, times[1:])):
+        raise ValueError("Times must be strictly increasing.")
+
+
+def _integrate(req: PeakIntegration) -> list[str]:
+    ts, ys = req.times_min, req.signals
+    if len(ts) != len(ys):
+        raise ValueError("Provide one detector signal for each time.")
+    _check_times(ts)
+
+    def signal(t: float) -> float:
+        i = bisect_left(ts, t)
+        if ts[i] == t:
+            return ys[i]
+        fraction = (t - ts[i-1]) / (ts[i] - ts[i-1])
+        return ys[i-1] + fraction * (ys[i] - ys[i-1])
+
+    lines = [
+        "# Chromatographic peak integration",
+        "Linear baseline b between window endpoints. Net signal h = y − b.",
+        "Signed area = Σ (hᵢ + hᵢ₊₁) × (tᵢ₊₁ − tᵢ) / 2. Boundaries use linear interpolation.",
+    ]
+    previous_end = ts[0]
+    for i, (start, end) in enumerate(req.windows_min, 1):
+        if not previous_end <= start < end <= ts[-1]:
+            raise ValueError("Use ordered, non-overlapping windows within the measured time range.")
+        previous_end = end
+        a, b = signal(start), signal(end)
+        net = [(start, 0.)]
+        for t, y in zip(ts, ys):
+            if start < t < end:
+                baseline = a + ((t - start) / (end - start)) * (b - a)
+                net.append((t, y - baseline))
+        if len(net) == 1:
+            raise ValueError(f"Window {i} needs at least one measured point strictly inside.")
+        net.append((end, 0.))
+        area = fsum((h1 + h2) * (t2 - t1) / 2 for (t1, h1), (t2, h2) in zip(net, net[1:]))
+        apex, height = max(net[1:-1], key=lambda pair: abs(pair[1]))
+        lines.append(
+            f"- Window {i}: {_fmt(start)} to {_fmt(end)} min, baseline {_fmt(a)} to {_fmt(b)}, "
+            f"{len(net)-1} trapezoids → **{_fmt(area)} signal·min**. "
+            f"Largest sampled excursion {_fmt(height)} at {_fmt(apex)} min."
+        )
+        if any(h < 0 for _, h in net):
+            lines.append("  Check baseline and polarity. The signed sum retains negative contributions.")
+    lines.append("Check both endpoints against the baseline. Overlapping peaks are not deconvolved.")
+    return lines
+
+
+def _percent(req: AreaPercent) -> list[str]:
+    factors = req.response_factors or [1.] * len(req.areas)
+    if len(factors) != len(req.areas):
+        raise ValueError("Give one relative detector response factor per area.")
+    corrected = [a / f for a, f in zip(req.areas, factors)]
+    total = fsum(corrected)
+    if total <= 0:
+        raise ValueError("At least one corrected area must be positive.")
+    lines = [
+        "# Area normalization",
+        "Share = (area / relative sensitivity) × 100 / Σ(area / relative sensitivity).",
+    ]
+    for i, (area, factor, value) in enumerate(zip(req.areas, factors, corrected), 1):
+        lines.append(f"- Peak {i}: ({_fmt(area)} / {_fmt(factor)}) × 100 / {_fmt(total)} "
+                     f"= **{_fmt(100 * value / total)} %**")
+    if req.response_factors is None:
+        lines.append("Equal detector responses assumed.")
+    lines.append("Shares refer only to the listed peaks. Area normalization alone cannot establish purity.")
+    return lines
+
+
+def _one_point(req: ExternalStandard | InternalStandard) -> list[str]:
+    if isinstance(req, InternalStandard):
+        ratio_std = req.standard_area / req.standard_is_area
+        ratio_sample = req.sample_area / req.sample_is_area
+        response = ratio_std / (req.standard_mg_l / req.standard_is_mg_l)
+        c = ratio_sample * req.sample_is_mg_l / response
+        lines = [
+            "# One-point internal standard",
+            "R = (A / A_IS) / (c / c_IS) in the calibrator.",
+            f"R = ({_fmt(req.standard_area)} / {_fmt(req.standard_is_area)}) / "
+            f"({_fmt(req.standard_mg_l)} / {_fmt(req.standard_is_mg_l)}) = {_fmt(response)}",
+            "Sample vial concentration = (A / A_IS) × c_IS / R.",
+            f"({_fmt(req.sample_area)} / {_fmt(req.sample_is_area)}) × {_fmt(req.sample_is_mg_l)} "
+            f"/ {_fmt(response)} = **{_fmt(c)} mg/L**",
+        ]
+    else:
+        c = req.sample_area / req.standard_area * req.standard_mg_l
+        lines = [
+            "# One-point external standard",
+            "Sample vial concentration = A_sample / A_standard × c_standard (equal injection volumes).",
+            f"{_fmt(req.sample_area)} / {_fmt(req.standard_area)} × {_fmt(req.standard_mg_l)} = **{_fmt(c)} mg/L**",
+        ]
+    lines.extend([
+        f"Original solution = {_fmt(c)} × {_fmt(req.dilution_factor)} = **{_fmt(c * req.dilution_factor)} mg/L**",
+        "Requires a proportional, blank-corrected response. A single level cannot establish linearity or LOQ.",
+    ])
+    return lines
+
+
+def _metrics(req: ChromatographyMetrics) -> list[str]:
+    times, widths = req.retention_min, req.widths_min
+    if len(times) != len(widths):
+        raise ValueError("Provide one width per peak.")
+    _check_times(times)
+    dead = req.dead_time_min
+    if dead is not None and dead >= times[0]:
+        raise ValueError("Dead time must precede all retained peaks.")
+    plate, resolution = (16., 2.) if req.width_at == "base" else (5.54, 1.18)
+    lines = [
+        "# Chromatography metrics",
+        f"Full widths at {req.width_at.replace('_', ' ')} in minutes. "
+        f"N = {plate:g} × (t_R / w)² for approximately Gaussian peaks.",
+    ]
+    if req.column_mm is not None:
+        lines.append(f"H = column length / N, length {_fmt(req.column_mm)} mm.")
+    if dead is not None:
+        lines.append(f"k = (t_R − t₀) / t₀ with t₀ = {_fmt(dead)} min.")
+    for i, (t, width) in enumerate(zip(times, widths), 1):
+        n = plate * (t / width)**2
+        line = f"- Peak {i}: {plate:g} × ({_fmt(t)} / {_fmt(width)})² → N = {_fmt(n)}"
+        if req.column_mm is not None:
+            line += f", H = {_fmt(req.column_mm / n)} mm"
+        if dead is not None:
+            line += f", k = {_fmt((t - dead) / dead)}"
+        lines.append(line)
+    if len(times) > 1:
+        lines.append(f"Adjacent pairs: Rs = {resolution:g} × Δt_R / (w₁ + w₂)." +
+                     (" Selectivity α = k₂ / k₁." if dead is not None else ""))
+    for i in range(1, len(times)):
+        dt = times[i] - times[i-1]
+        rs = resolution * dt / (widths[i-1] + widths[i])
+        line = f"- {i}–{i+1}: {resolution:g} × {_fmt(dt)} / ({_fmt(widths[i-1])} + {_fmt(widths[i])}) → Rs = {_fmt(rs)}"
+        if dead is not None:
+            line += f", α = {_fmt((times[i] - dead) / (times[i-1] - dead))}"
+        lines.append(line)
+    return lines
+
+
+def evaluate(request: ChromatographyRequest) -> str:
+    """Return a Markdown calculation with units and assumptions."""
+    if isinstance(request, PeakIntegration):
+        lines = _integrate(request)
+    elif isinstance(request, AreaPercent):
+        lines = _percent(request)
+    elif isinstance(request, (InternalStandard, ExternalStandard)):
+        lines = _one_point(request)
+    elif isinstance(request, ChromatographyMetrics):
+        lines = _metrics(request)
+    elif isinstance(request, PeakTailing):
+        if request.front_5_min >= request.width_5_min:
+            raise ValueError("The front distance must be smaller than the full width at 5% height.")
+        lines = [
+            "# Peak tailing",
+            "T = full width at 5% height / (2 × front distance at 5% height).",
+            f"{_fmt(request.width_5_min)} / (2 × {_fmt(request.front_5_min)}) "
+            f"→ T = {_fmt(request.width_5_min / (2 * request.front_5_min))}",
+            "A symmetric peak has T = 1. Compare with the method's own criterion.",
+        ]
+    else:
+        raise ValueError("Unknown chromatography method.")
+    return "\n\n".join(lines)

@@ -55,7 +55,13 @@ def build_figure(
     line_y = [regression["slope"] * xi + regression["intercept"] for xi in line_x]
     ax.plot(line_x, line_y, color=LINE_COLOR, linewidth=1.4, zorder=1)
 
-    ax.scatter(x, y, s=42, color=POINT_COLOR, zorder=3, label="Standards")
+    addition = regression.get("addition_intercept")
+    if addition is not None:
+        ax.axhline(0, color=LINE_COLOR, linewidth=.7)
+        ax.plot([addition, 0], [0, regression["intercept"]], color=UNKNOWN_COLOR, linestyle="--")
+        ax.scatter([addition], [0], color=UNKNOWN_COLOR, marker="D", zorder=4,
+                   label=f"x-intercept {format_number(addition)}")
+    ax.scatter(x, y, s=42, color=POINT_COLOR, zorder=3, label="Standards" if addition is None else "Additions")
 
     labels: list = []
     # Bei vielen Proben würden Hilfslinien und Zahlen die Gerade verdecken.

@@ -184,3 +184,10 @@ def test_inverse_interval_for_origin_fit_and_unidentifiable_slope():
     assert ci["df"] == 2
     assert ci["se"] == pytest.approx((2.5 * (.5 + 4/14)) ** .5 / 10)
     assert inverse_interval(linear_regression([1, 2, 3], [1, 3, 1.1]), 2, 1) is None
+
+
+def test_origin_fit_standard_errors_use_only_the_free_parameter():
+    # Steigung 10, Residuen 2, −1, 0. RSS = 5, zwei Freiheitsgrade, Σx² = 14.
+    r = linear_regression([1, 2, 3], [12, 19, 30], through_origin=True)
+    assert r["se_slope"] == pytest.approx((2.5 / 14) ** .5)
+    assert r["se_intercept"] == 0

@@ -504,6 +504,25 @@ class AnkiDeckPayload(BaseModel):
     previews: list[AnkiCardPreview] = []
 
 
+class StandardAddition(BaseModel):
+    """Equal aliquots, added concentrations at final volume, one final volume or one per point."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False, strict=True)
+    unit: Literal["mg/L", "µg/mL", "ug/mL", "mg/mL", "g/L", "mol/L", "mmol/L", "µmol/L"]
+    aliquot_ml: float = Field(gt=0)
+    final_ml: float | list[float]
+    dilution_factor: float = Field(default=1, ge=1)
+
+
+class InternalStandard(BaseModel):
+    """Internal-standard levels and responses paired with each calibration point."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False, strict=True)
+    concentrations: list[Annotated[float, Field(gt=0)]]
+    signals: list[float]
+    blank: float = 0
+
+
 class AssaySample(BaseModel):
     """Repeat readings of one preparation, in measurement order."""
 
@@ -513,6 +532,8 @@ class AssaySample(BaseModel):
     stock_ml: float | None = Field(default=None, gt=0)
     sample_mg: float | None = Field(default=None, gt=0)
     tablets: int | None = Field(default=None, gt=0, le=1_000_000)
+    is_concentration: float | None = Field(default=None, gt=0)
+    is_readings: list[float] | None = Field(default=None, min_length=1, max_length=20)
     reference: float | None = Field(default=None, gt=0)
     spike_added: float | None = Field(default=None, gt=0)
     unspiked: float | None = Field(default=None, ge=0)
@@ -534,9 +555,16 @@ class CalibrationAssay(BaseModel):
     model_config = ConfigDict(extra="forbid")
     unit: Literal["mg/L", "µg/mL", "ug/mL", "mg/mL", "g/L"]
     samples: list[AssaySample] = Field(min_length=1, max_length=20)
+    internal_standard: InternalStandard | None = None
 
     @model_validator(mode="after")
     def check_total(self):
+        for sample in self.samples:
+            if self.internal_standard is None:
+                if sample.is_concentration is not None or sample.is_readings is not None:
+                    raise ValueError("Provide internal_standard for the calibration points.")
+            elif sample.is_concentration is None or sample.is_readings is None:
+                raise ValueError("Each sample needs is_concentration and paired is_readings.")
         if sum(len(s.readings) for s in self.samples) > 20:
             raise ValueError("Use at most 20 readings across all samples.")
         return self

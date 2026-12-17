@@ -240,7 +240,7 @@ def _panels(data):
 
 
 def test_pharma_offers_exactly_the_extra_tools_and_the_panel_helpers():
-    assert len(PHARMA_EXTRA) == 7, sorted(PHARMA_EXTRA)
+    assert len(PHARMA_EXTRA) == 8, sorted(PHARMA_EXTRA)
     assert {t["name"] for t in _data("pharma")["tools"]} == PHARMA_EXTRA | APP_HELPERS
 
 

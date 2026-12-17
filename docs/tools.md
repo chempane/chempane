@@ -329,8 +329,8 @@ The molecule panel's **Add to Anki** button adds a single structure card.
 | Profile | Tools | Contents |
 |---|---|---|
 | `mvp` (default) | 19, 14 with a panel | the five areas above |
-| `pharma` | 9, 4 with a panel | only what `full` adds to `mvp`, plus the panel's two internal helpers (`save_png`, `load_panel_part`) |
-| `full` | 26, 18 with a panel | adds a substrate-scope figure, a calibration curve, pharmacology curves and three more calculators |
+| `pharma` | 10, 4 with a panel | only what `full` adds to `mvp`, plus the panel's two internal helpers (`save_png`, `load_panel_part`) |
+| `full` | 27, 18 with a panel | adds a substrate-scope figure, a calibration curve, pharmacology curves and four more calculators |
 
 The `full` profile adds, and the `pharma` profile holds:
 
@@ -346,6 +346,7 @@ The `full` profile adds, and the `pharma` profile holds:
 - **`generate_pk_curve`** and **`generate_dose_response`** — plasma
   concentration over time (one-compartment model, single or repeated doses,
   therapeutic window) and the Hill curve with a competitive antagonist.
+- **`calculate_lab`** — [quantitative methods](#quantitative-laboratory-methods) for measured laboratory data and statistics.
 - **`calculate_solution`**, **`calculate_content`**,
   **`calculate_pharmacokinetics`** — what to weigh and how to dilute, and the limiting reactant with theoretical and percent yield (`pharma` and `full` profiles); content
   determinations with Grubbs test, t-test, fat characteristics and Karl
@@ -354,6 +355,56 @@ The `full` profile adds, and the `pharma` profile holds:
 <p align="center"><img src="../assets/scope-suzuki.png" alt="Substrate scope figure: Suzuki coupling equation with conditions on top, below it four biphenyl products labeled 3a to 3d with yields and ee/dr notes" width="760"></p>
 <p align="center"><img src="../assets/pk-curve.png" alt="Plasma concentration over time for repeated oral doses, building up to steady state around Css,av 4.76 mg/L between the MEC and MTC lines of the therapeutic window" width="640"></p>
 <p align="center"><img src="../assets/dose-response.png" alt="Hill curve of an agonist and the same curve shifted to the right by a competitive antagonist" width="640"></p>
+
+### Quantitative laboratory methods
+
+In the source checkout, use `calculate_lab` in the `pharma` or `full` profile.
+Pass one example object as `analysis`. The text result shows the calculation
+and units. Use the field names to select units before entering measured values.
+The calculator uses the model you choose. It cannot verify experimental conditions.
+
+| For these measurements | Examples and assumptions |
+|---|---|
+| Titrant volumes, precipitate masses, drying loss | [Classical methods](lab-classical.md) |
+| Absorbance, rotation, qNMR and electrical measurements | [Instrumental methods](lab-instruments.md) |
+| HPLC and GC traces, peak areas and widths | [Chromatography](lab-chromatography.md) |
+| Extraction, gas volume, temperature and density | [Physical measurements](lab-physical.md) |
+| Titration endpoints, reaction rates and activation energy | [Series](lab-series.md) |
+| Replicates, t-tests, outliers, control limits and uncertainty | [Statistics](lab-quality.md) |
+
+Use `calculate_content` for a monograph factor or specific absorbance.
+For a series of standards, use `generate_calibration_curve`.
+
+### Blanks, standard addition and internal standards
+
+Enter raw signals with `blank_signal` to subtract the same blank from standards
+and samples. Omit it for already corrected measurements.
+
+For standard addition, enter the added concentrations **at final volume**,
+including the unspiked point. Here the corrected line is y = 2x + 6.
+The intercept at −3 mg/L gives 15 mg/L in the aliquot and 30 mg/L before
+the twofold dilution.
+
+```json
+{"concentrations":[0,2,4],"signals":[6.5,10.5,14.5],"blank_signal":0.5,
+ "standard_addition":{"unit":"mg/L","aliquot_ml":5,"final_ml":25,"dilution_factor":2}}
+```
+
+For changing final volumes, supply one `final_ml` per point. Both axes are
+rescaled by final volume divided by aliquot volume before fitting. Keep the
+aliquot volume constant. Use this mode separately from `assay`,
+`unknown_signals` and `through_origin`.
+
+For an internal standard, pair each reading with the reference signal from
+the same injection. Use the same concentration unit for both substances.
+Here both corrected signal ratios are 5. The fitted concentration ratio
+is 2.5, giving 10 mg/L in the measured solution and 30 mg/L before dilution.
+
+```json
+{"concentrations":[1,4,9],"signals":[21,81,61],"blank_signal":1,
+ "assay":{"unit":"mg/L","internal_standard":{"concentrations":[1,2,3],"signals":[12,22,12],"blank":2},
+ "samples":[{"readings":[51,101],"is_readings":[12,22],"is_concentration":4,"dilution_factors":[3]}]}}
+```
 
 ### From a calibration curve to the original sample
 
@@ -447,8 +498,8 @@ To switch, set `CHEMPANE_PROFILE` and restart the server:
 
 ```bash
 uv run chempane                         # mvp, the default
-CHEMPANE_PROFILE=pharma uv run chempane # only the seven extra tools
-CHEMPANE_PROFILE=full uv run chempane   # all 26 tools
+CHEMPANE_PROFILE=pharma uv run chempane # eight extra tools and two panel helpers
+CHEMPANE_PROFILE=full uv run chempane   # all 27 tools
 ```
 
 In Claude Desktop two connectors come from one installation: `chempane`

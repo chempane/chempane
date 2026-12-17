@@ -13,7 +13,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { mkdtempSync, existsSync, readdirSync } from "node:fs";
+import { mkdtempSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -24,7 +24,7 @@ if (!existsSync(pyBin)) throw new Error("venv fehlt — erst `uv sync`");
 const ALL = ["generate_molecule", "generate_3d", "generate_reaction", "generate_energy_profile",
   "generate_titration_curve", "generate_species_distribution", "predict_spectrum", "calculate_ph",
   "generate_spectrum", "generate_tlc", "generate_calibration_curve", "generate_pk_curve", "generate_dose_response",
-  "calculate_solution", "calculate_content", "calculate_pharmacokinetics"];
+  "calculate_solution", "calculate_content", "calculate_pharmacokinetics", "calculate_lab"];
 const MODE = process.argv[2] || "all";
 if (!["all", "ohne-3d"].includes(MODE)) throw new Error(`Unbekannte Liste: ${MODE} (all | ohne-3d)`);
 const WITH_3D = MODE === "all";
@@ -47,6 +47,7 @@ const CASES = [
   { name: "generate_pk_curve", args: { dose_mg: 500, vd_l: 40, half_life_h: 6, ka_per_h: 1.2, tau_h: 8, drug: "Example" }, ready: ".plot-panel svg" },
   { name: "generate_dose_response", args: { ec50: 10, antagonist_concentration: 100, antagonist_kb: 10, drug: "Agonist" }, ready: ".plot-panel svg" },
   { name: "calculate_solution", args: { topic: "weigh_in", substance: "NaOH", concentration: 0.1, volume_ml: 250 }, text: /Weigh 0\.9999 g of NaOH/ },
+  { name: "calculate_lab", args: { analysis: { method: "area_percent", areas: [30, 70], response_factors: [1, 2] } }, text: /46\.1538/ },
   { name: "calculate_content", args: { method: "titration", weights_mg: [150.2, 149.8, 151.0], measurements: [8.31, 8.29, 8.36], factor_mg_per_ml: 18.02 }, text: /Outlier check \(Grubbs\)/ },
   { name: "calculate_pharmacokinetics", args: { topic: "oral", dose_mg: 500, vd_l: 40, half_life_h: 6, ka_per_h: 1.2 }, text: /Cmax = / },
 ].filter((c) => EXPECTED.includes(c.name));
@@ -160,6 +161,19 @@ try {
     frames[c.name] = frame;
   }
 
+  // Alle Lehrbeispiele zusätzlich über den echten HTTP-Transport prüfen.
+  const docs = join(repo, "docs");
+  const methods = new Set();
+  for (const file of readdirSync(docs).filter(f => /^lab-.*[.]md$/.test(f) && f !== "lab-graphics.md")) {
+    for (const [, body] of readFileSync(join(docs, file), "utf8").matchAll(/```json\n([\s\S]*?)\n```/g)) {
+      const analysis = JSON.parse(body);
+      const result = await client.callTool({ name: "calculate_lab", arguments: { analysis } });
+      check(!result.isError && /\d/.test(result.content[0]?.text ?? ""), `HTTP: ${analysis.method}`);
+      methods.add(analysis.method);
+    }
+  }
+  check(methods.size > 0, `HTTP: ${methods.size} Labormethoden geprüft`);
+
   // Messreihe → Originalprobe mit Zahlen im sichtbaren Panel.
   const assayArgs = {
     concentrations: [2, 4, 6, 8, 10], signals: [0.102, 0.198, 0.303, 0.401, 0.498],
@@ -190,6 +204,20 @@ try {
   check(await diagnosticFrame.getByText("Residuals", { exact: true }).isVisible(), "Residuen im Diagramm");
   for (const value of ["95% CI", "2.75373", "2.84922", "100.053 %"]) {
     check(await diagnosticFrame.getByText(value).isVisible(), "Kalibrierdiagnostik zeigt " + value);
+  }
+
+  for (const [args, expected] of [
+    [{ concentrations: [0, 2, 4], signals: [6.5, 10.5, 14.5], blank_signal: 0.5, diagnostics: true,
+      standard_addition: { unit: "mg/L", aliquot_ml: 5, final_ml: 25, dilution_factor: 2 } }, "15 mg/L"],
+    [{ concentrations: [1, 4, 9], signals: [21, 81, 61], blank_signal: 1,
+      assay: { unit: "mg/L", internal_standard: { concentrations: [1, 2, 3], signals: [12, 22, 12], blank: 2 },
+        samples: [{ readings: [51, 101], is_readings: [12, 22], is_concentration: 4, dilution_factors: [3] }] } }, "30 mg/L"],
+  ]) {
+    const result = await client.callTool({ name: "generate_calibration_curve", arguments: args });
+    check(!result.isError, "Kalibrierverfahren über HTTP");
+    const { frame } = await openPanel(args, result);
+    await frame.waitForSelector(".plot-panel svg");
+    check(await frame.getByText(expected).first().isVisible(), "Kalibrierverfahren zeigt " + expected);
   }
 
   // Strukturformel: 3D-Knopf nur mit generate_3d in der Liste, Data-Tab und Anki nie.

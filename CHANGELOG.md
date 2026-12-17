@@ -6,6 +6,13 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `calculate_lab` provides [worked laboratory calculations](docs/tools.md#quantitative-laboratory-methods)
+  in the pharma and full profiles and as an optional hosted tool.
+- Calibration supports blank correction, standard addition with fixed or variable
+  final volumes and paired internal standards.
+
 ## [0.13.0] — 2026-12-11
 
 New drawing and study features: Newman projections, energy profiles, highlighting, hybridization, atom economy,

@@ -314,3 +314,73 @@ def test_low_reading_blocks_recovery_and_interval_before_dilution():
     text = " ".join(p.notes)
     assert "below estimated LOQ" in text
     assert "recovery" not in text and "95% CI" not in text
+
+
+def test_fixed_volume_standard_addition_blank_and_dilution():
+    # y = 2(x+3), 5 mL auf 25 mL nach vorheriger Verdünnung 1:2.
+    p = generate_calibration_curve(
+        [0, 2, 4], [6.5, 10.5, 14.5], blank_signal=.5, diagnostics=True,
+        standard_addition=dict(unit="mg/L", aliquot_ml=5, final_ml=25, dilution_factor=2),
+    )
+    text = " ".join(p.notes)
+    for expected in ("−3 mg/L", "15 mg/L", "30 mg/L", "Blank"):
+        assert expected in text
+    assert "x-intercept" in p.svg and "Residuals" in p.svg
+    assert "LOD" not in text and "outside the calibrated" not in text
+
+
+def test_variable_volume_standard_addition_and_remote_parity():
+    from chempane.remote import remote_generate_calibration_curve
+    # 10 mL einer 2 mg/L Probe, Zusatz von 0, 2, 5 mL mit 10 mg/L.
+    kwargs = dict(concentrations=[0, 20/12, 50/15], signals=[2, 40/12, 70/15],
+                  standard_addition=dict(unit="mg/L", aliquot_ml=10, final_ml=[10, 12, 15]))
+    p = generate_calibration_curve(**kwargs)
+    assert "2 mg/L" in " ".join(p.notes)
+    assert p.notes == remote_generate_calibration_curve(**kwargs).notes
+
+
+@pytest.mark.parametrize("change", [
+    {"concentrations": [1, 2, 3]}, {"through_origin": True}, {"unknown_signals": [1]},
+    {"concentrations": [0, 0, 1]}, {"signals": [3, 3, 3]},
+    {"standard_addition": dict(unit="mg/L", aliquot_ml=5, final_ml=4)},
+    {"standard_addition": dict(unit="mg/L", aliquot_ml=5, final_ml=[5, 10])},
+])
+def test_bad_addition_is_rejected(change):
+    args = dict(concentrations=[0, 2, 4], signals=[4, 8, 12],
+                standard_addition=dict(unit="mg/L", aliquot_ml=5, final_ml=25))
+    with pytest.raises(ValueError):
+        generate_calibration_curve(**(args | change))
+
+
+def test_blank_is_applied_to_standards_and_both_sample_modes():
+    args = dict(concentrations=[1, 2, 3], signals=[3, 5, 7], through_origin=True, blank_signal=1)
+    result = generate_calibration_curve(**args, unknown_signals=[6])
+    assert "y = 2 · x" in result.subtitle and "**2.5**" in " ".join(result.notes)
+    p = generate_calibration_curve(**args, assay={"unit": "mg/L", "samples": [{"readings": [6]}]})
+    assert "2.5 mg/L" in " ".join(p.notes)
+
+
+def _ratio(**changes):
+    # Standards: x = 1, 2, 3 und y = 2, 4, 6. Probe: y = 5, x = 2,5.
+    args = dict(concentrations=[1, 4, 9], signals=[21, 81, 61], blank_signal=1,
+                assay={"unit": "mg/L", "internal_standard": {
+                    "concentrations": [1, 2, 3], "signals": [12, 22, 12], "blank": 2},
+                    "samples": [{"readings": [51, 101], "is_readings": [12, 22],
+                                 "is_concentration": 4, "dilution_factors": [3]}]})
+    args["assay"]["samples"][0].update(changes)
+    return generate_calibration_curve(**args)
+
+
+def test_internal_standard_uses_paired_ratios_and_real_units():
+    p = _ratio()
+    assert "y = 2 · x" in p.subtitle
+    assert "10 mg/L" in " ".join(p.notes) and "30 mg/L" in " ".join(p.notes)
+    assert "ratio" in p.svg
+    assert "Content withheld" in " ".join(_ratio(is_readings=[12, 4]).notes)
+
+
+@pytest.mark.parametrize("changes", [dict(is_concentration=0), dict(is_readings=[12]),
+                                      dict(is_readings=[12, 2]), dict(is_readings=None)])
+def test_bad_internal_standard_pairs_are_rejected(changes):
+    with pytest.raises(ValueError):
+        _ratio(**changes)

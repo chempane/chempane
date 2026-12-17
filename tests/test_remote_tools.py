@@ -73,7 +73,7 @@ PANEL_TOOLS = (
     "generate_dose_response",
 )
 TEXT_TOOLS = ("predict_spectrum", "calculate_ph", "calculate_solution", "calculate_content",
-              "calculate_pharmacokinetics")
+              "calculate_pharmacokinetics", "calculate_lab")
 # Werkzeuge, die einen Namen über resolve() nach außen auflösen können.
 ONLINE = {"generate_molecule", "generate_3d", "generate_reaction", "predict_spectrum"}
 
@@ -102,6 +102,7 @@ FAELLE = {
     "generate_dose_response": {"ec50": 10, "unit": "nM", "antagonist_concentration": 100, "antagonist_kb": 10,
                                "drug": "Agonist"},
     "calculate_solution": {"topic": "weigh_in", "substance": "NaOH", "concentration": 0.1, "volume_ml": 250},
+    "calculate_lab": {"analysis": {"method": "area_percent", "areas": [30, 70], "response_factors": [1, 2]}},
     "calculate_content": {"method": "titration", "weights_mg": [150.2, 149.8, 151.0],
                           "measurements": [8.31, 8.29, 8.36], "factor_mg_per_ml": 18.02},
     "calculate_pharmacokinetics": {"topic": "oral", "dose_mg": 500, "vd_l": 40, "half_life_h": 6, "ka_per_h": 1.2},
@@ -204,7 +205,7 @@ def test_positivliste_in_fester_reihenfolge():
         "generate_molecule", "generate_3d", "generate_reaction", "generate_energy_profile",
         "generate_titration_curve", "generate_species_distribution", "predict_spectrum", "calculate_ph",
         "generate_spectrum", "generate_tlc", "generate_calibration_curve", "generate_pk_curve",
-        "generate_dose_response", "calculate_solution", "calculate_content", "calculate_pharmacokinetics",
+        "generate_dose_response", "calculate_solution", "calculate_content", "calculate_pharmacokinetics", "calculate_lab",
     )
     assert set(PANEL_TOOLS) | set(TEXT_TOOLS) == set(REMOTE_TOOL_NAMES)
     assert set(FAELLE) == set(REMOTE_TOOL_NAMES)
@@ -599,6 +600,13 @@ GROESSTE = {
     "Dosis-Wirkung mit Antagonist, volle Texte": ("generate_dose_response", {
         "ec50": 10.123, "unit": _BREIT[:40], "hill": 0.7, "antagonist_concentration": 1000.5,
         "antagonist_kb": 1.25, "drug": _BREIT[:120]}),
+    "Interner Standard mit 20 Messpaaren": ("generate_calibration_curve", {
+        "concentrations": [1, 4, 9], "signals": [21, 81, 61], "blank_signal": 1, "diagnostics": True,
+        "assay": {"unit": "mg/L", "internal_standard": {
+            "concentrations": [1, 2, 3], "signals": [12, 22, 12], "blank": 2},
+            "samples": [{"readings": [51, 101] * 10, "is_readings": [12, 22] * 10,
+                         "is_concentration": 4, "dilution_factors": [3]}]},
+    }),
     "Gehalt, 20 Messungen mit Referenztitration": ("calculate_content", {
         "method": "titration", "weights_mg": [150.0 + i * 0.37 for i in range(20)],
         "measurements": [8.3 + i * 0.011 for i in range(20)], "factor_mg_per_ml": 18.02,

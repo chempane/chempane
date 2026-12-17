@@ -110,7 +110,7 @@ tool. Add "use chempane" to the prompt to get the worked answer.
 
 ## Only in the full profile
 
-The connector `chempane-pharma` (profile `pharma`) adds seven tools; the
+The connector `chempane-pharma` (profile `pharma`) adds eight tools; the
 `full` profile contains them too. To use them, install the second bundle or
 run `chempane-install`, and turn `chempane-pharma` on in the connector menu
 next to `chempane` — both can stay on. With your own config set
@@ -122,6 +122,7 @@ next to `chempane` — both can stay on. With your own config set
 - `generate_pk_curve` and `generate_dose_response`: plasma concentration over
   time and the Hill curve with a competitive antagonist.
 - `generate_scope_table`: the substrate-scope figure of a methods paper.
+- `calculate_lab` covers [quantitative measurements and statistics](tools.md#quantitative-laboratory-methods).
 - `calculate_solution`, `calculate_content`, `calculate_pharmacokinetics`:
   weighing, dilution and reaction yield, content determinations (titration, photometry,
   Grubbs test, fat values, Karl Fischer) and pharmacokinetic numbers.

@@ -202,7 +202,7 @@ together they offer every tool, none of them twice.
 | Connector | Profile | Tools | Contents |
 |---|---|---|---|
 | `chempane` | `mvp` (default) | 19, 14 with a panel | the five areas in the [tool table](#tools) |
-| `chempane-pharma` | `pharma` | 9, 4 with a panel | substrate-scope figure, calibration curve, pharmacology curves, and calculators for solutions, content determination and pharmacokinetics (seven tools), plus the panel's two internal helpers |
+| `chempane-pharma` | `pharma` | 10, 4 with a panel | substrate-scope figure, calibration curve, pharmacology curves, and calculators for solutions, content determination, [quantitative analysis](https://github.com/chempane/chempane/blob/main/docs/tools.md#quantitative-laboratory-methods) and pharmacokinetics (eight tools), plus the panel's two internal helpers |
 
 The extension route ships them as two bundles (`chemdraw-mcp-<version>.mcpb`,
 `chemdraw-mcp-pharma-<version>.mcpb`); `chempane-install` writes both entries

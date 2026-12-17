@@ -3,7 +3,7 @@
 
 Zwei Einträge aus demselben Paket (Entscheidung 06.11.2026, Welle 3):
     chempane         CHEMPANE_PROFILE=mvp     (Standardprofil, 18 Tools)
-    chempane-pharma  CHEMPANE_PROFILE=pharma  (Zusatz-Tools, 9 Tools)
+    chempane-pharma  CHEMPANE_PROFILE=pharma  (Zusatz-Tools, 10 Tools)
 Bis 0.11.3 hießen sie chemdraw und chemdraw-pharma (Umbenennung 22.11.2026); der
 Installer ersetzt die alten Einträge und nimmt zusätzliche env-Werte des Nutzers mit.
 Seit 16.11.2026 ergänzen sich beide: `pharma` hat genau, was das Vollprofil

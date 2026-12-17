@@ -14,6 +14,7 @@ from rdkit import Chem
 from rdkit.Chem import Descriptors, rdMolDescriptors
 from rdkit.Chem.inchi import MolToInchiKey
 
+from chempane.calculator.lab import LabRequest
 from chempane.cdxml_writer import write_cdxml
 from chempane.condition_text import subscript_formulas
 from chempane.databases import (
@@ -83,6 +84,7 @@ from chempane.payloads import (
     ScopePayload,
     SpectrumPayload,
     SpectrumPeak,
+    StandardAddition,
     StereoWarning,
     TlcLane,
     TlcPayload,
@@ -276,7 +278,7 @@ generate_tlc · generate_titration_curve · generate_species_distribution ·
 generate_calibration_curve · generate_pk_curve · generate_dose_response ·
 generate_energy_profile) · Look up, for a named fact (lookup ·
 lookup_molecule_data · predict_spectrum) · Calculate, a number with its
-working (calculate_solution · calculate_content · calculate_ph ·
+working (calculate_solution · calculate_content · calculate_lab · calculate_ph ·
 calculate_pharmacokinetics) · Anki
 (export_anki_deck).
 
@@ -366,7 +368,7 @@ save their own files; never call save_png (the panel's export button).
 # Tool des anderen Konnektors beim Namen.
 _PHARMA_INSTRUCTIONS = """\
 Pharmacy bench maths and pharmacology figures as PNG/SVG files with an
-interactive panel. This connector holds seven tools that complement the
+interactive panel. This connector holds eight tools that complement the
 chempane connector:
 
 - Several products of one reaction in a grid with labels and yields (a
@@ -384,6 +386,8 @@ chempane connector:
 - A content determination (titration, photometry, Grubbs, t-test) or a fat
   characteristic (acid, saponification, iodine value, Karl Fischer):
   calculate_content.
+- Quantitative lab methods (gravimetry, chromatography, qNMR, electroanalysis,
+  stoichiometric titration, kinetics or analytical statistics): calculate_lab.
 
 Single structures, reactions, mechanisms, spectra, TLC plates, pH values and
 pH curves, proteins and Anki decks come from the chempane connector, not from
@@ -621,6 +625,7 @@ _TOOL_LABELS: dict[str, tuple[str, ToolAnnotations]] = {
     "predict_spectrum": ("Predict IR bands and NMR signals", _hints(writes=False, online=True)),
     # Rechnen
     "calculate_solution": ("Calculate a solution", _hints(writes=False, online=False)),
+    "calculate_lab": ("Analyze quantitative lab measurements", _hints(writes=False, online=False)),
     "calculate_content": ("Calculate a content determination", _hints(writes=False, online=False)),
     "calculate_ph": ("Calculate a pH", _hints(writes=False, online=False)),
     "calculate_pharmacokinetics": ("Calculate pharmacokinetics", _hints(writes=False, online=False)),
@@ -2078,44 +2083,45 @@ def generate_calibration_curve(
     through_origin: bool = False,
     assay: CalibrationAssay | None = None,
     diagnostics: bool = False,
+    blank_signal: float = 0,
+    standard_addition: StandardAddition | None = None,
 ) -> PlotPayload:
     """Draw a calibration line and read unknown samples off it.
 
-    Least-squares fit with equation, R², extrapolation warnings and LOD/LOQ
-    (ICH Q2 estimates from residual scatter and absolute slope). Use assay for
-    measured standards plus replicate readings, serial dilution, original
-    concentration or content by mass. Each preparation plots one mean.
-    A reading outside the range or below estimated LOQ blocks content.
+    Least squares on the server for measured standards, including HPLC/GC areas.
+    External or internal standard, blank correction, standard addition.
+    Reports R², extrapolation and ICH Q2 LOD/LOQ estimates where applicable.
+    A reading outside the range or below estimated LOQ blocks assay content.
 
-    Not this tool for: content from a monograph method with a known
-    A(1%,1cm) or titration factor — that is calculate_content, which needs no
-    calibration series. Use this one when YOU measured a series of standards.
+    Not this tool for: known titration factor or specific absorbance without a
+    standard series (use calculate_content), or single-point methods (use calculate_lab).
 
     Args:
-        concentrations: The standards, in whatever unit you report in.
-        signals: Measured signal per standard — absorbance, peak area,
-            same length and order as concentrations.
-        unknown_signals: Individual readings without preparation. Omit for assay.
-        assay: Standard unit and samples (20 readings total). Per sample:
-            readings are repeats of one solution, dilution_factors are successive
-            final/aliquot ratios (e.g. [2, 5] for tenfold, omit if undiluted).
-            stock_ml is original final volume in mL, sample_mg the mass dissolved
-            for % and mg/g, tablets the number of whole tablets dissolved for
-            mg/tablet. Omit tablets for a powder aliquot. Leave x_label
-            at default. For recovery give reference, or spike_added and unspiked,
-            as final measured-solution concentrations in the standard unit.
-        diagnostics: Plot residuals and estimate approximate 95% confidence
-            intervals for inverse calibration, treating preparation as exact.
-        substance: Display name for the title (localizable).
-        x_label: Axis label for the concentration, with its unit.
-        y_label: Axis label for the signal.
-        through_origin: Force the line through zero. Only when the method is
-            known to have no blank — otherwise it hides a systematic error.
+        concentrations: Analyte concentrations, at least three points.
+        signals: Paired raw signals. Subtract blank_signal from all readings.
+        unknown_signals: Separate samples without preparation. Omit for assay.
+        assay: Standard unit and samples (20 readings total). Group repeats in
+            readings. dilution_factors are final/aliquot ratios. stock_ml is
+            original solution volume, sample_mg gives % and mg/g, tablets gives
+            mg/tablet for whole tablets. For recovery give reference or both
+            spike_added and unspiked in measured-solution units.
+            For internal standard (IS) give assay.internal_standard concentrations,
+            signals and optional IS blank, then is_concentration and paired
+            is_readings per sample. Fits signal ratio vs concentration ratio.
+        standard_addition: One sample, equal aliquots. concentrations are added
+            levels at final volume including zero. Give unit, aliquot_ml, final_ml
+            (one or per point) and optional prior dilution_factor. No assay,
+            unknown_signals or through_origin.
+        diagnostics: Residual plot and approximate 95% inverse intervals for
+            ordinary samples (calibration only).
+        through_origin: Only with a known zero intercept.
+        x_label: Leave at default with assay or standard addition.
     """
     from chempane import calibration_plot
 
     payload, kwargs = _calibration_figure(
-        concentrations, signals, unknown_signals, substance, x_label, y_label, through_origin, assay, diagnostics
+        concentrations, signals, unknown_signals, substance, x_label, y_label, through_origin, assay, diagnostics,
+        blank_signal, standard_addition,
     )
     if assay is not None:
         preparation = CalibrationAssay.model_validate(assay).model_dump()
@@ -2126,6 +2132,8 @@ def generate_calibration_curve(
         stem = _slugify(substance) if substance else _default_slug(
             "calibration-curve", concentrations, signals, unknown_signals
         )
+    if blank_signal or standard_addition is not None:
+        stem = _default_slug(stem, concentrations, signals, unknown_signals, blank_signal, standard_addition)
     if diagnostics:
         stem += "-diagnostics"
     payload.files = write_files(
@@ -2134,7 +2142,10 @@ def generate_calibration_curve(
     return payload
 
 
-def _calibration_figure(concentrations, signals, unknown_signals, substance, x_label, y_label, through_origin, assay=None, diagnostics=False):
+def _calibration_figure(
+    concentrations, signals, unknown_signals, substance, x_label, y_label, through_origin,
+    assay=None, diagnostics=False, blank_signal=0, standard_addition=None,
+):
     """Kalibriergerade ohne Dateien: Payload und die Zeichenargumente fürs PNG (geteilt mit chempane.remote)."""
     from chempane import calibration, calibration_plot
 
@@ -2144,31 +2155,74 @@ def _calibration_figure(concentrations, signals, unknown_signals, substance, x_l
             "concentrations and signals must both be filled."
         )
 
+    from math import isfinite
+
+    from chempane.calculator.photometry import calibrated_sample
+
+    if len(concentrations) != len(signals):
+        raise ValueError("Concentrations and signals must have the same length.")
+    if not all(isfinite(x) for x in [*concentrations, *signals, *(unknown_signals or []), blank_signal]):
+        raise ValueError("Provide finite calibration values.")
     notes: list[str] = []
+    internal = None
+    if blank_signal:
+        signals = [v - blank_signal for v in signals]
+        notes.append(f"Blank correction: raw signal minus {calibration.format_number(blank_signal)}.")
+        if y_label == "Signal":
+            y_label = "Blank-corrected signal"
     if assay is not None:
-        from math import isfinite
-
-        from chempane.calculator.photometry import calibrated_sample
-
         if unknown_signals is not None:
             raise ValueError("Use either assay or unknown_signals, not both.")
         assay = CalibrationAssay.model_validate(assay)
-        if x_label != "Concentration":
-            raise ValueError("Omit x_label for an assay. The axis uses assay.unit.")
-        if min(concentrations) < 0 or not all(isfinite(x) for x in concentrations + signals):
-            raise ValueError("Use finite standards and signals with nonnegative concentrations.")
+        if x_label != "Concentration" or min(concentrations) < 0:
+            raise ValueError("Omit x_label for an assay and use nonnegative concentrations.")
         x_label = f"Concentration ({assay.unit})"
+        internal = assay.internal_standard
+        if internal:
+            if len(internal.concentrations) != len(concentrations):
+                raise ValueError("Give one internal standard concentration per calibration point.")
+            concentrations = [a / b for a, b in zip(concentrations, internal.concentrations)]
+            signals = calibration.signal_ratios(signals, internal.signals, internal.blank)
+            x_label, y_label = "Concentration ratio (analyte / IS)", "Signal ratio (analyte / IS)"
+            notes.append(f"Internal standard: corrected signals divided in pairs, IS blank {internal.blank:g}.")
 
-    reg = calibration.linear_regression(concentrations, signals, through_origin)
+    if standard_addition is not None:
+        if assay is not None or unknown_signals is not None or through_origin or x_label != "Concentration":
+            raise ValueError("Standard addition needs a free intercept and no separate samples or x_label.")
+        addition = StandardAddition.model_validate(standard_addition)
+        reg, steps, variable = calibration.standard_addition_fit(concentrations, signals, addition)
+        notes.extend(steps)
+        x_label = f"Added concentration ({addition.unit})"
+        if variable:
+            x_label = f"Added amount / aliquot volume ({addition.unit})"
+            y_label = "Volume-corrected signal"
+    else:
+        reg = calibration.linear_regression(concentrations, signals, through_origin)
     limits = calibration.detection_limits(reg)
     unknowns = []
     if assay is not None:
         for index, sample in enumerate(assay.samples, 1):
-            point, steps = calibrated_sample(sample, assay.unit, reg, limits, index, diagnostics)
+            values = [v - blank_signal for v in sample.readings]
+            sample_reg = reg
+            if internal:
+                values = calibration.signal_ratios(values, sample.is_readings, internal.blank)
+                # Pro Probe die Abszisse auf ihre IS-Konzentration skalieren.
+                # So bleiben LOQ, Konfidenzintervall und Gehalt in echten Einheiten.
+                sample_reg = calibration.linear_regression(
+                    [x * sample.is_concentration for x in concentrations], signals, through_origin
+                )
+                notes.append(f"Sample {index}: IS concentration {sample.is_concentration:g} {assay.unit}.")
+            point, steps = calibrated_sample(
+                sample.model_copy(update={"readings": values}), assay.unit, sample_reg,
+                calibration.detection_limits(sample_reg), index, diagnostics,
+            )
+            if internal:
+                point["concentration"] /= sample.is_concentration
             unknowns.append(point)
             notes.extend(steps)
 
     for signal in unknown_signals or []:
+        signal -= blank_signal
         u = calibration.interpolate(signal, reg)
         unknowns.append(u)
         line = (
@@ -2193,17 +2247,20 @@ def _calibration_figure(concentrations, signals, unknown_signals, substance, x_l
             f"R² = {reg['r_squared']:.5f}. Check the residuals and the fit against "
             "your method criteria before using the line for quantitation."
         )
-    if limits["lod"]:
-        unit = f" {assay.unit}" if assay is not None else ""
+    if limits["lod"] and standard_addition is None:
+        unit = " (ratio)" if internal else (f" {assay.unit}" if assay is not None else "")
         notes.append(
             f"Limit of detection ≈ {limits['lod']:.4g}{unit}, limit of quantitation "
             f"≈ {limits['loq']:.4g}{unit} (ICH Q2 estimate from the residual standard "
             f"deviation and the slope: {limits['formula']}). Validate these estimates "
             "with low-level standards before reporting results."
         )
-    notes.extend(limits["notes"])
+    if standard_addition is None:
+        notes.extend(limits["notes"])
 
-    title = f"Calibration curve: {substance}" if substance else "Calibration curve"
+    title = "Standard addition" if standard_addition is not None else "Calibration curve"
+    if substance:
+        title += f": {substance}"
     kwargs = {
         "regression": reg,
         "diagnostics": diagnostics,
@@ -3157,6 +3214,36 @@ def _fat_value_rows(
 
 
 @_tool()
+def calculate_lab(analysis: LabRequest) -> str:
+    """Analyze quantitative laboratory data and show the working with units.
+
+    Use analysis.method to select one procedure. Supply the corresponding
+    measured values in the units encoded by its fields.
+
+    - Stoichiometric direct and back titration, standardization, gravimetry,
+      ash, drying loss, Kjeldahl, alkalinity and water hardness.
+    - UV/Vis Beer-Lambert with molar absorptivity, two-component UV mixtures,
+      quantitative NMR (qNMR), polarimetry, Nernst, ion-selective electrodes,
+      coulometry and conductivity.
+    - HPLC or GC peak integration, area normalization, single-point external
+      or internal standards, resolution, efficiency and peak tailing.
+
+    Also supports titration endpoints (derivative, intersection, Gran),
+    kinetics and Arrhenius fits, partition and extraction, solubility product,
+    gas volumetry, calorimetry, colligative properties, density, pycnometry,
+    viscosity, replicate statistics, t-tests, Grubbs, control limits and
+    uncertainty propagation.
+
+    Not this tool for: a measured series of calibration standards or standard
+    addition (use generate_calibration_curve), a monograph titration factor,
+    specific absorbance A(1%,1cm), fat values or Karl Fischer (use calculate_content).
+    """
+    from chempane.calculator.lab import evaluate
+
+    return evaluate(analysis)
+
+
+@_tool()
 def calculate_content(
     method: ContentMethod,
     weights_mg: list[float],
@@ -3177,9 +3264,8 @@ def calculate_content(
 ) -> str:
     """Work out a content determination the way a lab report wants it.
 
-    Runs the chain in protocol order: content per measurement → Grubbs
-    outlier check → mean and spread → t-test against the declared content,
-    each step with formula, substituted numbers and result.
+    Shows content per measurement, Grubbs check, mean, spread and
+    t-test against declared content with formulas and working.
 
     Methods — content of a substance:
 
@@ -3199,13 +3285,13 @@ def calculate_content(
 
     weights_mg is ALWAYS mg, also for fat values.
 
-    Not this tool for: preparing or diluting a solution (use
-    calculate_solution); drawing the titration curve (use
+    Not this tool for: stoichiometric titration or molar absorptivity (use
+    calculate_lab), dilution (calculate_solution), titration curves (use
     generate_titration_curve); quantifying against a measured series of
     standards (use generate_calibration_curve — this one needs none).
 
     Args:
-        method: One of the seven above.
+        method: One of the methods above.
         weights_mg: Weighed portions, mg, one per measurement.
         measurements: mL titrant or absorbance, order of weights_mg.
         factor_mg_per_ml: Titration factor from the monograph.

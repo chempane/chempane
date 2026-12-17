@@ -543,6 +543,7 @@ GEHOSTET_OHNE_NETZ = {
     "generate_dose_response": [{"ec50": 10, "antagonist_concentration": 100, "antagonist_kb": 10, "drug": _TEXT}],
     "calculate_solution": [{"topic": "weigh_in", "substance": "NaOH", "concentration": 0.1, "volume_ml": 250},
                            {"topic": "molar_mass", "substance": "CuSO4·5H2O"}],
+    "calculate_lab": [{"analysis": {"method": "area_percent", "areas": [30, 70], "response_factors": [1, 2]}}],
     "calculate_content": [{"method": "titration", "weights_mg": [100, 101, 99], "measurements": [5.6, 5.7, 5.5],
                            "factor_mg_per_ml": 18.02}],
     "calculate_pharmacokinetics": [{"topic": "oral", "dose_mg": 500, "vd_l": 40, "half_life_h": 6, "ka_per_h": 1.2}],

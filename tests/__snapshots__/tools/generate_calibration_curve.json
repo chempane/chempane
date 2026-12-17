@@ -5,7 +5,7 @@
     "openWorldHint": false,
     "readOnlyHint": false
   },
-  "description": "Draw a calibration line and read unknown samples off it.\n\nLeast-squares fit with equation, R², extrapolation warnings and LOD/LOQ\n(ICH Q2 estimates from residual scatter and absolute slope). Use assay for\nmeasured standards plus replicate readings, serial dilution, original\nconcentration or content by mass. Each preparation plots one mean.\nA reading outside the range or below estimated LOQ blocks content.\n\nNot this tool for: content from a monograph method with a known\nA(1%,1cm) or titration factor — that is calculate_content, which needs no\ncalibration series. Use this one when YOU measured a series of standards.\n\nArgs:\n    concentrations: The standards, in whatever unit you report in.\n    signals: Measured signal per standard — absorbance, peak area,\n        same length and order as concentrations.\n    unknown_signals: Individual readings without preparation. Omit for assay.\n    assay: Standard unit and samples (20 readings total). Per sample:\n        readings are repeats of one solution, dilution_factors are successive\n        final/aliquot ratios (e.g. [2, 5] for tenfold, omit if undiluted).\n        stock_ml is original final volume in mL, sample_mg the mass dissolved\n        for % and mg/g, tablets the number of whole tablets dissolved for\n        mg/tablet. Omit tablets for a powder aliquot. Leave x_label\n        at default. For recovery give reference, or spike_added and unspiked,\n        as final measured-solution concentrations in the standard unit.\n    diagnostics: Plot residuals and estimate approximate 95% confidence\n        intervals for inverse calibration, treating preparation as exact.\n    substance: Display name for the title (localizable).\n    x_label: Axis label for the concentration, with its unit.\n    y_label: Axis label for the signal.\n    through_origin: Force the line through zero. Only when the method is\n        known to have no blank — otherwise it hides a systematic error.",
+  "description": "Draw a calibration line and read unknown samples off it.\n\nLeast squares on the server for measured standards, including HPLC/GC areas.\nExternal or internal standard, blank correction, standard addition.\nReports R², extrapolation and ICH Q2 LOD/LOQ estimates where applicable.\nA reading outside the range or below estimated LOQ blocks assay content.\n\nNot this tool for: known titration factor or specific absorbance without a\nstandard series (use calculate_content), or single-point methods (use calculate_lab).\n\nArgs:\n    concentrations: Analyte concentrations, at least three points.\n    signals: Paired raw signals. Subtract blank_signal from all readings.\n    unknown_signals: Separate samples without preparation. Omit for assay.\n    assay: Standard unit and samples (20 readings total). Group repeats in\n        readings. dilution_factors are final/aliquot ratios. stock_ml is\n        original solution volume, sample_mg gives % and mg/g, tablets gives\n        mg/tablet for whole tablets. For recovery give reference or both\n        spike_added and unspiked in measured-solution units.\n        For internal standard (IS) give assay.internal_standard concentrations,\n        signals and optional IS blank, then is_concentration and paired\n        is_readings per sample. Fits signal ratio vs concentration ratio.\n    standard_addition: One sample, equal aliquots. concentrations are added\n        levels at final volume including zero. Give unit, aliquot_ml, final_ml\n        (one or per point) and optional prior dilution_factor. No assay,\n        unknown_signals or through_origin.\n    diagnostics: Residual plot and approximate 95% inverse intervals for\n        ordinary samples (calibration only).\n    through_origin: Only with a known zero intercept.\n    x_label: Leave at default with assay or standard addition.",
   "inputSchema": {
     "$defs": {
       "AssaySample": {
@@ -20,6 +20,36 @@
             "maxItems": 10,
             "title": "Dilution Factors",
             "type": "array"
+          },
+          "is_concentration": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Is Concentration"
+          },
+          "is_readings": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 20,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Is Readings"
           },
           "readings": {
             "items": {
@@ -120,6 +150,17 @@
         "additionalProperties": false,
         "description": "Standard concentration unit and separate sample preparations.",
         "properties": {
+          "internal_standard": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/InternalStandard"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "samples": {
             "items": {
               "$ref": "#/$defs/AssaySample"
@@ -147,6 +188,90 @@
         ],
         "title": "CalibrationAssay",
         "type": "object"
+      },
+      "InternalStandard": {
+        "additionalProperties": false,
+        "description": "Internal-standard levels and responses paired with each calibration point.",
+        "properties": {
+          "blank": {
+            "default": 0,
+            "title": "Blank",
+            "type": "number"
+          },
+          "concentrations": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            "title": "Concentrations",
+            "type": "array"
+          },
+          "signals": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Signals",
+            "type": "array"
+          }
+        },
+        "required": [
+          "concentrations",
+          "signals"
+        ],
+        "title": "InternalStandard",
+        "type": "object"
+      },
+      "StandardAddition": {
+        "additionalProperties": false,
+        "description": "Equal aliquots, added concentrations at final volume, one final volume or one per point.",
+        "properties": {
+          "aliquot_ml": {
+            "exclusiveMinimum": 0,
+            "title": "Aliquot Ml",
+            "type": "number"
+          },
+          "dilution_factor": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Dilution Factor",
+            "type": "number"
+          },
+          "final_ml": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              }
+            ],
+            "title": "Final Ml"
+          },
+          "unit": {
+            "enum": [
+              "mg/L",
+              "µg/mL",
+              "ug/mL",
+              "mg/mL",
+              "g/L",
+              "mol/L",
+              "mmol/L",
+              "µmol/L"
+            ],
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "unit",
+          "aliquot_ml",
+          "final_ml"
+        ],
+        "title": "StandardAddition",
+        "type": "object"
       }
     },
     "properties": {
@@ -160,6 +285,11 @@
           }
         ],
         "default": null
+      },
+      "blank_signal": {
+        "default": 0,
+        "title": "Blank Signal",
+        "type": "number"
       },
       "concentrations": {
         "items": {
@@ -179,6 +309,17 @@
         },
         "title": "Signals",
         "type": "array"
+      },
+      "standard_addition": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/StandardAddition"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
       },
       "substance": {
         "default": "",

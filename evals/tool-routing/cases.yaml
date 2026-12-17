@@ -507,12 +507,36 @@ cases:
     forbidden: [calculate_content, calculate_ph]
     why: Einwaage vor dem Versuch, keine Gehaltsbestimmung.
 
+  - id: lab-area
+    prompt: "HPLC-Flächen 30 und 70, relative Responsefaktoren 1 und 2. Berechne die korrigierten Flächenprozente."
+    expect: calculate_lab
+    forbidden: [calculate_content, generate_calibration_curve]
+    why: Flächennormierung ohne Standardreihe.
+
+  - id: lab-stats
+    prompt: "Welch t-test for independent samples [1,2,3] and [5,7,9]."
+    expect: calculate_lab
+    forbidden: [calculate_content]
+    why: Freie Messreihen ohne Gehaltsbestimmung.
+
+  - id: lab-extraction
+    prompt: "Wie viel von 20 mg in 100 mL Wasser extrahiere ich mit zweimal 25 mL organischer Phase bei D=4?"
+    expect: calculate_lab
+    forbidden: [calculate_solution]
+    why: Verteilung zwischen Phasen.
+
+  - id: calibration-addition
+    prompt: "Standardaddition mit 5 mL Probe auf 25 mL, Zusatz 0, 2, 4 mg/L im Endvolumen, Signale 6, 10, 14. Zeige den Achsenschnitt."
+    expect: generate_calibration_curve
+    forbidden: [calculate_lab, calculate_content]
+    why: Ausgleichsgerade einer Aufstockungsreihe.
+
   - id: calc-content
     prompt: >
       Gehaltsbestimmung per Titration: Einwaagen 250,3 / 249,8 / 251,1 mg,
       Verbrauch 24,9 / 24,8 / 25,1 mL, Faktor 10,02 mg/mL
     expect: calculate_content
-    forbidden: [calculate_solution, generate_calibration_curve]
+    forbidden: [calculate_solution, generate_calibration_curve, calculate_lab]
     why: >
       Monographie-Faktor statt gemessener Standardreihe — die Abgrenzung
       gegen die Kalibriergerade.
@@ -522,7 +546,7 @@ cases:
       Kalibriergerade aus 5 Standards (0,2/0,4/0,6/0,8/1,0 mg/mL, Absorptionen
       0,21/0,40/0,62/0,79/1,01) und daraus meine Probe mit A=0,55 ablesen
     expect: generate_calibration_curve
-    forbidden: [calculate_content]
+    forbidden: [calculate_content, calculate_lab]
     why: Gegenrichtung zu calc-content.
 
   - id: calibration-assay

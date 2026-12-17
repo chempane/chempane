@@ -28,16 +28,17 @@ PHARMA = {
     "display_name": "chempane pharma (unofficial)",
     "description": (
         "Pharmacy add-on to chempane: calculators for solutions, content "
-        "determination and pharmacokinetics, plus calibration, pharmacology and "
+        "determination, laboratory analysis and pharmacokinetics, plus calibration, pharmacology and "
         "substrate-scope figures as PNG/SVG files with an interactive panel."
     ),
     "long_description": (
-        "The second connector of chempane. It adds 7 tools to the default "
+        "The second connector of chempane. It adds 8 tools to the default "
         "chempane extension and repeats none of them: the substrate-scope figure "
         "(generate_scope_table), the calibration curve with LOD/LOQ "
         "(generate_calibration_curve), plasma-concentration and dose-response curves "
         "(generate_pk_curve, generate_dose_response), and calculators for solutions "
-        "(calculate_solution), content determination per Ph. Eur. (calculate_content) "
+        "(calculate_solution), content determination per Ph. Eur. (calculate_content), "
+        "quantitative laboratory analysis (calculate_lab) "
         "and pharmacokinetics (calculate_pharmacokinetics). Structures, reactions, "
         "spectra, pH and Anki decks come from the default extension — enable both; "
         "together they offer every tool, and they share one installation. The bundle "

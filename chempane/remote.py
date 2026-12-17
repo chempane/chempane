@@ -40,6 +40,7 @@ from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, R
 from starlette.routing import Route
 
 from chempane import remote_budget
+from chempane.calculator.lab import LabRequest
 from chempane.generator import generate_2d
 from chempane.payloads import (
     CalibrationAssay,
@@ -50,6 +51,7 @@ from chempane.payloads import (
     ReactionPayload,
     SpectrumPayload,
     SpectrumPeak,
+    StandardAddition,
     TlcLane,
     TlcPayload,
 )
@@ -92,6 +94,7 @@ from chempane.server import (
     _user_facing_errors,
     _view_drawing,
     calculate_content,
+    calculate_lab,
     calculate_ph,
     calculate_pharmacokinetics,
     calculate_solution,
@@ -171,6 +174,7 @@ REMOTE_TOOL_NAMES = (
     "calculate_solution",
     "calculate_content",
     "calculate_pharmacokinetics",
+    "calculate_lab",
 )
 
 _REMOTE_INSTRUCTIONS = """\
@@ -931,47 +935,53 @@ def remote_generate_calibration_curve(
     through_origin: bool = False,
     assay: CalibrationAssay | None = None,
     diagnostics: bool = False,
+    blank_signal: float = 0,
+    standard_addition: StandardAddition | None = None,
 ) -> RemotePlotPayload:
     """Draw a calibration line and read unknown samples off it.
 
-    Least-squares fit on the server with equation, R², extrapolation warnings and LOD/LOQ
-    (ICH Q2 estimates from residual scatter and absolute slope). Use assay for
-    measured standards plus replicate readings, serial dilution, original
-    concentration or content by mass. Each preparation plots one mean.
-    A reading outside the range or below estimated LOQ blocks content.
+    Least squares on the server for measured standards, including HPLC/GC areas.
+    External or internal standard, blank correction, standard addition.
+    Reports R², extrapolation and ICH Q2 LOD/LOQ estimates where applicable.
+    A reading outside the range or below estimated LOQ blocks assay content.
 
-    Not this tool for: a content from a monograph method with a known A(1%,1cm)
-    or titration factor, which needs no series of standards.
-
-    At most 20 standards and 20 unknown signals.
+    Not this tool for: known titration factor, specific absorbance or
+    single-point methods without a calibration series.
 
     Args:
-        concentrations: The standards, in the unit you report in.
-        signals: Measured signal per standard, same length and order.
-        unknown_signals: Individual readings without preparation. Omit for assay.
-        assay: Standard unit and samples (20 readings total). Per sample:
-            readings are repeats of one solution, dilution_factors are successive
-            final/aliquot ratios (e.g. [2, 5] for tenfold, omit if undiluted).
-            stock_ml is original final volume in mL, sample_mg the mass dissolved
-            for % and mg/g, tablets the number of whole tablets dissolved for
-            mg/tablet. Omit tablets for a powder aliquot. Leave x_label
-            at default. For recovery give reference, or spike_added and unspiked,
-            as final measured-solution concentrations in the standard unit.
-        diagnostics: Plot residuals and estimate approximate 95% confidence
-            intervals for inverse calibration, treating preparation as exact.
-        substance: Display name (max 120 chars).
-        x_label: Axis label for the concentration, with unit (max 40 chars).
-        y_label: Axis label for the signal (max 40 chars).
-        through_origin: Force the line through zero (only for a method without blank).
+        concentrations: Analyte concentrations, at least three points.
+        signals: Paired raw signals. Subtract blank_signal from all readings.
+        unknown_signals: Separate samples without preparation. Omit for assay.
+        assay: Standard unit and samples (20 readings total). Group repeats in
+            readings. dilution_factors are final/aliquot ratios. stock_ml is
+            original solution volume, sample_mg gives % and mg/g, tablets gives
+            mg/tablet for whole tablets. For recovery give reference or both
+            spike_added and unspiked in measured-solution units.
+            For internal standard (IS) give assay.internal_standard concentrations,
+            signals and optional IS blank, then is_concentration and paired
+            is_readings per sample. Fits signal ratio vs concentration ratio.
+        standard_addition: One sample, equal aliquots. concentrations are added
+            levels at final volume including zero. Give unit, aliquot_ml, final_ml
+            (one or per point) and optional prior dilution_factor. No assay,
+            unknown_signals or through_origin.
+        diagnostics: Residual plot and approximate 95% inverse intervals for
+            ordinary samples (calibration only).
+        through_origin: Only with a known zero intercept.
+        x_label: Leave at default with assay or standard addition.
     """
     _check_series(concentrations, "concentrations", MAX_CALIBRATION_POINTS)
     _check_series(signals, "signals", MAX_CALIBRATION_POINTS)
     _check_series(unknown_signals, "unknown_signals", MAX_CALIBRATION_POINTS)
+    if standard_addition is not None:
+        addition = StandardAddition.model_validate(standard_addition)
+        if isinstance(addition.final_ml, list):
+            _check_series(addition.final_ml, "final_ml", MAX_CALIBRATION_POINTS)
     substance = _check_text(substance, "substance")
     x_label = _check_text(x_label, "x_label", MAX_SHORT_TEXT)
     y_label = _check_text(y_label, "y_label", MAX_SHORT_TEXT)
     payload, _ = _calibration_figure(
-        concentrations, signals, unknown_signals, substance, x_label, y_label, through_origin, assay, diagnostics
+        concentrations, signals, unknown_signals, substance, x_label, y_label, through_origin, assay, diagnostics,
+        blank_signal, standard_addition,
     )
     return _remote(RemotePlotPayload, payload)
 
@@ -1136,6 +1146,29 @@ def remote_calculate_solution(
     )
 
 
+def remote_calculate_lab(analysis: LabRequest) -> str:
+    """Analyze quantitative lab measurements on the server with formulas and units.
+
+    Select analysis.method. Enter measured values in the units of its fields.
+    Stoichiometric direct or back titration, standardization, gravimetry,
+    ash, drying loss, Kjeldahl, water hardness and alkalinity. UV/Vis molar
+    absorptivity and mixtures, qNMR, polarimetry, Nernst, ion-selective
+    electrodes, coulometry, conductivity. HPLC or GC peak integration,
+    area normalization, single-point external or internal standards,
+    resolution, plate count and tailing. No file uploads.
+
+    Also supports titration endpoints (derivative, intersection, Gran),
+    kinetics and Arrhenius fits, partition and extraction, solubility product,
+    gas volumetry, calorimetry, colligative properties, density, pycnometry,
+    viscosity, replicate statistics, t-tests, Grubbs, control limits and
+    uncertainty propagation.
+
+    Not this tool for: calibration series, standard addition, monograph
+    titration factors, specific absorbance A(1%,1cm) or Karl Fischer.
+    """
+    return calculate_lab(analysis)
+
+
 def remote_calculate_content(
     method: ContentMethod,
     weights_mg: list[float],
@@ -1154,7 +1187,8 @@ def remote_calculate_content(
     titer_mg_per_ml: float = 0.0,
     known_acid_value: float = 0.0,
 ) -> str:
-    """Work out a content determination the way a lab report wants it.
+    """Calculate content with monograph factors or specific absorbance.
+    Excludes molar absorptivity and stoichiometric titration.
 
     Computed on the server in protocol order: content per measurement → Grubbs
     outlier check → mean and spread → t-test against the declared content,
@@ -1308,6 +1342,7 @@ _EXTRA_TOOLS = {
     "generate_pk_curve": (remote_generate_pk_curve, "Plot a concentration-time curve", False, True),
     "generate_dose_response": (remote_generate_dose_response, "Plot a dose-response curve", False, True),
     "calculate_solution": (remote_calculate_solution, "Calculate a solution", False, False),
+    "calculate_lab": (remote_calculate_lab, "Analyze quantitative lab measurements", False, False),
     "calculate_content": (remote_calculate_content, "Calculate a content", False, False),
     "calculate_pharmacokinetics": (remote_calculate_pharmacokinetics, "Calculate pharmacokinetics", False, False),
 }
@@ -1421,10 +1456,11 @@ _AREA_LINES = (
         },
     ),
     (
-        ("calculate_solution", "calculate_content"),
+        ("calculate_solution", "calculate_content", "calculate_lab"),
         "Bench calculations: {}.",
         {
             "calculate_solution": "weighing, dilution, mixing and yield with the working",
+            "calculate_lab": "quantitative lab measurements and analytical statistics",
             "calculate_content": "content determinations with outlier test and statistics",
         },
     ),
@@ -1871,10 +1907,11 @@ _RECEIVES = {
     "calculate_ph": (False, (), ("pKa values", "concentrations and volumes", "molar masses")),
     "generate_spectrum": (False, ("peak labels",), ("peak positions and intensities",)),
     "generate_tlc": (False, ("lane and spot names, mobile phase and detection method",), ("Rf values",)),
-    "generate_calibration_curve": (False, ("axis labels",), ("concentrations and measured signals", "units, dilution factors, stock volumes, sample masses, tablet counts, reference and spike concentrations")),
+    "generate_calibration_curve": (False, ("axis labels",), ("concentrations and measured signals", "units, dilution factors, volumes, sample masses, tablet counts, blank signals, reference, spike and internal standard values")),
     "generate_pk_curve": (False, (), ("doses and pharmacokinetic parameters",)),
     "generate_dose_response": (False, ("concentration units",), ("EC50 values and antagonist constants",)),
     "calculate_solution": (False, ("chemical formulas",), ("masses, concentrations and volumes",)),
+    "calculate_lab": (False, (), ("laboratory measurements, method settings and reference values",)),
     "calculate_content": (False, (), ("weighed amounts and measured values",)),
     "calculate_pharmacokinetics": (False, (), ("doses and pharmacokinetic parameters",)),
 }

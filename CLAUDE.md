@@ -88,8 +88,8 @@ One-time frontend setup: `cd chempane/ui && npm install && npx playwright instal
 `handshake.sh` sits **outside** the gate because its first run downloads the MCP
 Inspector. It is the only check that starts the server the way Claude Desktop
 does — the absolute command out of `claude_desktop_config.json` — and asserts
-the numbers the Python side predicts per registered connector (default MVP: 19 tools, 14 with a panel; pharma: 9, 4;
-full profile: 26 tools, 18 with a panel).
+the numbers the Python side predicts per registered connector (default MVP: 19 tools, 14 with a panel; pharma: 10, 4;
+full profile: 27 tools, 18 with a panel).
 The host test runs the panel in a sandboxed iframe against the real server. The Desktop check covers model routing and host-specific behavior.
 
 The gate is built against two failure modes that cost more than a real test
@@ -156,7 +156,7 @@ a tested promise in `tests/test_server_taxonomy.py`:
 | Draw | generate_molecule · compare_molecules · batch_generate · generate_reaction · generate_mechanism · generate_scope_table · generate_3d · generate_protein_or_antibody | structures and reactions |
 | Lab graphics | generate_spectrum · generate_tlc · generate_titration_curve · generate_species_distribution · generate_calibration_curve · generate_pk_curve · generate_dose_response · generate_energy_profile | measured data as a diagram |
 | Look up | lookup · lookup_molecule_data · predict_spectrum | facts about a substance, from a database or derived from its structure |
-| Calculate | calculate_solution · calculate_content · calculate_ph · calculate_pharmacokinetics | a number **and** the working behind it |
+| Calculate | calculate_solution · calculate_content · calculate_lab · calculate_ph · calculate_pharmacokinetics | a number **and** the working behind it |
 | Anki | export_anki_deck | flashcard decks |
 
 Outside the areas sit exactly two panel tools: `save_png`, the server half of the
@@ -176,7 +176,7 @@ calibration curve, → 20 for the spectrum prediction, → 21 for pharmacokineti
 tool search: 0 of 8 protein requests reached the server without one, → 25 for the internal
 `load_panel_part`, panel infrastructure like `save_png` rather than a candidate for requests, → 26 for
 `generate_energy_profile`: no other tool draws energy against reaction coordinate, and a parameter of
-`generate_mechanism` would be invisible to Desktop's name-only routing).
+`generate_mechanism` would be invisible to Desktop's name-only routing, → 27 for `calculate_lab`, which accepts raw laboratory measurements rather than a monograph factor).
 
 **Delimit in both directions.** The tool that fails to exclude a case is the
 one that wins it. `generate_titration_curve` therefore points at
@@ -356,8 +356,8 @@ proves the reassembled payload equals the original; `test:host` runs a 20-molecu
 (`tests/test_prompts.py`).
 
 **Hosted server (`chempane/remote.py`).** Without `CHEMPANE_REMOTE_TOOLS` it serves only `generate_molecule`, frozen
-in `tests/__snapshots__/remote/tools.json`; the switch (list or `all`) adds tools from `REMOTE_TOOL_NAMES` (16 with
-`generate_molecule`), frozen in `tools-all.json`; the rollout list of the public server, set in `fly.toml` (all except `generate_3d`, 15) is frozen in
+in `tests/__snapshots__/remote/tools.json`; the switch (list or `all`) adds tools from `REMOTE_TOOL_NAMES` (17 with
+`generate_molecule`), frozen in `tools-all.json`; the rollout list of the public server, set in `fly.toml` (all except `generate_3d`, 16) is frozen in
 `tools-ohne-3d.json`. The panel shows a tool-calling button only when the payload's `remoteTools` lists that tool
 (`ui/src/utils/remoteTools.js`). A new hosted tool needs its own description in `remote.py`, per-call limits whose
 largest case stays under 110,000 characters (refused above, never cut), a builder in `server.py` that writes no

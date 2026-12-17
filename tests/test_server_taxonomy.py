@@ -67,7 +67,7 @@ NACHSCHLAGEN = {"lookup", "lookup_molecule_data", "predict_spectrum"}
 # eine eigene Art Ausgabe, die weder Bild noch Datenblatt ist.
 RECHNEN = {
     "calculate_solution",
-    "calculate_content",
+    "calculate_content", "calculate_lab",
     "calculate_ph",
     "calculate_pharmacokinetics",
 }
@@ -146,8 +146,10 @@ def test_tool_count_stays_reviewable():
     gegen Reaktionskoordinate. Ein Parameter an `generate_mechanism` waere fuer
     „zeichne das Energiediagramm einer exothermen Reaktion“ unauffindbar — dort
     gibt es weder Substrate noch Mechanismus, nur Energieniveaus.
+    Am 17.12.2026 auf 27 für calculate_lab. Ein gemeinsames Werkzeug für
+    Messverfahren ohne Monographiefaktor, Einwaage oder Diagramm.
     """
-    assert len(_registered()) <= 26
+    assert len(_registered()) <= 27
 
 
 # --- Entfernte Tools --------------------------------------------------------
@@ -198,7 +200,8 @@ NEEDS_DELIMITATION = {
     "lookup": ("lookup_molecule_data", "generate_molecule", "predict_spectrum"),
     "lookup_molecule_data": ("lookup", "generate_molecule"),
     "calculate_solution": ("calculate_content",),
-    "calculate_content": ("calculate_solution",),
+    "calculate_content": ("calculate_solution", "calculate_lab"),
+    "calculate_lab": ("calculate_content", "generate_calibration_curve"),
     "calculate_ph": ("generate_titration_curve",),
     # Gegenrichtung: Ohne sie faengt das Zeichen-Tool die Rechenfrage ab —
     # dieselbe Konstellation wie beim Aspirin-Fehlgriff.
@@ -206,7 +209,7 @@ NEEDS_DELIMITATION = {
     "generate_species_distribution": ("calculate_ph", "generate_dose_response"),
     # Beide machen aus einem Signal einen Gehalt — die eine ueber eine
     # gemessene Reihe, die andere ueber die Monographie-Konstante.
-    "generate_calibration_curve": ("calculate_content",),
+    "generate_calibration_curve": ("calculate_content", "calculate_lab"),
     # Pharmakokinetik rechnet; weder Loesungen ansetzen noch pH/Ionisierung
     "calculate_pharmacokinetics": ("calculate_solution", "calculate_ph", "generate_pk_curve"),
     # Gegenrichtung zu den Zahlen: Kurve zeichnen, nicht rechnen
