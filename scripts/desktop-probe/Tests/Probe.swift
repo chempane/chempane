@@ -8,14 +8,14 @@ let claudeID = "com.anthropic.claudefordesktop"
 let toolNamen = [
   "generate_molecule", "compare_molecules", "batch_generate", "generate_reaction",
   "generate_mechanism", "generate_3d", "generate_protein_or_antibody", "lookup_molecule_data",
-  "generate_spectrum", "generate_tlc", "generate_titration_curve",
+  "generate_spectrum", "generate_tlc", "generate_titration_curve", "generate_energy_profile",
   "generate_species_distribution", "export_anki_deck",
   "lookup", "predict_spectrum", "calculate_ph", "save_png", "load_panel_part",
 ] + pharmaTools
 /// Tools, die nur der zweite Konnektor `chempane-pharma` liefert (Profil pharma, seit 16.11.2026).
 let pharmaTools = [
   "generate_scope_table", "generate_calibration_curve", "generate_pk_curve", "generate_dose_response",
-  "calculate_solution", "calculate_content", "calculate_pharmacokinetics",
+  "calculate_solution", "calculate_content", "calculate_pharmacokinetics", "calculate_lab",
 ]
 
 func ladeJSON(_ name: String) -> [String: Any] {
@@ -43,6 +43,7 @@ enum Zustand {
 
 class ProbeFall: XCTestCase {
   let app = XCUIApplication(bundleIdentifier: claudeID)
+  var hosted: Bool { ProcessInfo.processInfo.environment["PROBE_HOSTED"] == "1" }
   var tool = ""
   var zeilen: [[String: Any]] = []
   var start = Date()
@@ -54,6 +55,7 @@ class ProbeFall: XCTestCase {
   }
 
   override func tearDown() {
+    if testRun?.hasBeenSkipped == true { return }
     // Fehler, die XCTest außerhalb eines Checkpoints meldet (z. B. ein abgebrochener Klick), dürfen im
     // Bericht nicht fehlen: sonst wäre die Tabelle grün und der Test rot.
     let rote = zeilen.filter { ($0["status"] as? String) == "rot" }.count
@@ -161,7 +163,7 @@ class ProbeFall: XCTestCase {
   func konnektorCheckpoint() {
     checkpoint("Antwort kommt vom richtigen Konnektor") {
       let titel = server
-      let soll = pharmaTools.contains(tool) ? "chempane-pharma" : "chempane"
+      let soll = !hosted && pharmaTools.contains(tool) ? "chempane-pharma" : "chempane"
       // Die Gruppe heißt "<konnektor> embed" oder "<konnektor>: <Titel>".
       let ist = titel.components(separatedBy: CharacterSet(charactersIn: " :")).first ?? ""
       return (ist == soll, "soll \(soll), Gruppe „\(titel)“")
@@ -174,15 +176,21 @@ class ProbeFall: XCTestCase {
   }
 
   var chat: XCUIElement { app.groups["Chat messages"].firstMatch }
-  /// Das Panel ist die WebView "MCP-UI Proxy" (Desktops Sandbox-Rahmen um unser iframe "Chem-MCP").
-  /// Die Gruppe darum taugt nicht als Anker: sie heißt mal "<server> embed", mal "<server>: <Titel>".
-  var panel: XCUIElement { chat.webViews["MCP-UI Proxy"].firstMatch }
-  var panelInhalt: XCUIElement { panel.webViews["Chem-MCP"].firstMatch }
+  // Seit Dezember 2026 ist die äußere WebView teils namenlos.
+  // Nur das tatsächlich geladene chempane-iframe ist ein Panel.
+  var panel: XCUIElement { chat.webViews["Chem-MCP"].firstMatch }
+  var panelInhalt: XCUIElement { panel }
   /// Name des Konnektors, der geantwortet hat (steht im Tool-Kopf vor dem Toolnamen).
   /// Bevorzugt die Gruppe um unser iframe „Chem-MCP“, damit ein zusätzliches Host-Widget (z. B. visualize)
   /// im selben Chat nicht als Konnektor unseres Panels gelesen wird.
   var server: String {
-    let mitInhalt = chat.groups.containing(.webView, identifier: "Chem-MCP").allElementsBoundByIndex
+    let gruppen = chat.groups.containing(.webView, identifier: "Chem-MCP").allElementsBoundByIndex
+    // Neuer Kopf: Name und Tool stehen direkt über dem iframe in derselben Karte.
+    for gruppe in gruppen.reversed() where gruppe.buttons["View request/response"].exists {
+      let kopf = gruppe.staticTexts.matching(NSPredicate(format: "value IN %@", ["chempane", "chempane-pharma"]))
+      if kopf.count == 1, let name = kopf.firstMatch.value as? String { return name }
+    }
+    let mitInhalt = gruppen
       .last { !$0.title.isEmpty && !$0.title.hasPrefix("Message ") }
     if let t = mitInhalt?.title { return t }
     let g = chat.groups.containing(.webView, identifier: "MCP-UI Proxy").allElementsBoundByIndex

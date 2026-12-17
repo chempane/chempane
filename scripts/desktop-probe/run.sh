@@ -11,6 +11,21 @@ STUFE="${1:-}"; shift || true
 # Ein explizites --modell überschreibt den Standard.
 MODELL=""; [ "$STUFE" = A ] && MODELL="Opus 5.5"
 if [ "${1:-}" = "--modell" ]; then MODELL="$2"; shift 2; fi
+if [ "${PROBE_HOSTED:-0}" = 1 ]; then
+  # Lokale Einträge mit gleichem Namen würden die Herkunft unprüfbar machen.
+  python3 - <<'CHECK' || exit 3
+import json
+from pathlib import Path
+p = Path.home() / "Library/Application Support/Claude/claude_desktop_config.json"
+if p.exists() and {"chempane", "chempane-pharma"} & set(json.loads(p.read_bytes()).get("mcpServers") or {}):
+    raise SystemExit("Local chempane entries found. Cannot identify hosted results.")
+CHECK
+  if [ "$#" -eq 0 ]; then
+    set -- generate_molecule generate_reaction generate_energy_profile generate_titration_curve \
+      generate_species_distribution generate_spectrum generate_tlc generate_calibration_curve \
+      generate_pk_curve generate_dose_response
+  fi
+fi
 TOOLS=("$@"); TOOL="${TOOLS[*]:-}"; TOOL="${TOOL// /+}"
 case "$STUFE" in A|B) ;; *) echo "usage: run.sh A|B [tool …]" >&2; exit 2;; esac
 HIER="$(cd "$(dirname "$0")" && pwd)"
@@ -60,7 +75,7 @@ if [ ${#TOOLS[@]} -eq 0 ]; then NUR=(-only-testing:"DesktopProbeUITests/Stufe$ST
 else for t in "${TOOLS[@]}"; do NUR+=(-only-testing:"DesktopProbeUITests/Stufe$STUFE/test_$t"); done; fi
 open -a Claude; sleep 2
 T0=$(date +%s)
-TEST_RUNNER_PROBE_MODELL="$MODELL" TEST_RUNNER_PROBE_ALLOW_UNOFFICIAL="${PROBE_ALLOW_UNOFFICIAL:-0}" xcodebuild test -project DesktopProbe.xcodeproj -scheme DesktopProbe -destination 'platform=macOS' \
+TEST_RUNNER_PROBE_HOSTED="${PROBE_HOSTED:-0}" TEST_RUNNER_PROBE_MODELL="$MODELL" TEST_RUNNER_PROBE_ALLOW_UNOFFICIAL="${PROBE_ALLOW_UNOFFICIAL:-0}" xcodebuild test -project DesktopProbe.xcodeproj -scheme DesktopProbe -destination 'platform=macOS' \
   "${NUR[@]}" -resultBundlePath "$OUT/ergebnis.xcresult" > "$OUT/xcodebuild.log" 2>&1
 RC=$?
 T1=$(date +%s)
@@ -68,4 +83,5 @@ xcrun xcresulttool export attachments --path "$OUT/ergebnis.xcresult" --output-p
 python3 "$HIER/bericht.py" "$OUT" "$STUFE" "$((T1 - T0))"
 BRC=$?
 echo "xcodebuild rc=$RC · Ordner: $OUT"
+[ "$RC" -eq 0 ] || exit "$RC"
 exit $BRC

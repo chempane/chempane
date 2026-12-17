@@ -9,8 +9,25 @@ scripts/desktop-probe/run.sh B            # Checkpoints am vorhandenen Chat, kei
 scripts/desktop-probe/run.sh B generate_molecule generate_3d   # einzelne Tools
 ```
 
+Für den gehosteten Connector die zehn Panel-Werkzeuge explizit auswählen.
+Die sechs Textwerkzeuge liefern keine WebView. Für den Test nur den gehosteten
+Connector verwenden. Ein gleichnamiger lokaler Server macht die Zuordnung unsicher.
+
+```bash
+tools=(generate_molecule generate_reaction generate_energy_profile generate_titration_curve
+       generate_species_distribution generate_spectrum generate_tlc generate_calibration_curve
+       generate_pk_curve generate_dose_response)
+PROBE_HOSTED=1 scripts/desktop-probe/run.sh A "${tools[@]}"
+PROBE_HOSTED=1 scripts/desktop-probe/run.sh B "${tools[@]}"
+```
+
+Der Schalter erwartet auch bei den Pharmakologie-Kurven und der Kalibrierung
+den Connector `chempane`. Für Molekül und Reaktion gelten die gehosteten Knöpfe
+aus `checkpoints.json`. Die Probe prüft den verbundenen Server. Vor dem Deploy
+zeigt sie die bisherige Version.
+
 Braucht Xcode (gemessen mit 27.2), `xcodegen` und ein laufendes Claude Desktop mit dem
-chemdraw-Konnektor. Während des Laufs gehört der Bildschirm dem Test: Ein Wechsel in eine andere
+chempane-Konnektor. Während des Laufs gehört der Bildschirm dem Test: Ein Wechsel in eine andere
 App macht Checkpoints rot. Für gemeinsam genutzte Rechner mit dem Lease-Werkzeug setzt man
 `CHEMDRAW_DESKTOP_LEASE_DIR` oder die lokale Git-Einstellung `chemdraw.desktopLeaseDir` auf das
 gemeinsame Arbeitsverzeichnis. `run.sh` hält die Lease `claude-desktop` für die Laufzeit.
@@ -44,8 +61,8 @@ in beiden Stufen, die Schritte in `checkpoints.json`.
 
 - **Über Bedienungshilfen-Namen suchen, nicht über sichtbaren Text.** Der Knopf mit der Aufschrift
   „Export PNG“ heißt „Export as PNG“. Die Namen stehen im Elementbaum (`baeume/`), nicht im Bild.
-- **Panel-Anker ist die WebView `MCP-UI Proxy`** im Chat. Die Gruppe darum heißt mal
-  `<server> embed`, mal `<server>: <Titel>`.
+- **Panel-Anker ist die WebView `Chem-MCP`** im Chat. Der äußere Rahmen
+  `MCP-UI Proxy` ist in neueren Desktop-Versionen teilweise namenlos.
 - **Neuer Chat über das Menü** (File > New Chat), danach prüfen, dass der alte Chat weg ist. Das
   Antwortfeld eines offenen Chats trägt denselben Namen wie das Eingabefeld eines neuen; ohne die
   Prüfung landet der Prompt im alten Chat und der Lauf ist falsch grün.

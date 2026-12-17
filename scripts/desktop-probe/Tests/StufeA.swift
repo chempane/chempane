@@ -28,6 +28,7 @@ final class StufeA: ProbeFall {
 
   func lauf(_ name: String) {
     tool = name
+    Zustand.merken(name, [:])
     let faelle = ladeJSON("panel-beispiele"), extra = ladeJSON("checkpoints")
     let prompt = ((faelle[name] as? [String: Any])?["prompt"] as? String)
       ?? ((extra[name] as? [String: Any])?["prompt"] as? String) ?? ""
@@ -45,6 +46,7 @@ final class StufeA: ProbeFall {
       let feld = app.textViews["Write your prompt to Claude"].firstMatch
       guard feld.waitForExistence(timeout: 10) else { return (false, nutzungsgrenze ? "Desktop an der Nutzungsgrenze – keine Messung" : "Eingabefeld fehlt") }
       modell = waehleModell()
+      guard feld.waitForExistence(timeout: 5) else { return (false, "Eingabefeld nach Modellwahl fehlt") }
       feld.click()
       feld.typeText(prompt)
       feld.typeKey(.return, modifierFlags: [])
@@ -96,6 +98,22 @@ final class StufeA: ProbeFall {
           Thread.sleep(forTimeInterval: 1.0); continue
         } else { dialogSeit = nil }
         if kopf.count > 0 { gerufen = (kopf.firstMatch.value as? String) ?? ""; return (true, gerufen) }
+        // Der Custom-Connector nennt das Werkzeug im Infomenü der App-Karte.
+        let info = chat.popUpButtons.matching(NSPredicate(format: "title ENDSWITH ', about this app'")).firstMatch
+        if info.exists {
+          let titel = info.title.replacingOccurrences(of: "Custom ", with: "")
+            .replacingOccurrences(of: ", about this app", with: "").lowercased()
+          if let name = toolNamen.first(where: { $0.replacingOccurrences(of: "_", with: " ") == titel }) {
+            gerufen = name
+            return (true, name)
+          }
+        }
+        // Desktop zeigt lokale Aufrufe auch als „Chempane: Generate molecule“.
+        let lokal = chat.buttons.matching(NSPredicate(format: "title BEGINSWITH[c] 'Chempane: ' OR title BEGINSWITH[c] 'Chempane-pharma: '")).firstMatch
+        if lokal.exists, let titel = lokal.title.components(separatedBy: ": ").last {
+          let name = titel.lowercased().replacingOccurrences(of: " ", with: "_")
+          if toolNamen.contains(name) { gerufen = name; return (true, name) }
+        }
         // Antwort da, Streaming-Gruppe weg und 6 s lang kein Tool-Kopf: das Modell hat kein Tool gerufen.
         if antwort.count > 0 && !strom.exists {
           if fertigSeit == nil { fertigSeit = Date() }
@@ -111,7 +129,7 @@ final class StufeA: ProbeFall {
 
     let da = checkpoint("Panel eingebettet") {
       let ok = panel.waitForExistence(timeout: 45)
-      return (ok, ok ? server : "keine WebView MCP-UI Proxy im Chat")
+      return (ok, ok ? server : "keine WebView Chem-MCP im Chat")
     }
     if da {
       konnektorCheckpoint()
@@ -137,6 +155,9 @@ final class StufeA: ProbeFall {
     checkpoint("Chat-Titel für Stufe B gemerkt") { (!titel.isEmpty, titel) }
   }
 
+  func test_generate_energy_profile() throws { try XCTSkipUnless(hosted); lauf("generate_energy_profile") }
+  func test_generate_pk_curve() throws { try XCTSkipUnless(hosted); lauf("generate_pk_curve") }
+  func test_generate_dose_response() throws { try XCTSkipUnless(hosted); lauf("generate_dose_response") }
   func test_generate_molecule() { lauf("generate_molecule") }
   func test_compare_molecules() { lauf("compare_molecules") }
   func test_batch_generate() { lauf("batch_generate") }

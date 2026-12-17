@@ -100,6 +100,44 @@
     "typ": "button",
     "beginnt": "Add a flashcard to the Anki deck"
    }
+  ],
+  "gehostet": [
+   {
+    "name": "Name Koffein",
+    "typ": "staticText",
+    "eines": [
+     "Koffein",
+     "Caffeine"
+    ]
+   },
+   {
+    "name": "Kein lokales Datenblatt",
+    "typ": "tab",
+    "titel": "Data",
+    "fehlt": true
+   },
+   {
+    "name": "Kein 3D im gehosteten Profil",
+    "typ": "checkBox",
+    "titel": "3D",
+    "fehlt": true
+   },
+   {
+    "name": "Kein lokaler Anki-Export",
+    "typ": "button",
+    "beginnt": "Add a flashcard to the Anki deck",
+    "fehlt": true
+   },
+   {
+    "name": "Lernreiter sichtbar",
+    "typ": "tab",
+    "titel": "Study"
+   },
+   {
+    "name": "Knopf Export as PNG vorhanden",
+    "typ": "button",
+    "titel": "Export as PNG"
+   }
   ]
  },
  "compare_molecules": {
@@ -227,12 +265,18 @@
    {
     "name": "Edukt acetic acid",
     "typ": "staticText",
-    "titel": "acetic acid"
+    "eines": [
+     "acetic acid",
+     "Essigsäure"
+    ]
    },
    {
     "name": "Produkt ethyl acetate",
     "typ": "staticText",
-    "titel": "ethyl acetate"
+    "eines": [
+     "ethyl acetate",
+     "Ethylacetat"
+    ]
    },
    {
     "name": "Bilanzvermerk balanced",
@@ -243,6 +287,44 @@
     "name": "Knopf Show the mechanism vorhanden",
     "typ": "button",
     "titel": "Show the mechanism"
+   },
+   {
+    "name": "Knopf Export as PNG vorhanden",
+    "typ": "button",
+    "titel": "Export as PNG"
+   }
+  ],
+  "gehostet": [
+   {
+    "name": "Reaktionsbild",
+    "typ": "image"
+   },
+   {
+    "name": "Edukt acetic acid",
+    "typ": "staticText",
+    "eines": [
+     "acetic acid",
+     "Essigsäure"
+    ]
+   },
+   {
+    "name": "Produkt ethyl acetate",
+    "typ": "staticText",
+    "eines": [
+     "ethyl acetate",
+     "Ethylacetat"
+    ]
+   },
+   {
+    "name": "Bilanzvermerk balanced",
+    "typ": "staticText",
+    "titel": "balanced"
+   },
+   {
+    "name": "Kein lokaler Mechanismus",
+    "typ": "button",
+    "titel": "Show the mechanism",
+    "fehlt": true
    },
    {
     "name": "Knopf Export as PNG vorhanden",
@@ -513,12 +595,22 @@
    {
     "name": "Bande Ester-C=O beschriftet",
     "typ": "staticText",
-    "titel": "Ester-C=O"
+    "eines": [
+     "Ester-C=O",
+     "C=O (Ester)",
+     "Ester C=O",
+     "C=O Ester"
+    ]
    },
    {
     "name": "Bande Säure-C=O beschriftet",
     "typ": "staticText",
-    "titel": "Säure-C=O"
+    "eines": [
+     "Säure-C=O",
+     "C=O (Säure)",
+     "Säure C=O",
+     "C=O Säure"
+    ]
    },
    {
     "name": "Knopf Explain this spectrum vorhanden",
@@ -600,12 +692,21 @@
    {
     "name": "Spezies neutral (Legende nennt die Säureform)",
     "typ": "staticText",
-    "eines": ["COOH", "HA", "(neutral)"]
+    "eines": [
+     "COOH",
+     "HA",
+     "(neutral)"
+    ]
    },
    {
     "name": "Spezies Anion (Legende nennt das Carboxylat)",
     "typ": "staticText",
-    "eines": ["COO⁻", "A⁻", "(Anion)", "COO-"]
+    "eines": [
+     "COO⁻",
+     "A⁻",
+     "(Anion)",
+     "COO-"
+    ]
    },
    {
     "name": "Knopf Export as PNG vorhanden",
@@ -658,5 +759,49 @@
     "titel": "Export as PNG"
    }
   ]
+ },
+ "generate_energy_profile": {
+  "schritte": [
+   {
+    "name": "Energy profile",
+    "typ": "staticText",
+    "enthaelt": "Energy profile"
+   },
+   {
+    "name": "Knopf Export as PNG vorhanden",
+    "typ": "button",
+    "titel": "Export as PNG"
+   }
+  ]
+ },
+ "generate_pk_curve": {
+  "schritte": [
+   {
+    "name": "Plasma concentration over time",
+    "typ": "staticText",
+    "enthaelt": "Plasma concentration over time"
+   },
+   {
+    "name": "Knopf Export as PNG vorhanden",
+    "typ": "button",
+    "titel": "Export as PNG"
+   }
+  ],
+  "prompt": "Zeichne die Plasmakonzentrationskurve nach 500 mg i.v., Verteilungsvolumen 40 L, Halbwertszeit 6 h."
+ },
+ "generate_dose_response": {
+  "schritte": [
+   {
+    "name": "Response over log concentration",
+    "typ": "staticText",
+    "enthaelt": "Response over log concentration"
+   },
+   {
+    "name": "Knopf Export as PNG vorhanden",
+    "typ": "button",
+    "titel": "Export as PNG"
+   }
+  ],
+  "prompt": "Zeichne die Dosis-Wirkungs-Kurve für EC50 10 nM und Hill-Koeffizient 1,2."
  }
 }

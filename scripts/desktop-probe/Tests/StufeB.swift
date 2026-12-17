@@ -140,12 +140,21 @@ final class StufeB: ProbeFall {
     guard checkpoint("Desktop im Vordergrund", { (nachVorn(), "") }) else { return }
 
     let offen = checkpoint("Chat geöffnet") {
-      if chatTitel == titel { return (true, "war schon offen") }
+      if chatTitel == titel {
+        app.menuBars.menuBarItems["File"].firstMatch.click()
+        let neu = app.menuItems["New Chat"].firstMatch
+        guard neu.waitForExistence(timeout: 5) else { return (false, "Menü File > New Chat fehlt") }
+        neu.click()
+        guard chat.waitForNonExistence(timeout: 10) else { return (false, "Chat blieb geöffnet") }
+      }
       // Öffnet ein Chat eine Dateivorschau oder ist das Fenster schmal, klappt Desktop die Seitenleiste ein.
       // Mit Statuszusatz heißt der Knopf z. B. „Show sidebar, Code, awaiting your input“.
       let zeigen = app.buttons.matching(NSPredicate(format: "title == 'Show sidebar' OR title BEGINSWITH 'Show sidebar,'")).firstMatch
       if zeigen.exists { zeigen.click() }
-      let eintrag = app.buttons.matching(NSPredicate(format: "title == %@ OR title == %@", titel, titel + " Unread response")).firstMatch
+      let eintrag = app.descendants(matching: .any).matching(NSPredicate(
+        format: "elementType IN %@ AND (title == %@ OR title == %@)",
+        [XCUIElement.ElementType.link.rawValue, XCUIElement.ElementType.button.rawValue], titel, titel + " Unread response"
+      )).firstMatch
       // Einträge unterhalb des sichtbaren Bereichs stehen mit 1 px Höhe im Baum; ein Klick ginge ins
       // Leere. Deshalb die Seitenleiste rollen, bis der Eintrag echte Höhe hat.
       let leiste = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.6))
@@ -184,7 +193,7 @@ final class StufeB: ProbeFall {
       let mitte = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
       var runden = 0
       while !ok && runden < 20 { mitte.scroll(byDeltaX: 0, deltaY: 300); runden += 1; ok = panel.waitForExistence(timeout: 1.5) }
-      return (ok, ok ? server + (runden > 0 ? " (nach \(runden)× Hochrollen)" : "") : "keine WebView MCP-UI Proxy im Chat")
+      return (ok, ok ? server + (runden > 0 ? " (nach \(runden)× Hochrollen)" : "") : "keine WebView Chem-MCP im Chat")
     }
     guard da else { return }
     konnektorCheckpoint()
@@ -197,11 +206,15 @@ final class StufeB: ProbeFall {
     }
     panelBild("B-start")
     gemerkt = [:]
-    for s in (plan["schritte"] as? [[String: Any]]) ?? [] { schritt(s) }
+    let pfad = hosted && plan["gehostet"] != nil ? "gehostet" : "schritte"
+    for s in (plan[pfad] as? [[String: Any]]) ?? [] { schritt(s) }
     let a = XCTAttachment(string: panel.debugDescription)
     a.name = "baum-B-\(name)-panel.txt"; a.lifetime = .keepAlways; add(a)
   }
 
+  func test_generate_energy_profile() throws { try XCTSkipUnless(hosted); lauf("generate_energy_profile") }
+  func test_generate_pk_curve() throws { try XCTSkipUnless(hosted); lauf("generate_pk_curve") }
+  func test_generate_dose_response() throws { try XCTSkipUnless(hosted); lauf("generate_dose_response") }
   func test_generate_molecule() { lauf("generate_molecule") }
   func test_compare_molecules() { lauf("compare_molecules") }
   func test_batch_generate() { lauf("batch_generate") }
