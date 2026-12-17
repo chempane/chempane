@@ -525,6 +525,96 @@ cases:
     forbidden: [calculate_solution]
     why: Verteilung zwischen Phasen.
 
+  - id: lab-method-fluorimetry
+    prompt: "Bei der Fluorimetrie hatten meine Standards mit 0, 1 und 2 mg/L die Intensitäten 6, 16 und 26. Meine fünffach verdünnte Probe gab 21. Wie viel mg/L waren es vor dem Verdünnen?"
+    expect: calculate_lab
+    forbidden: [generate_calibration_curve]
+    why: Fluoreszenz mit Rückrechnung der Verdünnung.
+
+  - id: lab-method-aas
+    prompt: "My copper AAS standards at 0, 2 and 4 mg/L gave absorbances of 0.01, 0.17 and 0.33. My unknown read 0.25. How much copper is in it in mg/L?"
+    expect: calculate_lab
+    forbidden: [generate_calibration_curve]
+    why: Kupfergehalt aus der Atomabsorption.
+
+  - id: lab-method-flame-photometry
+    prompt: "Im Flammenphotometer bekomme ich für 0, 5 und 10 mg/L Natrium die Emissionswerte 4, 24 und 44. Welchen Natriumgehalt in mg/L trage ich für die Probe mit 32 ein?"
+    expect: calculate_lab
+    forbidden: [generate_calibration_curve]
+    why: Natriumgehalt aus der Flammenemission.
+
+  - id: lab-method-quantitative-ir
+    prompt: "For quantitative IR I integrated the same band for all samples. My 0, 4 and 8 mg/L standards gave areas of 0, 0.24 and 0.48. What concentration corresponds to my unknown’s area of 0.30?"
+    expect: calculate_lab
+    forbidden: [generate_spectrum]
+    why: Auswertung einer integrierten IR-Bande.
+
+  - id: lab-method-uv-multicomponent
+    prompt: "Wie viel mol/L von A, B und C sind in meinem UV-Vis-Gemisch? Bei 240, 260 und 280 nm habe ich in der 1-cm-Küvette nach Blindwertabzug 0,18, 0,27 und 0,36 gemessen. Die ε-Werte in L/(mol cm) je Wellenlänge für A, B, C sind [100, 10, 20], [10, 100, 20] und [20, 20, 100]."
+    expect: calculate_lab
+    forbidden: [generate_spectrum]
+    why: Drei Komponenten aus einer Extinktionsmatrix.
+
+  - id: lab-method-derivative-spectroscopy
+    prompt: "My UV absorbances at 259, 260 and 261 nm were 0.31, 0.38 and 0.41. For my derivative spectroscopy lab, what are the first and second derivatives at 260 nm?"
+    expect: calculate_lab
+    forbidden: [generate_spectrum]
+    why: Lokale Ableitungen aus drei Messpunkten.
+
+  - id: lab-method-hplc
+    prompt: "Für die HPLC habe ich externe Standards mit 2, 4 und 6 mg/L gemessen, Peakflächen 198, 400 und 606. Meine zehnfach verdünnte Probe hat Fläche 350. Wie viel mg/L hatte die Stammlösung laut mittlerem Flächenfaktor?"
+    expect: calculate_lab
+    forbidden: [generate_calibration_curve]
+    why: HPLC mit externen Standards und Verdünnung.
+
+  - id: lab-method-gc
+    prompt: "In my GC run the 1, 2 and 4 mg/L standards gave analyte areas of 20, 80 and 160. The internal standard was 5 mg/L in every vial and its areas were 50, 100 and 100. My unknown gave 90 for the analyte and 75 for the internal standard. What’s its concentration using the mean relative response factor?"
+    expect: calculate_lab
+    forbidden: [generate_calibration_curve]
+    why: GC mit internem Standard und Flächenverhältnissen.
+
+  - id: lab-method-kovats-index
+    prompt: "Bei isothermer GC lag die Totzeit bei 0,5 min. n-Nonan kam bei 2,5 min, mein Peak bei 3,5 min und n-Decan bei 5,0 min. Welchen Kováts-Index bekomme ich?"
+    expect: calculate_lab
+    forbidden: [calculate_content]
+    why: Logarithmische Interpolation mit Totzeit.
+
+  - id: lab-method-linear-retention-index
+    prompt: "Our GC used a temperature ramp. The retention times were 4.2 min for n-decane, 5.1 min for my unknown and 6.2 min for n-undecane. What linear retention index should I report?"
+    expect: calculate_lab
+    forbidden: [calculate_content]
+    why: Lineare Interpolation im Temperaturprogramm.
+
+  - id: lab-method-system-suitability
+    prompt: "Für die Systemeignung der HPLC darf die relative Standardabweichung höchstens 1 % sein. Die Referenz hatte bei fünf Injektionen die Peakflächen 998, 1002, 1000, 995 und 1005. Bei 5 % Höhe war der Peak 0,40 min breit, davon 0,19 min vor dem Maximum (Symmetriegrenzen 0,8 bis 1,5). Das kritische Paar kam bei 3 und 4 min mit Breiten auf halber Höhe von 0,20 und 0,22 min (Rs mindestens 2). Sind alle drei Kriterien erfüllt?"
+    expect: calculate_lab
+    forbidden: [calculate_content]
+    why: Wiederholbarkeit der Referenzinjektionen.
+
+  - id: lab-method-optical-content
+    prompt: "Meine AAS-Standards mit 0, 1, 2 und 3 mg/L Zink hatten die Absorptionen 0,02, 0,11, 0,23 und 0,32. Die Probe lag bei 0,17. Ich brauche nur den Zinkgehalt der Probe in mg/L."
+    expect: calculate_lab
+    forbidden: [generate_calibration_curve]
+    why: Nur der Gehalt aus der AAS-Reihe.
+
+  - id: lab-method-optical-curve
+    prompt: "Meine AAS-Standards mit 0, 1, 2 und 3 mg/L Zink hatten die Absorptionen 0,02, 0,11, 0,23 und 0,32. Die Probe lag bei 0,17. Zeichne mir die Kalibriergerade mit R² und lies den Zinkgehalt der Probe ab."
+    expect: generate_calibration_curve
+    forbidden: [calculate_lab]
+    why: Gerade und R² zur selben AAS-Reihe.
+
+  - id: lab-method-hplc-factor
+    prompt: "My HPLC standards at 1, 2, 3 and 4 mg/L gave peak areas of 112, 208, 311 and 409. My sample area was 260. What is the sample concentration using the mean response factor (area divided by concentration)?"
+    expect: calculate_lab
+    forbidden: [generate_calibration_curve]
+    why: Mittelwert der einzelnen Flächenfaktoren.
+
+  - id: lab-method-hplc-curve
+    prompt: "My HPLC standards at 1, 2, 3 and 4 mg/L gave peak areas of 112, 208, 311 and 409. My sample area was 260. Fit a calibration line with a free intercept and use it to find the sample concentration."
+    expect: generate_calibration_curve
+    forbidden: [calculate_lab]
+    why: Freier Achsenabschnitt bei denselben HPLC-Daten.
+
   - id: calibration-addition
     prompt: "Standardaddition mit 5 mL Probe auf 25 mL, Zusatz 0, 2, 4 mg/L im Endvolumen, Signale 6, 10, 14. Zeige den Achsenschnitt."
     expect: generate_calibration_curve
