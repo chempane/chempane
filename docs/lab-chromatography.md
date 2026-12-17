@@ -112,7 +112,8 @@ Measure both distances at 5% of the baseline-corrected peak height. Divide the f
 Use blank-corrected areas at three or more distinct positive concentrations.
 These methods average individual factors with equal weights, assuming a
 proportional response. Review factor RSD against your procedure before using
-the concentration. See [EPA 8000D, section 11.5](https://www.epa.gov/sites/production/files/2015-12/documents/8000d.pdf).
+the concentration. A vial concentration outside the range of the standards is
+rejected. Adjust the dilution or the standards. See [EPA 8000D, section 11.5](https://www.epa.gov/sites/production/files/2015-12/documents/8000d.pdf).
 Use `generate_calibration_curve` for regression with a free intercept.
 
 ### HPLC with external standards

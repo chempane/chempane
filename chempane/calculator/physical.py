@@ -5,6 +5,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from chempane.calculator.schema import without_titles
+
 Positive = Annotated[float, Field(ge=1e-12, le=1e12)]
 Nonnegative = Annotated[float, Field(ge=0, le=1e12)]
 Celsius = Annotated[float, Field(gt=-273.15, le=1e6)]
@@ -13,7 +15,7 @@ R = 8.31446261815324  # kPa L / (mol K)
 
 
 class _PhysicalInput(BaseModel):
-    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False, json_schema_extra=without_titles)
 
 
 class Partition(_PhysicalInput):

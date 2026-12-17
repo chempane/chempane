@@ -6,6 +6,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from chempane.calculator.schema import without_titles
+
 _Positive = Annotated[float, Field(ge=1e-20, le=1e30)]
 _Axis = Annotated[float, Field(ge=0, le=1e12)]
 _Signal = Annotated[float, Field(ge=-1e15, le=1e15)]
@@ -13,7 +15,7 @@ _Window = Annotated[list[_Axis], Field(min_length=2, max_length=2)]
 
 
 class _Series(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False, json_schema_extra=without_titles)
 
 
 class _Titration(_Series):

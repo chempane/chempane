@@ -137,3 +137,34 @@ def test_uv_blank_noise_at_uninformative_wavelength():
     result = calculate_lab(q | dict(epsilon_l_mol_cm=q["epsilon_l_mol_cm"] + [[0, 0, 0]],
                                     absorbances=q["absorbances"] + [-.002]))
     assert "0.001, 0.002, 0.003 mol/L" in result and "residual norm = 0.002" in result
+
+
+@pytest.mark.parametrize("method, change", [
+    ("hplc", dict(sample_area=60)), ("hplc", dict(sample_area=5)),
+    ("gc", dict(sample_area=120)), ("gc", dict(sample_area=10)),
+])
+def test_response_factor_outside_standards(method, change):
+    from chempane.server import calculate_lab
+    with pytest.raises(ValueError, match="outside the calibrated range"):
+        calculate_lab(_example(method) | change)
+
+
+def test_response_factor_at_range_limits():
+    from chempane.server import calculate_lab
+    q = dict(method="hplc", standards_mg_l=[1, 2, 3], areas=[10, 20, 30])
+    assert "**1 mg/L**" in calculate_lab(q | dict(sample_area=10))
+    assert "**3 mg/L**" in calculate_lab(q | dict(sample_area=30))
+
+
+def test_lab_schema_carries_no_generated_titles():
+    from pydantic import TypeAdapter
+
+    from chempane.calculator.lab import LabRequest
+
+    def generated(node):
+        if isinstance(node, dict):
+            return sum(isinstance(v, str) and k == "title" or generated(v) for k, v in node.items())
+        return sum(map(generated, node)) if isinstance(node, list) else 0
+
+    schema = TypeAdapter(LabRequest).json_schema()
+    assert len(schema["$defs"]) >= 49 and generated(schema) == 0

@@ -7,6 +7,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from chempane.calculator.schema import without_titles
+
 # SI-Definitionen: F = e N_A, R = k_B N_A.
 _F = 1.602176634e-19 * 6.02214076e23
 _R = 1.380649e-23 * 6.02214076e23
@@ -20,7 +22,7 @@ Temperature = Annotated[float, Field(ge=1, le=10000)]
 
 
 class _Instrument(BaseModel):
-    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False, json_schema_extra=without_titles)
 
 
 class QuantitativeNMR(_Instrument):

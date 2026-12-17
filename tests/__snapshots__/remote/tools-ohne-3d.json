@@ -2959,30 +2959,25 @@
             "acid_eq_l": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Acid Eq L",
               "type": "number"
             },
             "first_ml": {
               "maximum": 1000000000000.0,
               "minimum": 0,
-              "title": "First Ml",
               "type": "number"
             },
             "method": {
               "const": "alkalinity",
-              "title": "Method",
               "type": "string"
             },
             "sample_ml": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Sample Ml",
               "type": "number"
             },
             "total_ml": {
               "maximum": 1000000000000.0,
               "minimum": 0,
-              "title": "Total Ml",
               "type": "number"
             }
           },
@@ -2993,7 +2988,6 @@
             "first_ml",
             "total_ml"
           ],
-          "title": "Alkalinity",
           "type": "object"
         },
         "AreaPercent": {
@@ -3008,12 +3002,10 @@
               },
               "maxItems": 20,
               "minItems": 1,
-              "title": "Areas",
               "type": "array"
             },
             "method": {
               "const": "area_percent",
-              "title": "Method",
               "type": "string"
             },
             "response_factors": {
@@ -3032,15 +3024,13 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Response Factors"
+              "default": null
             }
           },
           "required": [
             "method",
             "areas"
           ],
-          "title": "AreaPercent",
           "type": "object"
         },
         "ArrheniusSeries": {
@@ -3049,7 +3039,6 @@
           "properties": {
             "method": {
               "const": "arrhenius",
-              "title": "Method",
               "type": "string"
             },
             "rate_constants": {
@@ -3060,7 +3049,6 @@
               },
               "maxItems": 200,
               "minItems": 2,
-              "title": "Rate Constants",
               "type": "array"
             },
             "temperature_k": {
@@ -3071,7 +3059,6 @@
               },
               "maxItems": 200,
               "minItems": 2,
-              "title": "Temperature K",
               "type": "array"
             }
           },
@@ -3080,7 +3067,6 @@
             "temperature_k",
             "rate_constants"
           ],
-          "title": "ArrheniusSeries",
           "type": "object"
         },
         "BackTitration": {
@@ -3091,7 +3077,6 @@
               "default": 1,
               "maximum": 1000000000000.0,
               "minimum": 1,
-              "title": "Aliquot Factor",
               "type": "number"
             },
             "analyte_g_mol": {
@@ -3105,48 +3090,40 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Analyte G Mol"
+              "default": null
             },
             "analyte_per_reagent": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Analyte Per Reagent",
               "type": "number"
             },
             "back_ml": {
               "maximum": 1000000000000.0,
               "minimum": 0,
-              "title": "Back Ml",
               "type": "number"
             },
             "back_mol_l": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Back Mol L",
               "type": "number"
             },
             "method": {
               "const": "back_titration",
-              "title": "Method",
               "type": "string"
             },
             "reagent_ml": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Reagent Ml",
               "type": "number"
             },
             "reagent_mol_l": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Reagent Mol L",
               "type": "number"
             },
             "reagent_per_back": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Reagent Per Back",
               "type": "number"
             },
             "sample_mg": {
@@ -3160,8 +3137,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Sample Mg"
+              "default": null
             },
             "sample_ml": {
               "anyOf": [
@@ -3174,8 +3150,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Sample Ml"
+              "default": null
             }
           },
           "required": [
@@ -3187,7 +3162,6 @@
             "reagent_per_back",
             "analyte_per_reagent"
           ],
-          "title": "BackTitration",
           "type": "object"
         },
         "BeerLambert": {
@@ -3205,8 +3179,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Absorbance"
+              "default": null
             },
             "blank_absorbance": {
               "anyOf": [
@@ -3219,8 +3192,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Blank Absorbance"
+              "default": null
             },
             "blank_transmittance_pct": {
               "anyOf": [
@@ -3233,25 +3205,21 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Blank Transmittance Pct"
+              "default": null
             },
             "dilution_factor": {
               "default": 1,
               "maximum": 1000000000000.0,
               "minimum": 1,
-              "title": "Dilution Factor",
               "type": "number"
             },
             "epsilon_l_mol_cm": {
               "maximum": 1e+30,
               "minimum": 1e-30,
-              "title": "Epsilon L Mol Cm",
               "type": "number"
             },
             "method": {
               "const": "beer_lambert",
-              "title": "Method",
               "type": "string"
             },
             "molar_mass_g_mol": {
@@ -3265,13 +3233,11 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Molar Mass G Mol"
+              "default": null
             },
             "path_cm": {
               "maximum": 1e+30,
               "minimum": 1e-30,
-              "title": "Path Cm",
               "type": "number"
             },
             "transmittance_pct": {
@@ -3285,8 +3251,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Transmittance Pct"
+              "default": null
             }
           },
           "required": [
@@ -3294,7 +3259,6 @@
             "epsilon_l_mol_cm",
             "path_cm"
           ],
-          "title": "BeerLambert",
           "type": "object"
         },
         "Calorimetry": {
@@ -3305,24 +3269,20 @@
               "default": 0,
               "maximum": 1000000000000.0,
               "minimum": 0,
-              "title": "Calorimeter J K",
               "type": "number"
             },
             "final_c": {
               "exclusiveMinimum": -273.15,
               "maximum": 1000000.0,
-              "title": "Final C",
               "type": "number"
             },
             "initial_c": {
               "exclusiveMinimum": -273.15,
               "maximum": 1000000.0,
-              "title": "Initial C",
               "type": "number"
             },
             "method": {
               "const": "calorimetry",
-              "title": "Method",
               "type": "string"
             },
             "reaction_mol": {
@@ -3336,19 +3296,16 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Reaction Mol"
+              "default": null
             },
             "solution_g": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Solution G",
               "type": "number"
             },
             "specific_heat_j_g_k": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Specific Heat J G K",
               "type": "number"
             }
           },
@@ -3359,7 +3316,6 @@
             "initial_c",
             "final_c"
           ],
-          "title": "Calorimetry",
           "type": "object"
         },
         "ChromatographyMetrics": {
@@ -3377,8 +3333,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Column Mm"
+              "default": null
             },
             "dead_time_min": {
               "anyOf": [
@@ -3391,12 +3346,10 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Dead Time Min"
+              "default": null
             },
             "method": {
               "const": "chromatography_metrics",
-              "title": "Method",
               "type": "string"
             },
             "retention_min": {
@@ -3407,7 +3360,6 @@
               },
               "maxItems": 20,
               "minItems": 1,
-              "title": "Retention Min",
               "type": "array"
             },
             "width_at": {
@@ -3415,7 +3367,6 @@
                 "base",
                 "half_height"
               ],
-              "title": "Width At",
               "type": "string"
             },
             "widths_min": {
@@ -3426,7 +3377,6 @@
               },
               "maxItems": 20,
               "minItems": 1,
-              "title": "Widths Min",
               "type": "array"
             }
           },
@@ -3436,7 +3386,6 @@
             "widths_min",
             "width_at"
           ],
-          "title": "ChromatographyMetrics",
           "type": "object"
         },
         "ColligativeMass": {
@@ -3446,7 +3395,6 @@
             "constant_k_kg_mol": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Constant K Kg Mol",
               "type": "number"
             },
             "method": {
@@ -3454,38 +3402,32 @@
                 "cryoscopy",
                 "ebullioscopy"
               ],
-              "title": "Method",
               "type": "string"
             },
             "solute_g": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Solute G",
               "type": "number"
             },
             "solution_c": {
               "exclusiveMinimum": -273.15,
               "maximum": 1000000.0,
-              "title": "Solution C",
               "type": "number"
             },
             "solvent_c": {
               "exclusiveMinimum": -273.15,
               "maximum": 1000000.0,
-              "title": "Solvent C",
               "type": "number"
             },
             "solvent_g": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Solvent G",
               "type": "number"
             },
             "vant_hoff": {
               "default": 1,
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Vant Hoff",
               "type": "number"
             }
           },
@@ -3497,7 +3439,6 @@
             "solvent_g",
             "solute_g"
           ],
-          "title": "ColligativeMass",
           "type": "object"
         },
         "CompareMeans": {
@@ -3509,7 +3450,6 @@
                 "paired_t",
                 "welch_t"
               ],
-              "title": "Method",
               "type": "string"
             },
             "other": {
@@ -3520,7 +3460,6 @@
               },
               "maxItems": 100,
               "minItems": 2,
-              "title": "Other",
               "type": "array"
             },
             "values": {
@@ -3531,7 +3470,6 @@
               },
               "maxItems": 100,
               "minItems": 2,
-              "title": "Values",
               "type": "array"
             }
           },
@@ -3540,7 +3478,6 @@
             "values",
             "other"
           ],
-          "title": "CompareMeans",
           "type": "object"
         },
         "Conductivity": {
@@ -3551,13 +3488,11 @@
               "default": 0,
               "maximum": 1e+30,
               "minimum": 0,
-              "title": "Blank Ms Cm",
               "type": "number"
             },
             "cell_constant_cm_inv": {
               "maximum": 1e+30,
               "minimum": 1e-30,
-              "title": "Cell Constant Cm Inv",
               "type": "number"
             },
             "concentration_mol_l": {
@@ -3571,8 +3506,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Concentration Mol L"
+              "default": null
             },
             "conductance_ms": {
               "anyOf": [
@@ -3585,12 +3519,10 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Conductance Ms"
+              "default": null
             },
             "method": {
               "const": "conductivity",
-              "title": "Method",
               "type": "string"
             },
             "resistance_ohm": {
@@ -3604,15 +3536,13 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Resistance Ohm"
+              "default": null
             }
           },
           "required": [
             "method",
             "cell_constant_cm_inv"
           ],
-          "title": "Conductivity",
           "type": "object"
         },
         "ControlChart": {
@@ -3622,18 +3552,15 @@
             "control_sd": {
               "maximum": 1e+30,
               "minimum": 1e-30,
-              "title": "Control Sd",
               "type": "number"
             },
             "method": {
               "const": "control_chart",
-              "title": "Method",
               "type": "string"
             },
             "target": {
               "maximum": 1e+30,
               "minimum": -1e+30,
-              "title": "Target",
               "type": "number"
             },
             "values": {
@@ -3644,7 +3571,6 @@
               },
               "maxItems": 100,
               "minItems": 1,
-              "title": "Values",
               "type": "array"
             }
           },
@@ -3654,7 +3580,6 @@
             "target",
             "control_sd"
           ],
-          "title": "ControlChart",
           "type": "object"
         },
         "Coulometry": {
@@ -3665,7 +3590,6 @@
               "default": 0,
               "maximum": 1e+30,
               "minimum": 0,
-              "title": "Blank C",
               "type": "number"
             },
             "charge_c": {
@@ -3679,8 +3603,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Charge C"
+              "default": null
             },
             "current_ma": {
               "anyOf": [
@@ -3693,25 +3616,21 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Current Ma"
+              "default": null
             },
             "efficiency_pct": {
               "default": 100,
               "maximum": 100,
               "minimum": 1e-30,
-              "title": "Efficiency Pct",
               "type": "number"
             },
             "electrons": {
               "maximum": 100000,
               "minimum": 1,
-              "title": "Electrons",
               "type": "integer"
             },
             "method": {
               "const": "coulometry",
-              "title": "Method",
               "type": "string"
             },
             "molar_mass_g_mol": {
@@ -3725,8 +3644,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Molar Mass G Mol"
+              "default": null
             },
             "time_s": {
               "anyOf": [
@@ -3739,8 +3657,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Time S"
+              "default": null
             },
             "volume_ml": {
               "anyOf": [
@@ -3753,15 +3670,13 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Volume Ml"
+              "default": null
             }
           },
           "required": [
             "method",
             "electrons"
           ],
-          "title": "Coulometry",
           "type": "object"
         },
         "Density": {
@@ -3770,18 +3685,15 @@
             "mass_g": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Mass G",
               "type": "number"
             },
             "method": {
               "const": "density",
-              "title": "Method",
               "type": "string"
             },
             "volume_ml": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Volume Ml",
               "type": "number"
             }
           },
@@ -3790,7 +3702,6 @@
             "mass_g",
             "volume_ml"
           ],
-          "title": "Density",
           "type": "object"
         },
         "DerivativeSpectrum": {
@@ -3805,12 +3716,10 @@
               },
               "maxItems": 3,
               "minItems": 3,
-              "title": "Absorbances",
               "type": "array"
             },
             "method": {
               "const": "derivative_spectroscopy",
-              "title": "Method",
               "type": "string"
             },
             "wavelengths_nm": {
@@ -3821,7 +3730,6 @@
               },
               "maxItems": 3,
               "minItems": 3,
-              "title": "Wavelengths Nm",
               "type": "array"
             }
           },
@@ -3830,7 +3738,6 @@
             "wavelengths_nm",
             "absorbances"
           ],
-          "title": "DerivativeSpectrum",
           "type": "object"
         },
         "DirectTitration": {
@@ -3841,7 +3748,6 @@
               "default": 1,
               "maximum": 1000000000000.0,
               "minimum": 1,
-              "title": "Aliquot Factor",
               "type": "number"
             },
             "analyte_g_mol": {
@@ -3855,25 +3761,21 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Analyte G Mol"
+              "default": null
             },
             "analyte_per_titrant": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Analyte Per Titrant",
               "type": "number"
             },
             "blank_ml": {
               "default": 0,
               "maximum": 1000000000000.0,
               "minimum": 0,
-              "title": "Blank Ml",
               "type": "number"
             },
             "method": {
               "const": "direct_titration",
-              "title": "Method",
               "type": "string"
             },
             "sample_mg": {
@@ -3887,8 +3789,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Sample Mg"
+              "default": null
             },
             "sample_ml": {
               "anyOf": [
@@ -3901,19 +3802,16 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Sample Ml"
+              "default": null
             },
             "titrant_ml": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Titrant Ml",
               "type": "number"
             },
             "titrant_mol_l": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Titrant Mol L",
               "type": "number"
             }
           },
@@ -3923,7 +3821,6 @@
             "titrant_ml",
             "analyte_per_titrant"
           ],
-          "title": "DirectTitration",
           "type": "object"
         },
         "ExternalStandard": {
@@ -3934,30 +3831,25 @@
               "default": 1,
               "maximum": 1e+20,
               "minimum": 1,
-              "title": "Dilution Factor",
               "type": "number"
             },
             "method": {
               "const": "external_standard",
-              "title": "Method",
               "type": "string"
             },
             "sample_area": {
               "maximum": 1e+20,
               "minimum": 0,
-              "title": "Sample Area",
               "type": "number"
             },
             "standard_area": {
               "maximum": 1e+20,
               "minimum": 1e-20,
-              "title": "Standard Area",
               "type": "number"
             },
             "standard_mg_l": {
               "maximum": 1e+20,
               "minimum": 1e-20,
-              "title": "Standard Mg L",
               "type": "number"
             }
           },
@@ -3967,7 +3859,6 @@
             "standard_mg_l",
             "method"
           ],
-          "title": "ExternalStandard",
           "type": "object"
         },
         "Extraction": {
@@ -3977,13 +3868,11 @@
             "aqueous_ml": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Aqueous Ml",
               "type": "number"
             },
             "distribution_ratio": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Distribution Ratio",
               "type": "number"
             },
             "initial_mg": {
@@ -3997,12 +3886,10 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Initial Mg"
+              "default": null
             },
             "method": {
               "const": "extraction",
-              "title": "Method",
               "type": "string"
             },
             "portions_ml": {
@@ -4013,7 +3900,6 @@
               },
               "maxItems": 20,
               "minItems": 1,
-              "title": "Portions Ml",
               "type": "array"
             }
           },
@@ -4023,7 +3909,6 @@
             "aqueous_ml",
             "portions_ml"
           ],
-          "title": "Extraction",
           "type": "object"
         },
         "GasVolumetry": {
@@ -4033,7 +3918,6 @@
             "gas_ml": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Gas Ml",
               "type": "number"
             },
             "mass_g": {
@@ -4047,31 +3931,26 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Mass G"
+              "default": null
             },
             "method": {
               "const": "gas_volumetry",
-              "title": "Method",
               "type": "string"
             },
             "temperature_k": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Temperature K",
               "type": "number"
             },
             "total_kpa": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Total Kpa",
               "type": "number"
             },
             "vapor_kpa": {
               "default": 0,
               "maximum": 1000000000000.0,
               "minimum": 0,
-              "title": "Vapor Kpa",
               "type": "number"
             }
           },
@@ -4081,7 +3960,6 @@
             "total_kpa",
             "temperature_k"
           ],
-          "title": "GasVolumetry",
           "type": "object"
         },
         "GranTitration": {
@@ -4094,18 +3972,15 @@
                 "strong_base",
                 "weak_acid"
               ],
-              "title": "Branch",
               "type": "string"
             },
             "initial_ml": {
               "maximum": 1e+30,
               "minimum": 1e-20,
-              "title": "Initial Ml",
               "type": "number"
             },
             "method": {
               "const": "gran_titration",
-              "title": "Method",
               "type": "string"
             },
             "ph": {
@@ -4116,7 +3991,6 @@
               },
               "maxItems": 200,
               "minItems": 3,
-              "title": "Ph",
               "type": "array"
             },
             "volumes_ml": {
@@ -4127,7 +4001,6 @@
               },
               "maxItems": 200,
               "minItems": 3,
-              "title": "Volumes Ml",
               "type": "array"
             },
             "window_ml": {
@@ -4138,7 +4011,6 @@
               },
               "maxItems": 2,
               "minItems": 2,
-              "title": "Window Ml",
               "type": "array"
             }
           },
@@ -4150,7 +4022,6 @@
             "initial_ml",
             "window_ml"
           ],
-          "title": "GranTitration",
           "type": "object"
         },
         "Gravimetry": {
@@ -4161,43 +4032,36 @@
               "default": 1,
               "maximum": 1000000000000.0,
               "minimum": 1,
-              "title": "Aliquot Factor",
               "type": "number"
             },
             "analyte_g_mol": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Analyte G Mol",
               "type": "number"
             },
             "analyte_per_product": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Analyte Per Product",
               "type": "number"
             },
             "blank_mg": {
               "default": 0,
               "maximum": 1000000000000.0,
               "minimum": 0,
-              "title": "Blank Mg",
               "type": "number"
             },
             "final_mg": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Final Mg",
               "type": "number"
             },
             "method": {
               "const": "gravimetry",
-              "title": "Method",
               "type": "string"
             },
             "product_g_mol": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Product G Mol",
               "type": "number"
             },
             "sample_mg": {
@@ -4211,8 +4075,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Sample Mg"
+              "default": null
             },
             "sample_ml": {
               "anyOf": [
@@ -4225,13 +4088,11 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Sample Ml"
+              "default": null
             },
             "tare_mg": {
               "maximum": 1000000000000.0,
               "minimum": 0,
-              "title": "Tare Mg",
               "type": "number"
             }
           },
@@ -4243,7 +4104,6 @@
             "product_g_mol",
             "analyte_per_product"
           ],
-          "title": "Gravimetry",
           "type": "object"
         },
         "GrubbsCheck": {
@@ -4251,7 +4111,6 @@
           "properties": {
             "method": {
               "const": "grubbs",
-              "title": "Method",
               "type": "string"
             },
             "values": {
@@ -4262,7 +4121,6 @@
               },
               "maxItems": 100,
               "minItems": 3,
-              "title": "Values",
               "type": "array"
             }
           },
@@ -4270,7 +4128,6 @@
             "method",
             "values"
           ],
-          "title": "GrubbsCheck",
           "type": "object"
         },
         "InternalStandard": {
@@ -4281,54 +4138,45 @@
               "default": 1,
               "maximum": 1e+20,
               "minimum": 1,
-              "title": "Dilution Factor",
               "type": "number"
             },
             "method": {
               "const": "internal_standard",
-              "title": "Method",
               "type": "string"
             },
             "sample_area": {
               "maximum": 1e+20,
               "minimum": 0,
-              "title": "Sample Area",
               "type": "number"
             },
             "sample_is_area": {
               "maximum": 1e+20,
               "minimum": 1e-20,
-              "title": "Sample Is Area",
               "type": "number"
             },
             "sample_is_mg_l": {
               "maximum": 1e+20,
               "minimum": 1e-20,
-              "title": "Sample Is Mg L",
               "type": "number"
             },
             "standard_area": {
               "maximum": 1e+20,
               "minimum": 1e-20,
-              "title": "Standard Area",
               "type": "number"
             },
             "standard_is_area": {
               "maximum": 1e+20,
               "minimum": 1e-20,
-              "title": "Standard Is Area",
               "type": "number"
             },
             "standard_is_mg_l": {
               "maximum": 1e+20,
               "minimum": 1e-20,
-              "title": "Standard Is Mg L",
               "type": "number"
             },
             "standard_mg_l": {
               "maximum": 1e+20,
               "minimum": 1e-20,
-              "title": "Standard Mg L",
               "type": "number"
             }
           },
@@ -4342,7 +4190,6 @@
             "standard_is_mg_l",
             "sample_is_mg_l"
           ],
-          "title": "InternalStandard",
           "type": "object"
         },
         "IonSelectiveElectrode": {
@@ -4353,7 +4200,6 @@
               "default": 1,
               "maximum": 1000000000000.0,
               "minimum": 1,
-              "title": "Dilution Factor",
               "type": "number"
             },
             "ion_charge": {
@@ -4367,18 +4213,15 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Ion Charge"
+              "default": null
             },
             "method": {
               "const": "ion_selective",
-              "title": "Method",
               "type": "string"
             },
             "sample_mv": {
               "maximum": 1e+30,
               "minimum": -1e+30,
-              "title": "Sample Mv",
               "type": "number"
             },
             "slope_mv_decade": {
@@ -4392,19 +4235,16 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Slope Mv Decade"
+              "default": null
             },
             "standard_mol_l": {
               "maximum": 1e+30,
               "minimum": 1e-30,
-              "title": "Standard Mol L",
               "type": "number"
             },
             "standard_mv": {
               "maximum": 1e+30,
               "minimum": -1e+30,
-              "title": "Standard Mv",
               "type": "number"
             },
             "temperature_k": {
@@ -4418,8 +4258,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Temperature K"
+              "default": null
             }
           },
           "required": [
@@ -4428,7 +4267,6 @@
             "sample_mv",
             "standard_mol_l"
           ],
-          "title": "IonSelectiveElectrode",
           "type": "object"
         },
         "KineticSeries": {
@@ -4443,18 +4281,15 @@
               },
               "maxItems": 200,
               "minItems": 3,
-              "title": "Concentration Mol L",
               "type": "array"
             },
             "method": {
               "const": "kinetics",
-              "title": "Method",
               "type": "string"
             },
             "order": {
               "maximum": 2,
               "minimum": 0,
-              "title": "Order",
               "type": "integer"
             },
             "time_s": {
@@ -4465,7 +4300,6 @@
               },
               "maxItems": 200,
               "minItems": 3,
-              "title": "Time S",
               "type": "array"
             }
           },
@@ -4475,7 +4309,6 @@
             "time_s",
             "concentration_mol_l"
           ],
-          "title": "KineticSeries",
           "type": "object"
         },
         "Kjeldahl": {
@@ -4485,25 +4318,21 @@
             "acid_eq_l": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Acid Eq L",
               "type": "number"
             },
             "aliquot_factor": {
               "default": 1,
               "maximum": 1000000000000.0,
               "minimum": 1,
-              "title": "Aliquot Factor",
               "type": "number"
             },
             "blank_ml": {
               "maximum": 1000000000000.0,
               "minimum": 0,
-              "title": "Blank Ml",
               "type": "number"
             },
             "method": {
               "const": "kjeldahl",
-              "title": "Method",
               "type": "string"
             },
             "protein_factor": {
@@ -4517,19 +4346,16 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Protein Factor"
+              "default": null
             },
             "sample_mg": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Sample Mg",
               "type": "number"
             },
             "titrant_ml": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Titrant Ml",
               "type": "number"
             }
           },
@@ -4540,7 +4366,6 @@
             "titrant_ml",
             "blank_ml"
           ],
-          "title": "Kjeldahl",
           "type": "object"
         },
         "MultiUV": {
@@ -4555,14 +4380,12 @@
               },
               "maxItems": 100,
               "minItems": 3,
-              "title": "Absorbances",
               "type": "array"
             },
             "dilution_factor": {
               "default": 1,
               "maximum": 1000000000000.0,
               "minimum": 1,
-              "title": "Dilution Factor",
               "type": "number"
             },
             "epsilon_l_mol_cm": {
@@ -4578,18 +4401,15 @@
               },
               "maxItems": 100,
               "minItems": 3,
-              "title": "Epsilon L Mol Cm",
               "type": "array"
             },
             "method": {
               "const": "uv_multicomponent",
-              "title": "Method",
               "type": "string"
             },
             "path_cm": {
               "maximum": 1e+30,
               "minimum": 1e-30,
-              "title": "Path Cm",
               "type": "number"
             }
           },
@@ -4599,7 +4419,6 @@
             "absorbances",
             "path_cm"
           ],
-          "title": "MultiUV",
           "type": "object"
         },
         "NernstPotential": {
@@ -4609,31 +4428,26 @@
             "electrons": {
               "maximum": 100000,
               "minimum": 1,
-              "title": "Electrons",
               "type": "integer"
             },
             "method": {
               "const": "nernst",
-              "title": "Method",
               "type": "string"
             },
             "reaction_quotient": {
               "maximum": 1e+30,
               "minimum": 1e-30,
-              "title": "Reaction Quotient",
               "type": "number"
             },
             "standard_v": {
               "maximum": 1e+30,
               "minimum": -1e+30,
-              "title": "Standard V",
               "type": "number"
             },
             "temperature_k": {
               "default": 298.15,
               "maximum": 10000,
               "minimum": 1,
-              "title": "Temperature K",
               "type": "number"
             }
           },
@@ -4643,7 +4457,6 @@
             "electrons",
             "reaction_quotient"
           ],
-          "title": "NernstPotential",
           "type": "object"
         },
         "OneSampleT": {
@@ -4651,13 +4464,11 @@
           "properties": {
             "method": {
               "const": "one_sample_t",
-              "title": "Method",
               "type": "string"
             },
             "reference": {
               "maximum": 1e+30,
               "minimum": -1e+30,
-              "title": "Reference",
               "type": "number"
             },
             "values": {
@@ -4668,7 +4479,6 @@
               },
               "maxItems": 100,
               "minItems": 2,
-              "title": "Values",
               "type": "array"
             }
           },
@@ -4677,7 +4487,6 @@
             "values",
             "reference"
           ],
-          "title": "OneSampleT",
           "type": "object"
         },
         "OpticalCalibration": {
@@ -4688,7 +4497,6 @@
               "default": 1,
               "maximum": 1000000000000.0,
               "minimum": 1,
-              "title": "Dilution Factor",
               "type": "number"
             },
             "method": {
@@ -4698,13 +4506,11 @@
                 "flame_photometry",
                 "quantitative_ir"
               ],
-              "title": "Method",
               "type": "string"
             },
             "sample_signal": {
               "maximum": 1e+30,
               "minimum": -1e+30,
-              "title": "Sample Signal",
               "type": "number"
             },
             "signals": {
@@ -4715,7 +4521,6 @@
               },
               "maxItems": 100,
               "minItems": 3,
-              "title": "Signals",
               "type": "array"
             },
             "standards_mg_l": {
@@ -4726,7 +4531,6 @@
               },
               "maxItems": 100,
               "minItems": 3,
-              "title": "Standards Mg L",
               "type": "array"
             }
           },
@@ -4736,7 +4540,6 @@
             "signals",
             "sample_signal"
           ],
-          "title": "OpticalCalibration",
           "type": "object"
         },
         "Osmometry": {
@@ -4754,31 +4557,26 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Mass Concentration G L"
+              "default": null
             },
             "method": {
               "const": "osmometry",
-              "title": "Method",
               "type": "string"
             },
             "osmotic_kpa": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Osmotic Kpa",
               "type": "number"
             },
             "temperature_k": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Temperature K",
               "type": "number"
             },
             "vant_hoff": {
               "default": 1,
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Vant Hoff",
               "type": "number"
             }
           },
@@ -4787,7 +4585,6 @@
             "osmotic_kpa",
             "temperature_k"
           ],
-          "title": "Osmometry",
           "type": "object"
         },
         "Partition": {
@@ -4797,18 +4594,15 @@
             "aqueous_mg_l": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Aqueous Mg L",
               "type": "number"
             },
             "method": {
               "const": "partition",
-              "title": "Method",
               "type": "string"
             },
             "organic_mg_l": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Organic Mg L",
               "type": "number"
             }
           },
@@ -4817,7 +4611,6 @@
             "organic_mg_l",
             "aqueous_mg_l"
           ],
-          "title": "Partition",
           "type": "object"
         },
         "PeakIntegration": {
@@ -4826,7 +4619,6 @@
           "properties": {
             "method": {
               "const": "peak_integration",
-              "title": "Method",
               "type": "string"
             },
             "signals": {
@@ -4837,7 +4629,6 @@
               },
               "maxItems": 500,
               "minItems": 3,
-              "title": "Signals",
               "type": "array"
             },
             "times_min": {
@@ -4848,7 +4639,6 @@
               },
               "maxItems": 500,
               "minItems": 3,
-              "title": "Times Min",
               "type": "array"
             },
             "windows_min": {
@@ -4864,7 +4654,6 @@
               },
               "maxItems": 20,
               "minItems": 1,
-              "title": "Windows Min",
               "type": "array"
             }
           },
@@ -4874,7 +4663,6 @@
             "signals",
             "windows_min"
           ],
-          "title": "PeakIntegration",
           "type": "object"
         },
         "PeakTailing": {
@@ -4884,18 +4672,15 @@
             "front_5_min": {
               "maximum": 1e+20,
               "minimum": 1e-20,
-              "title": "Front 5 Min",
               "type": "number"
             },
             "method": {
               "const": "peak_tailing",
-              "title": "Method",
               "type": "string"
             },
             "width_5_min": {
               "maximum": 1e+20,
               "minimum": 1e-20,
-              "title": "Width 5 Min",
               "type": "number"
             }
           },
@@ -4904,7 +4689,6 @@
             "width_5_min",
             "front_5_min"
           ],
-          "title": "PeakTailing",
           "type": "object"
         },
         "Polarimetry": {
@@ -4915,7 +4699,6 @@
               "default": 0,
               "maximum": 1e+30,
               "minimum": -1e+30,
-              "title": "Blank Deg",
               "type": "number"
             },
             "concentration_g_ml": {
@@ -4929,18 +4712,15 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Concentration G Ml"
+              "default": null
             },
             "method": {
               "const": "polarimetry",
-              "title": "Method",
               "type": "string"
             },
             "path_dm": {
               "maximum": 1e+30,
               "minimum": 1e-30,
-              "title": "Path Dm",
               "type": "number"
             },
             "pure_specific_rotation": {
@@ -4955,13 +4735,11 @@
                 }
               ],
               "default": null,
-              "description": "Signed value in ° mL/(g dm).",
-              "title": "Pure Specific Rotation"
+              "description": "Signed value in ° mL/(g dm)."
             },
             "rotation_deg": {
               "maximum": 1e+30,
               "minimum": -1e+30,
-              "title": "Rotation Deg",
               "type": "number"
             }
           },
@@ -4970,7 +4748,6 @@
             "rotation_deg",
             "path_dm"
           ],
-          "title": "Polarimetry",
           "type": "object"
         },
         "Pycnometry": {
@@ -4980,30 +4757,25 @@
             "empty_g": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Empty G",
               "type": "number"
             },
             "method": {
               "const": "pycnometry",
-              "title": "Method",
               "type": "string"
             },
             "reference_g_ml": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Reference G Ml",
               "type": "number"
             },
             "with_reference_g": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "With Reference G",
               "type": "number"
             },
             "with_sample_g": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "With Sample G",
               "type": "number"
             }
           },
@@ -5014,7 +4786,6 @@
             "with_sample_g",
             "reference_g_ml"
           ],
-          "title": "Pycnometry",
           "type": "object"
         },
         "QuantitativeNMR": {
@@ -5024,60 +4795,50 @@
             "analyte_integral": {
               "maximum": 1e+30,
               "minimum": 0,
-              "title": "Analyte Integral",
               "type": "number"
             },
             "analyte_molar_mass_g_mol": {
               "maximum": 1e+30,
               "minimum": 1e-30,
-              "title": "Analyte Molar Mass G Mol",
               "type": "number"
             },
             "analyte_nuclei": {
               "maximum": 100000,
               "minimum": 1,
-              "title": "Analyte Nuclei",
               "type": "integer"
             },
             "method": {
               "const": "qnmr",
-              "title": "Method",
               "type": "string"
             },
             "sample_mg": {
               "maximum": 1e+30,
               "minimum": 1e-30,
-              "title": "Sample Mg",
               "type": "number"
             },
             "standard_integral": {
               "maximum": 1e+30,
               "minimum": 1e-30,
-              "title": "Standard Integral",
               "type": "number"
             },
             "standard_mg": {
               "maximum": 1e+30,
               "minimum": 1e-30,
-              "title": "Standard Mg",
               "type": "number"
             },
             "standard_molar_mass_g_mol": {
               "maximum": 1e+30,
               "minimum": 1e-30,
-              "title": "Standard Molar Mass G Mol",
               "type": "number"
             },
             "standard_nuclei": {
               "maximum": 100000,
               "minimum": 1,
-              "title": "Standard Nuclei",
               "type": "integer"
             },
             "standard_purity_pct": {
               "maximum": 100,
               "minimum": 1e-30,
-              "title": "Standard Purity Pct",
               "type": "number"
             }
           },
@@ -5093,7 +4854,6 @@
             "analyte_molar_mass_g_mol",
             "standard_molar_mass_g_mol"
           ],
-          "title": "QuantitativeNMR",
           "type": "object"
         },
         "ReplicateStats": {
@@ -5102,7 +4862,6 @@
           "properties": {
             "method": {
               "const": "replicate_stats",
-              "title": "Method",
               "type": "string"
             },
             "reference": {
@@ -5116,8 +4875,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Reference"
+              "default": null
             },
             "values": {
               "items": {
@@ -5127,7 +4885,6 @@
               },
               "maxItems": 100,
               "minItems": 2,
-              "title": "Values",
               "type": "array"
             }
           },
@@ -5135,7 +4892,6 @@
             "method",
             "values"
           ],
-          "title": "ReplicateStats",
           "type": "object"
         },
         "ResidueMass": {
@@ -5145,13 +4901,11 @@
             "final_mg": {
               "maximum": 1000000000000.0,
               "minimum": 0,
-              "title": "Final Mg",
               "type": "number"
             },
             "initial_mg": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Initial Mg",
               "type": "number"
             },
             "method": {
@@ -5159,13 +4913,11 @@
                 "drying_loss",
                 "ash"
               ],
-              "title": "Method",
               "type": "string"
             },
             "tare_mg": {
               "maximum": 1000000000000.0,
               "minimum": 0,
-              "title": "Tare Mg",
               "type": "number"
             }
           },
@@ -5175,7 +4927,6 @@
             "initial_mg",
             "final_mg"
           ],
-          "title": "ResidueMass",
           "type": "object"
         },
         "ResponseFactors": {
@@ -5190,14 +4941,12 @@
               },
               "maxItems": 100,
               "minItems": 3,
-              "title": "Areas",
               "type": "array"
             },
             "dilution_factor": {
               "default": 1,
               "maximum": 1e+20,
               "minimum": 1,
-              "title": "Dilution Factor",
               "type": "number"
             },
             "is_areas": {
@@ -5216,8 +4965,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Is Areas"
+              "default": null
             },
             "is_mg_l": {
               "anyOf": [
@@ -5230,21 +4978,18 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Is Mg L"
+              "default": null
             },
             "method": {
               "enum": [
                 "hplc",
                 "gc"
               ],
-              "title": "Method",
               "type": "string"
             },
             "sample_area": {
               "maximum": 1e+20,
               "minimum": 0,
-              "title": "Sample Area",
               "type": "number"
             },
             "sample_is_area": {
@@ -5258,8 +5003,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Sample Is Area"
+              "default": null
             },
             "standards_mg_l": {
               "items": {
@@ -5269,7 +5013,6 @@
               },
               "maxItems": 100,
               "minItems": 3,
-              "title": "Standards Mg L",
               "type": "array"
             }
           },
@@ -5279,7 +5022,6 @@
             "areas",
             "sample_area"
           ],
-          "title": "ResponseFactors",
           "type": "object"
         },
         "RetentionIndex": {
@@ -5294,7 +5036,6 @@
               },
               "maxItems": 2,
               "minItems": 2,
-              "title": "Alkanes Min",
               "type": "array"
             },
             "dead_time_min": {
@@ -5308,13 +5049,11 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Dead Time Min"
+              "default": null
             },
             "lower_carbon": {
               "maximum": 200,
               "minimum": 1,
-              "title": "Lower Carbon",
               "type": "integer"
             },
             "method": {
@@ -5322,13 +5061,11 @@
                 "kovats_index",
                 "linear_retention_index"
               ],
-              "title": "Method",
               "type": "string"
             },
             "retention_min": {
               "maximum": 1e+20,
               "minimum": 1e-20,
-              "title": "Retention Min",
               "type": "number"
             }
           },
@@ -5338,7 +5075,6 @@
             "alkanes_min",
             "retention_min"
           ],
-          "title": "RetentionIndex",
           "type": "object"
         },
         "SolubilityProduct": {
@@ -5348,13 +5084,11 @@
             "anions": {
               "maximum": 10,
               "minimum": 1,
-              "title": "Anions",
               "type": "integer"
             },
             "cations": {
               "maximum": 10,
               "minimum": 1,
-              "title": "Cations",
               "type": "integer"
             },
             "ksp": {
@@ -5368,12 +5102,10 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Ksp"
+              "default": null
             },
             "method": {
               "const": "solubility_product",
-              "title": "Method",
               "type": "string"
             },
             "solubility_mol_l": {
@@ -5387,8 +5119,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Solubility Mol L"
+              "default": null
             }
           },
           "required": [
@@ -5396,7 +5127,6 @@
             "cations",
             "anions"
           ],
-          "title": "SolubilityProduct",
           "type": "object"
         },
         "Standardization": {
@@ -5407,48 +5137,40 @@
               "default": 0,
               "maximum": 1000000000000.0,
               "minimum": 0,
-              "title": "Blank Ml",
               "type": "number"
             },
             "method": {
               "const": "standardization",
-              "title": "Method",
               "type": "string"
             },
             "nominal_mol_l": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Nominal Mol L",
               "type": "number"
             },
             "purity_percent": {
               "maximum": 100,
               "minimum": 1e-12,
-              "title": "Purity Percent",
               "type": "number"
             },
             "standard_g_mol": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Standard G Mol",
               "type": "number"
             },
             "standard_mg": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Standard Mg",
               "type": "number"
             },
             "titrant_ml": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Titrant Ml",
               "type": "number"
             },
             "titrant_per_standard": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Titrant Per Standard",
               "type": "number"
             }
           },
@@ -5461,7 +5183,6 @@
             "titrant_ml",
             "nominal_mol_l"
           ],
-          "title": "Standardization",
           "type": "object"
         },
         "SystemSuitability": {
@@ -5476,13 +5197,11 @@
               },
               "maxItems": 100,
               "minItems": 3,
-              "title": "Areas",
               "type": "array"
             },
             "front_5_min": {
               "maximum": 1e+20,
               "minimum": 1e-20,
-              "title": "Front 5 Min",
               "type": "number"
             },
             "half_widths_min": {
@@ -5493,24 +5212,20 @@
               },
               "maxItems": 2,
               "minItems": 2,
-              "title": "Half Widths Min",
               "type": "array"
             },
             "max_rsd_pct": {
               "maximum": 1e+20,
               "minimum": 1e-20,
-              "title": "Max Rsd Pct",
               "type": "number"
             },
             "method": {
               "const": "system_suitability",
-              "title": "Method",
               "type": "string"
             },
             "min_resolution": {
               "maximum": 1e+20,
               "minimum": 1e-20,
-              "title": "Min Resolution",
               "type": "number"
             },
             "retention_min": {
@@ -5521,7 +5236,6 @@
               },
               "maxItems": 2,
               "minItems": 2,
-              "title": "Retention Min",
               "type": "array"
             },
             "symmetry_limits": {
@@ -5532,13 +5246,11 @@
               },
               "maxItems": 2,
               "minItems": 2,
-              "title": "Symmetry Limits",
               "type": "array"
             },
             "width_5_min": {
               "maximum": 1e+20,
               "minimum": 1e-20,
-              "title": "Width 5 Min",
               "type": "number"
             }
           },
@@ -5553,7 +5265,6 @@
             "half_widths_min",
             "min_resolution"
           ],
-          "title": "SystemSuitability",
           "type": "object"
         },
         "TitrationDerivative": {
@@ -5562,7 +5273,6 @@
           "properties": {
             "method": {
               "const": "titration_derivative",
-              "title": "Method",
               "type": "string"
             },
             "signals": {
@@ -5573,7 +5283,6 @@
               },
               "maxItems": 200,
               "minItems": 4,
-              "title": "Signals",
               "type": "array"
             },
             "volumes_ml": {
@@ -5584,7 +5293,6 @@
               },
               "maxItems": 200,
               "minItems": 3,
-              "title": "Volumes Ml",
               "type": "array"
             },
             "window_ml": {
@@ -5603,8 +5311,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Window Ml"
+              "default": null
             }
           },
           "required": [
@@ -5612,7 +5319,6 @@
             "method",
             "signals"
           ],
-          "title": "TitrationDerivative",
           "type": "object"
         },
         "TitrationIntersection": {
@@ -5627,7 +5333,6 @@
               },
               "maxItems": 2,
               "minItems": 2,
-              "title": "First Ml",
               "type": "array"
             },
             "initial_ml": {
@@ -5641,12 +5346,10 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Initial Ml"
+              "default": null
             },
             "method": {
               "const": "titration_intersection",
-              "title": "Method",
               "type": "string"
             },
             "second_ml": {
@@ -5657,7 +5360,6 @@
               },
               "maxItems": 2,
               "minItems": 2,
-              "title": "Second Ml",
               "type": "array"
             },
             "signals": {
@@ -5668,7 +5370,6 @@
               },
               "maxItems": 200,
               "minItems": 6,
-              "title": "Signals",
               "type": "array"
             },
             "volumes_ml": {
@@ -5679,7 +5380,6 @@
               },
               "maxItems": 200,
               "minItems": 3,
-              "title": "Volumes Ml",
               "type": "array"
             }
           },
@@ -5690,7 +5390,6 @@
             "first_ml",
             "second_ml"
           ],
-          "title": "TitrationIntersection",
           "type": "object"
         },
         "UVVisibleMixture": {
@@ -5700,69 +5399,58 @@
             "absorbance_1": {
               "maximum": 1e+30,
               "minimum": 0,
-              "title": "Absorbance 1",
               "type": "number"
             },
             "absorbance_2": {
               "maximum": 1e+30,
               "minimum": 0,
-              "title": "Absorbance 2",
               "type": "number"
             },
             "blank_1": {
               "default": 0,
               "maximum": 1e+30,
               "minimum": 0,
-              "title": "Blank 1",
               "type": "number"
             },
             "blank_2": {
               "default": 0,
               "maximum": 1e+30,
               "minimum": 0,
-              "title": "Blank 2",
               "type": "number"
             },
             "dilution_factor": {
               "default": 1,
               "maximum": 1000000000000.0,
               "minimum": 1,
-              "title": "Dilution Factor",
               "type": "number"
             },
             "epsilon_a1": {
               "maximum": 1e+30,
               "minimum": 0,
-              "title": "Epsilon A1",
               "type": "number"
             },
             "epsilon_a2": {
               "maximum": 1e+30,
               "minimum": 0,
-              "title": "Epsilon A2",
               "type": "number"
             },
             "epsilon_b1": {
               "maximum": 1e+30,
               "minimum": 0,
-              "title": "Epsilon B1",
               "type": "number"
             },
             "epsilon_b2": {
               "maximum": 1e+30,
               "minimum": 0,
-              "title": "Epsilon B2",
               "type": "number"
             },
             "method": {
               "const": "uv_mixture",
-              "title": "Method",
               "type": "string"
             },
             "path_cm": {
               "maximum": 1e+30,
               "minimum": 1e-30,
-              "title": "Path Cm",
               "type": "number"
             }
           },
@@ -5776,7 +5464,6 @@
             "epsilon_b1",
             "epsilon_b2"
           ],
-          "title": "UVVisibleMixture",
           "type": "object"
         },
         "UncertaintyBudget": {
@@ -5786,18 +5473,15 @@
             "coverage_factor": {
               "maximum": 100,
               "minimum": 1,
-              "title": "Coverage Factor",
               "type": "number"
             },
             "estimate": {
               "maximum": 1e+30,
               "minimum": -1e+30,
-              "title": "Estimate",
               "type": "number"
             },
             "method": {
               "const": "uncertainty_budget",
-              "title": "Method",
               "type": "string"
             },
             "sensitivities": {
@@ -5808,7 +5492,6 @@
               },
               "maxItems": 100,
               "minItems": 1,
-              "title": "Sensitivities",
               "type": "array"
             },
             "standard_uncertainties": {
@@ -5819,7 +5502,6 @@
               },
               "maxItems": 100,
               "minItems": 1,
-              "title": "Standard Uncertainties",
               "type": "array"
             }
           },
@@ -5830,7 +5512,6 @@
             "sensitivities",
             "coverage_factor"
           ],
-          "title": "UncertaintyBudget",
           "type": "object"
         },
         "Viscosity": {
@@ -5839,37 +5520,31 @@
           "properties": {
             "method": {
               "const": "viscosity",
-              "title": "Method",
               "type": "string"
             },
             "reference_g_ml": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Reference G Ml",
               "type": "number"
             },
             "reference_mpa_s": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Reference Mpa S",
               "type": "number"
             },
             "reference_s": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Reference S",
               "type": "number"
             },
             "sample_g_ml": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Sample G Ml",
               "type": "number"
             },
             "sample_s": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Sample S",
               "type": "number"
             }
           },
@@ -5881,7 +5556,6 @@
             "reference_g_ml",
             "reference_mpa_s"
           ],
-          "title": "Viscosity",
           "type": "object"
         },
         "WaterHardness": {
@@ -5899,30 +5573,25 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Calcium Ml"
+              "default": null
             },
             "edta_mol_l": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Edta Mol L",
               "type": "number"
             },
             "method": {
               "const": "water_hardness",
-              "title": "Method",
               "type": "string"
             },
             "sample_ml": {
               "maximum": 1000000000000.0,
               "minimum": 1e-12,
-              "title": "Sample Ml",
               "type": "number"
             },
             "total_ml": {
               "maximum": 1000000000000.0,
               "minimum": 0,
-              "title": "Total Ml",
               "type": "number"
             }
           },
@@ -5932,7 +5601,6 @@
             "edta_mol_l",
             "total_ml"
           ],
-          "title": "WaterHardness",
           "type": "object"
         }
       },

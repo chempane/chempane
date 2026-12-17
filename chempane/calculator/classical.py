@@ -4,6 +4,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from chempane.calculator.schema import without_titles
+
 # mg, mL, mmol. Zahlenbereiche verhindern Überläufe bis zur letzten Umrechnung.
 Positive = Annotated[float, Field(ge=1e-12, le=1e12)]
 Reading = Annotated[float, Field(ge=0, le=1e12)]
@@ -11,7 +13,7 @@ Factor = Annotated[float, Field(ge=1, le=1e12)]
 
 
 class _Input(BaseModel):
-    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False, json_schema_extra=without_titles)
 
 
 class _Portion(_Input):

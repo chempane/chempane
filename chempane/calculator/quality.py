@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from chempane.calculator.schema import without_titles
 from chempane.calculator.stats import _grubbs_critical_exact, _t_quantile
 
 Reading = Annotated[float, Field(ge=-1e30, le=1e30)]
@@ -14,7 +15,7 @@ Series = Annotated[list[Reading], Field(min_length=2, max_length=100)]
 
 
 class _Quality(BaseModel):
-    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False, json_schema_extra=without_titles)
 
 
 class ReplicateStats(_Quality):

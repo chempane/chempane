@@ -9,6 +9,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from chempane.calculator.schema import without_titles
+
 # Begrenzen auch Zwischenergebnisse bei Produkten und Quotienten.
 _Positive = Annotated[float, Field(ge=1e-20, le=1e20)]
 _Nonnegative = Annotated[float, Field(ge=0, le=1e20)]
@@ -17,7 +19,7 @@ _PeakList = Annotated[list[_Positive], Field(min_length=1, max_length=20)]
 
 
 class _ChromatographyInput(BaseModel):
-    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False, json_schema_extra=without_titles)
 
 
 class PeakIntegration(_ChromatographyInput):
@@ -286,6 +288,9 @@ def _factors(q: ResponseFactors) -> list[str]:
         formula = "F = (A / A_IS) × (c_IS / c), sample signal = A × c_IS / A_IS"
     avg = mean(factors)
     c = signal / avg
+    low, high = min(levels), max(levels)
+    if c < low - 8 * ulp(low) or c > high + 8 * ulp(high):
+        raise ValueError("Sample outside the calibrated range. Adjust dilution or standards.")
     return [
         f"# {q.method.upper()} response factors",
         f"{formula}. Factors: " + ", ".join(map(_fmt, factors)),
@@ -293,7 +298,6 @@ def _factors(q: ResponseFactors) -> list[str]:
         "Check proportionality and the method's RSD criterion.",
         f"Vial = {_fmt(signal)} / {_fmt(avg)} = {_fmt(c)} mg/L. "
         f"Original = {_fmt(c)} × {_fmt(q.dilution_factor)} = **{_fmt(c * q.dilution_factor)} mg/L**.",
-        "Outside calibration range." if c < min(levels) or c > max(levels) else "Within calibration range.",
     ]
 
 
