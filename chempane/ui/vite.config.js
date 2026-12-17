@@ -43,8 +43,27 @@ function cartoonEngine() {
   };
 }
 
+// Das MCP-SDK importiert Zods vollständiges englisches Fehlerwörterbuch.
+// Diese drei Formate kommen in unseren Schemata nicht vor. Nur ihre
+// Anzeigenamen entfernen, der Validator und Zods Fallback bleiben unverändert.
+function panelLocale() {
+  return {
+    name: "panel-locale",
+    apply: "build",
+    enforce: "pre",
+    transform(code, id) {
+      if (!id.endsWith("/zod/v4/locales/en.js")) return null;
+      const labels = /^ +(?:currency_code|credit_card|iban): "[^"]+",\r?$/gm;
+      if (code.match(labels)?.length !== 3) {
+        this.error("Zod locale changed. Review the panel format labels.");
+      }
+      return { code: code.replace(labels, ""), map: null };
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [cartoonEngine(), react(), viteSingleFile()],
+  plugins: [panelLocale(), cartoonEngine(), react(), viteSingleFile()],
   build: {
     target: "esnext",
     outDir: "dist",

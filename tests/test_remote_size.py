@@ -352,3 +352,26 @@ def test_kompakte_zeichnung_behaelt_die_pfeilklasse():
     assert len(re.findall(r"<path\s+class=[\"']arrow[\"']", kompakt)) == 1
     assert "bond-0" not in kompakt and "atom-2" not in kompakt
     assert remote_budget.compact_svg(kompakt) == kompakt
+
+
+def test_hosted_ui_resources(clients):
+    for client in clients.values():
+        def rpc(method, **params):
+            response = client.post("/mcp", headers=_HEADERS, json={
+                "jsonrpc": "2.0", "id": 1, "method": method, "params": params,
+            })
+            assert response.status_code == 200
+            return response
+
+        listing = rpc("resources/list").json()["result"]
+        assert not listing.get("nextCursor")
+        pages = [r for r in listing["resources"] if r["uri"].startswith("ui://")]
+        assert pages
+        total = 0
+        for page in pages:
+            body = rpc("resources/read", uri=page["uri"]).content
+            total += len(body)
+            assert not re.findall(rb"credit.?card|card.?number|iban|currency.?code|payment|cvv|cvc", body, re.I)
+            html = json.loads(body)["result"]["contents"][0]["text"]
+            assert "chem-third-party-notices" in html and "zod — MIT License" in html
+        assert total < 2_000_000
