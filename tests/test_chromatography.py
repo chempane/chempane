@@ -111,6 +111,7 @@ def test_examples_cover_all_methods():
     assert {e["method"] for e in examples} == {
         "peak_integration", "area_percent", "external_standard", "internal_standard",
         "chromatography_metrics", "peak_tailing",
+        "hplc", "gc", "kovats_index", "linear_retention_index", "system_suitability",
     }
     for example in examples:
         assert run(**example).startswith("# ")

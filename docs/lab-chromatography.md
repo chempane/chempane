@@ -106,3 +106,64 @@ The baseline equations follow the IUPAC Gold Book entries on [resolution](https:
 ```
 
 Measure both distances at 5% of the baseline-corrected peak height. Divide the full width by twice the horizontal distance from the leading edge to the vertical through the apex. This gives T = 1.5 using the PDG G20 symmetry convention above. An asymmetry ratio measured at 10% height follows a different convention. Apply only the acceptance limits specified by the analytical method.
+
+## Multipoint response factors for HPLC and GC
+
+Use blank-corrected areas at three or more distinct positive concentrations.
+These methods average individual factors with equal weights, assuming a
+proportional response. Review factor RSD against your procedure before using
+the concentration. See [EPA 8000D, section 11.5](https://www.epa.gov/sites/production/files/2015-12/documents/8000d.pdf).
+Use `generate_calibration_curve` for regression with a free intercept.
+
+### HPLC with external standards
+
+The factors 9, 10 and 11 give a mean of 10 and 10% sample RSD.
+The vial gives 2 mg/L, or **6 mg/L** before dilution.
+
+```json
+{"method":"hplc","standards_mg_l":[1,2,3],"areas":[9,20,33],"sample_area":20,"dilution_factor":3}
+```
+
+### GC with an internal standard
+
+Both methods also accept an internal standard (IS) at a constant
+concentration in every vial. Supply all three IS fields together.
+The relative factors are all 2 and the sample gives **3 mg/L**.
+
+```json
+{"method":"gc","standards_mg_l":[1,2,4],"areas":[20,80,40],"sample_area":60,"is_mg_l":5,"is_areas":[50,100,25],"sample_is_area":50}
+```
+
+## GC retention indices
+
+Use consecutive n-alkanes measured under the same conditions. Give their
+retention times in ascending order and the carbon count of the lower one.
+See the [IUPAC definition](https://goldbook.iupac.org/terms/view/R05360).
+
+For isothermal GC the adjusted times are 2, 4 and 8 minutes. Logarithmic
+interpolation gives a Kováts index of **850**.
+
+```json
+{"method":"kovats_index","lower_carbon":8,"alkanes_min":[3,9],"retention_min":5,"dead_time_min":1}
+```
+
+For temperature-programmed GC interpolate total times linearly.
+The linear retention index is **840**.
+
+```json
+{"method":"linear_retention_index","lower_carbon":8,"alkanes_min":[3,8],"retention_min":5}
+```
+
+## System suitability
+
+Check repeatability of replicate reference peak areas, symmetry at 5% height
+and resolution of a critical pair using full widths at half height.
+Supply the limits and injection count required by your own procedure.
+The example uses illustrative limits. RSD **1%**, symmetry **1** and
+resolution **2.95** meet all three. This partial check cannot certify compliance
+with [Ph. Eur. 2.2.46](https://www.edqm.eu/en/-/general-chapter-2.2.46.-chromatographic-separation-techniques-now-published-in-ph.-eur.-11th-edition)
+or a specific monograph.
+
+```json
+{"method":"system_suitability","areas":[99,100,101],"max_rsd_pct":1,"width_5_min":0.4,"front_5_min":0.2,"symmetry_limits":[0.8,1.5],"retention_min":[3,4],"half_widths_min":[0.2,0.2],"min_resolution":2}
+```

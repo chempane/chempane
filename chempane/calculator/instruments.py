@@ -129,8 +129,39 @@ class Conductivity(_Instrument):
     concentration_mol_l: Positive | None = None
 
 
+class OpticalCalibration(_Instrument):
+    """Fixed conditions. Use intensity for emission, absorbance for AAS or band response for IR."""
+
+    method: Literal["fluorimetry", "aas", "flame_photometry", "quantitative_ir"]
+    standards_mg_l: list[Nonnegative] = Field(min_length=3, max_length=100)
+    signals: list[Signed] = Field(min_length=3, max_length=100)
+    sample_signal: Signed
+    dilution_factor: Dilution = 1
+
+
+class MultiUV(_Instrument):
+    """One row per wavelength, one column per component. Blank-corrected absorbances."""
+
+    method: Literal["uv_multicomponent"]
+    epsilon_l_mol_cm: list[Annotated[list[Nonnegative], Field(min_length=3, max_length=12)]] = Field(
+        min_length=3, max_length=100
+    )
+    absorbances: list[Signed] = Field(min_length=3, max_length=100)
+    path_cm: Positive
+    dilution_factor: Dilution = 1
+
+
+class DerivativeSpectrum(_Instrument):
+    """Three adjacent points in wavelength order. Derivatives at the central point."""
+
+    method: Literal["derivative_spectroscopy"]
+    wavelengths_nm: list[Positive] = Field(min_length=3, max_length=3)
+    absorbances: list[Signed] = Field(min_length=3, max_length=3)
+
+
 InstrumentRequest = (
-    QuantitativeNMR
+    OpticalCalibration | MultiUV | DerivativeSpectrum
+    | QuantitativeNMR
     | BeerLambert
     | UVVisibleMixture
     | Polarimetry
@@ -390,9 +421,83 @@ def _conductivity(r: Conductivity) -> str:
     return text + "\n\nUse cell calibration and blank at the measurement temperature."
 
 
+def _optical(q: OpticalCalibration) -> str:
+    from chempane.calibration import detection_limits, interpolate, linear_regression
+
+    if len(set(q.standards_mg_l)) < 3:
+        raise ValueError("Provide at least three distinct concentration levels.")
+    fit = linear_regression(q.standards_mg_l, q.signals)
+    if fit["slope"] <= 0:
+        raise ValueError("Expected increasing response. Check standards and signals.")
+    point = interpolate(q.sample_signal, fit)
+    if point["extrapolated"]:
+        raise ValueError("Sample outside the calibrated range. Adjust dilution or standards.")
+    c = point["concentration"]
+    loq = detection_limits(fit)["loq"]
+    header = (
+        f"# {q.method.replace('_', ' ').upper()} calibration\n\n"
+        f"{fit['equation']}, R² = {fit['r_squared']:.6g}. Check linearity and matrix matching.\n\n"
+    )
+    if loq and c < loq:
+        return header + f"Content withheld: vial below estimated LOQ = 10 × s(y) / |a| = {loq:.6g} mg/L."
+    limit = f"Estimated LOQ = {loq:.6g} mg/L." if loq else "No measurable residual scatter to estimate LOQ."
+    return (
+        header + f"{limit} {point['substitution']} = {c:.6g} mg/L. "
+        f"Original = {c:.6g} × {q.dilution_factor:g} = **{c * q.dilution_factor:.6g} mg/L**."
+    )
+
+
+def _multi_uv(q: MultiUV) -> str:
+    import numpy as np
+
+    rows = q.epsilon_l_mol_cm
+    n = len(rows[0])
+    if len(rows) != len(q.absorbances) or len(rows) < n or any(len(row) != n for row in rows):
+        raise ValueError("Supply a rectangular matrix with one row per reading and at least as many rows as columns.")
+    matrix = np.asarray(rows) * q.path_cm
+    try:
+        c, _, rank, _ = np.linalg.lstsq(matrix, q.absorbances, rcond=1e-10)
+    except np.linalg.LinAlgError as exc:
+        raise ValueError("Unable to resolve the component spectra.") from exc
+    if rank < n:
+        raise ValueError("Spectra are dependent or ill-conditioned. Choose different wavelengths.")
+    if min(c) < -1e-12 * max(abs(c)):
+        raise ValueError("Negative concentration. Check the blank and component spectra.")
+    c = np.maximum(c, 0)
+    residual = np.linalg.norm(matrix @ c - q.absorbances)
+    levels = ", ".join(f"{v:.6g}" for v in c * q.dilution_factor)
+    return (
+        "# UV/Vis mixture\n\n"
+        f"Least squares A = {q.path_cm:g} cm × ε × c, residual norm = {residual:.6g}. "
+        f"Original (c × {q.dilution_factor:g}, column order): **{levels} mol/L**."
+    )
+
+
+def _derivatives(q: DerivativeSpectrum) -> str:
+    x, y, z = q.wavelengths_nm
+    if not x < y < z:
+        raise ValueError("Wavelengths must increase strictly.")
+    a, b, c = q.absorbances
+    h, k = y - x, z - y
+    left, right = (b - a) / h, (c - b) / k
+    first = (k * left + h * right) / (h + k)
+    second = 2 * (right - left) / (h + k)
+    return (
+        f"# Local quadratic at {y:g} nm\n\n"
+        f"Intervals h, k = {h:g}, {k:g} nm. Slopes L, R = {left:.6g}, {right:.6g} nm⁻¹. "
+        f"A′ = (kL + hR)/(h+k), A″ = 2(R−L)/(h+k): **{first:.6g} nm⁻¹, {second:.6g} nm⁻²**."
+    )
+
+
 def evaluate(request: InstrumentRequest) -> str:
     """Render a validated instrument calculation as Markdown."""
     match request:
+        case OpticalCalibration():
+            return _optical(request)
+        case MultiUV():
+            return _multi_uv(request)
+        case DerivativeSpectrum():
+            return _derivatives(request)
         case QuantitativeNMR():
             return _qnmr(request)
         case BeerLambert():

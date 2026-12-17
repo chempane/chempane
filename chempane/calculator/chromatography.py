@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from bisect import bisect_left
-from math import fsum, isfinite
+from math import fsum, isfinite, log1p, ulp
+from statistics import mean, stdev
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -78,8 +79,50 @@ class PeakTailing(_ChromatographyInput):
     front_5_min: _Positive
 
 
+_Levels = Annotated[list[_Positive], Field(min_length=3, max_length=100)]
+_Pair = Annotated[list[_Positive], Field(min_length=2, max_length=2)]
+
+
+class ResponseFactors(_ChromatographyInput):
+    """Mean factors from blank-corrected areas. Optional constant IS level in all vials."""
+
+    method: Literal["hplc", "gc"]
+    standards_mg_l: _Levels
+    areas: _Levels
+    sample_area: _Nonnegative
+    dilution_factor: float = Field(default=1, ge=1, le=1e20)
+    is_mg_l: _Positive | None = None
+    is_areas: _Levels | None = None
+    sample_is_area: _Positive | None = None
+
+
+class RetentionIndex(_ChromatographyInput):
+    """Consecutive n-alkanes. Supply dead time only for the isothermal Kováts index."""
+
+    method: Literal["kovats_index", "linear_retention_index"]
+    lower_carbon: int = Field(ge=1, le=200)
+    alkanes_min: _Pair
+    retention_min: _Positive
+    dead_time_min: _Positive | None = None
+
+
+class SystemSuitability(_ChromatographyInput):
+    """Replicate areas, symmetry at 5% and critical pair with full widths at half height."""
+
+    method: Literal["system_suitability"]
+    areas: _Levels
+    max_rsd_pct: _Positive
+    width_5_min: _Positive
+    front_5_min: _Positive
+    symmetry_limits: _Pair
+    retention_min: _Pair
+    half_widths_min: _Pair
+    min_resolution: _Positive
+
+
 ChromatographyRequest = (
-    PeakIntegration | AreaPercent | ExternalStandard | InternalStandard | ChromatographyMetrics | PeakTailing
+    ResponseFactors | RetentionIndex | SystemSuitability
+    | PeakIntegration | AreaPercent | ExternalStandard | InternalStandard | ChromatographyMetrics | PeakTailing
 )
 
 
@@ -228,9 +271,90 @@ def _metrics(req: ChromatographyMetrics) -> list[str]:
     return lines
 
 
+def _factors(q: ResponseFactors) -> list[str]:
+    levels = q.standards_mg_l
+    if len(set(levels)) < 3 or len(levels) != len(q.areas):
+        raise ValueError("Use at least three distinct standards with one area each.")
+    factors = [a / c for a, c in zip(q.areas, levels)]
+    signal = q.sample_area
+    formula = "F = A / c (area per mg/L), sample signal = A"
+    if any(v is not None for v in (q.is_mg_l, q.is_areas, q.sample_is_area)):
+        if not q.is_mg_l or not q.sample_is_area or not q.is_areas or len(q.is_areas) != len(levels):
+            raise ValueError("Provide the common IS concentration and one IS area per vial.")
+        factors = [f * q.is_mg_l / a for f, a in zip(factors, q.is_areas)]
+        signal *= q.is_mg_l / q.sample_is_area
+        formula = "F = (A / A_IS) × (c_IS / c), sample signal = A × c_IS / A_IS"
+    avg = mean(factors)
+    c = signal / avg
+    return [
+        f"# {q.method.upper()} response factors",
+        f"{formula}. Factors: " + ", ".join(map(_fmt, factors)),
+        f"Mean = {_fmt(avg)}, RSD = 100 × SD / mean = {_fmt(100 * stdev(factors) / avg)}%. "
+        "Check proportionality and the method's RSD criterion.",
+        f"Vial = {_fmt(signal)} / {_fmt(avg)} = {_fmt(c)} mg/L. "
+        f"Original = {_fmt(c)} × {_fmt(q.dilution_factor)} = **{_fmt(c * q.dilution_factor)} mg/L**.",
+        "Outside calibration range." if c < min(levels) or c > max(levels) else "Within calibration range.",
+    ]
+
+
+def _index(q: RetentionIndex) -> list[str]:
+    low, high = q.alkanes_min
+    t = q.retention_min
+    if not low <= t <= high or low == high:
+        raise ValueError("Use increasing alkane times bracketing the peak.")
+    if q.method == "kovats_index":
+        if q.dead_time_min is None or q.dead_time_min >= low:
+            raise ValueError("Supply a dead time smaller than both alkane times.")
+        base = low - q.dead_time_min
+        fraction = log1p((t - low) / base) / log1p((high - low) / base)
+        title = "Isothermal Kováts index"
+        rule = "f = ln(t′ / t′₁) / ln(t′₂ / t′₁), adjusted times"
+    else:
+        if q.dead_time_min is not None:
+            raise ValueError("Omit dead time for programmed GC.")
+        fraction = (t - low) / (high - low)
+        title = "Programmed GC linear retention index"
+        rule = "f = (t − t₁) / (t₂ − t₁), total times"
+    return [
+        f"# {title}", rule,
+        f"I = 100 × ({q.lower_carbon} + {_fmt(fraction)}) = **{_fmt(100 * (q.lower_carbon + fraction))}**.",
+    ]
+
+
+def _suitability(q: SystemSuitability) -> list[str]:
+    _check_times(q.retention_min)
+    lo, hi = q.symmetry_limits
+    if lo > hi or q.front_5_min >= q.width_5_min:
+        raise ValueError("Check symmetry limits and the front distance at 5% height.")
+    rsd = 100 * stdev(q.areas) / mean(q.areas)
+    symmetry = q.width_5_min / (2 * q.front_5_min)
+    rs = 1.18 * (q.retention_min[1] - q.retention_min[0]) / sum(q.half_widths_min)
+
+    def within(a, b):
+        return a <= b + 4 * ulp(b)
+
+    checks = [
+        (within(rsd, q.max_rsd_pct), f"RSD = 100 × SD / mean = {_fmt(rsd)}% (max {_fmt(q.max_rsd_pct)}%)"),
+        (within(lo, symmetry) and within(symmetry, hi),
+         f"Symmetry = w₅ / (2f) = {_fmt(symmetry)} (range {_fmt(lo)}–{_fmt(hi)})"),
+        (within(q.min_resolution, rs), f"Rs = 1.18 × Δt / (w₁ + w₂) = {_fmt(rs)} (min {_fmt(q.min_resolution)})"),
+    ]
+    return [
+        f"# System suitability: {sum(ok for ok, _ in checks)} of 3 criteria met",
+        *(f"{'PASS' if ok else 'FAIL'}: {line}" for ok, line in checks),
+        f"Only the supplied limits checked, n = {len(q.areas)} injections. Verify the applicable procedure.",
+    ]
+
+
 def evaluate(request: ChromatographyRequest) -> str:
     """Return a Markdown calculation with units and assumptions."""
-    if isinstance(request, PeakIntegration):
+    if isinstance(request, ResponseFactors):
+        lines = _factors(request)
+    elif isinstance(request, RetentionIndex):
+        lines = _index(request)
+    elif isinstance(request, SystemSuitability):
+        lines = _suitability(request)
+    elif isinstance(request, PeakIntegration):
         lines = _integrate(request)
     elif isinstance(request, AreaPercent):
         lines = _percent(request)

@@ -384,3 +384,12 @@ def test_internal_standard_uses_paired_ratios_and_real_units():
 def test_bad_internal_standard_pairs_are_rejected(changes):
     with pytest.raises(ValueError):
         _ratio(**changes)
+
+
+def test_weak_addition_no_intercept():
+    p = generate_calibration_curve(
+        [0, 1, 2, 3], [5, 5.2, 4.9, 5.1],
+        standard_addition=dict(unit="mg/L", aliquot_ml=5, final_ml=25),
+    )
+    assert "Content withheld" in " ".join(p.notes)
+    assert "x-intercept" not in p.svg + " ".join(p.notes)

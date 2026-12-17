@@ -2094,7 +2094,8 @@ def generate_calibration_curve(
     A reading outside the range or below estimated LOQ blocks assay content.
 
     Not this tool for: known titration factor or specific absorbance without a
-    standard series (use calculate_content), or single-point methods (use calculate_lab).
+    standard series (use calculate_content). For single-point methods, mean
+    response factors or instrument-specific optical readouts use calculate_lab.
 
     Args:
         concentrations: Analyte concentrations, at least three points.
@@ -3222,11 +3223,15 @@ def calculate_lab(analysis: LabRequest) -> str:
 
     - Stoichiometric direct and back titration, standardization, gravimetry,
       ash, drying loss, Kjeldahl, alkalinity and water hardness.
-    - UV/Vis Beer-Lambert with molar absorptivity, two-component UV mixtures,
+    - UV/Vis Beer-Lambert with molar absorptivity, multicomponent UV mixtures,
       quantitative NMR (qNMR), polarimetry, Nernst, ion-selective electrodes,
       coulometry and conductivity.
     - HPLC or GC peak integration, area normalization, single-point external
       or internal standards, resolution, efficiency and peak tailing.
+
+    Fluorimetry, AAS, flame photometry, quantitative IR, derivative
+    spectroscopy, HPLC/GC mean response factors, retention indices
+    (Kováts or programmed GC) and system suitability with supplied limits.
 
     Also supports titration endpoints (derivative, intersection, Gran),
     kinetics and Arrhenius fits, partition and extraction, solubility product,
@@ -3234,7 +3239,7 @@ def calculate_lab(analysis: LabRequest) -> str:
     viscosity, replicate statistics, t-tests, Grubbs, control limits and
     uncertainty propagation.
 
-    Not this tool for: a measured series of calibration standards or standard
+    Not this tool for: a calibration plot, generic regression or standard
     addition (use generate_calibration_curve), a monograph titration factor,
     specific absorbance A(1%,1cm), fat values or Karl Fischer (use calculate_content).
     """

@@ -1957,7 +1957,7 @@
       "readOnlyHint": true,
       "title": "Plot a calibration curve"
     },
-    "description": "Draw a calibration line and read unknown samples off it.\n\nLeast squares on the server for measured standards, including HPLC/GC areas.\nExternal or internal standard, blank correction, standard addition.\nReports R², extrapolation and ICH Q2 LOD/LOQ estimates where applicable.\nA reading outside the range or below estimated LOQ blocks assay content.\n\nNot this tool for: known titration factor, specific absorbance or\nsingle-point methods without a calibration series.\n\nArgs:\n    concentrations: Analyte concentrations, at least three points.\n    signals: Paired raw signals. Subtract blank_signal from all readings.\n    unknown_signals: Separate samples without preparation. Omit for assay.\n    assay: Standard unit and samples (20 readings total). Group repeats in\n        readings. dilution_factors are final/aliquot ratios. stock_ml is\n        original solution volume, sample_mg gives % and mg/g, tablets gives\n        mg/tablet for whole tablets. For recovery give reference or both\n        spike_added and unspiked in measured-solution units.\n        For internal standard (IS) give assay.internal_standard concentrations,\n        signals and optional IS blank, then is_concentration and paired\n        is_readings per sample. Fits signal ratio vs concentration ratio.\n    standard_addition: One sample, equal aliquots. concentrations are added\n        levels at final volume including zero. Give unit, aliquot_ml, final_ml\n        (one or per point) and optional prior dilution_factor. No assay,\n        unknown_signals or through_origin.\n    diagnostics: Residual plot and approximate 95% inverse intervals for\n        ordinary samples (calibration only).\n    through_origin: Only with a known zero intercept.\n    x_label: Leave at default with assay or standard addition.\n",
+    "description": "Draw a calibration line and read unknown samples off it.\n\nLeast squares on the server for measured standards, including HPLC/GC areas.\nExternal or internal standard, blank correction, standard addition.\nReports R², extrapolation and ICH Q2 LOD/LOQ estimates where applicable.\nA reading outside the range or below estimated LOQ blocks assay content.\n\nNot this tool for: known titration factor, specific absorbance,\nsingle-point methods, mean response factors or instrument-specific optical readouts.\n\nArgs:\n    concentrations: Analyte concentrations, at least three points.\n    signals: Paired raw signals. Subtract blank_signal from all readings.\n    unknown_signals: Separate samples without preparation. Omit for assay.\n    assay: Standard unit and samples (20 readings total). Group repeats in\n        readings. dilution_factors are final/aliquot ratios. stock_ml is\n        original solution volume, sample_mg gives % and mg/g, tablets gives\n        mg/tablet for whole tablets. For recovery give reference or both\n        spike_added and unspiked in measured-solution units.\n        For internal standard (IS) give assay.internal_standard concentrations,\n        signals and optional IS blank, then is_concentration and paired\n        is_readings per sample. Fits signal ratio vs concentration ratio.\n    standard_addition: One sample, equal aliquots. concentrations are added\n        levels at final volume including zero. Give unit, aliquot_ml, final_ml\n        (one or per point) and optional prior dilution_factor. No assay,\n        unknown_signals or through_origin.\n    diagnostics: Residual plot and approximate 95% inverse intervals for\n        ordinary samples (calibration only).\n    through_origin: Only with a known zero intercept.\n    x_label: Leave at default with assay or standard addition.\n",
     "inputSchema": {
       "$defs": {
         "AssaySample": {
@@ -3169,7 +3169,7 @@
       "readOnlyHint": true,
       "title": "Analyze quantitative lab measurements"
     },
-    "description": "Analyze quantitative lab measurements on the server with formulas and units.\n\nSelect analysis.method. Enter measured values in the units of its fields.\nStoichiometric direct or back titration, standardization, gravimetry,\nash, drying loss, Kjeldahl, water hardness and alkalinity. UV/Vis molar\nabsorptivity and mixtures, qNMR, polarimetry, Nernst, ion-selective\nelectrodes, coulometry, conductivity. HPLC or GC peak integration,\narea normalization, single-point external or internal standards,\nresolution, plate count and tailing. No file uploads.\n\nAlso supports titration endpoints (derivative, intersection, Gran),\nkinetics and Arrhenius fits, partition and extraction, solubility product,\ngas volumetry, calorimetry, colligative properties, density, pycnometry,\nviscosity, replicate statistics, t-tests, Grubbs, control limits and\nuncertainty propagation.\n\nNot this tool for: calibration series, standard addition, monograph\ntitration factors, specific absorbance A(1%,1cm) or Karl Fischer.\n",
+    "description": "Analyze quantitative lab measurements on the server with formulas and units.\n\nSelect analysis.method. Enter measured values in the units of its fields.\nStoichiometric direct or back titration, standardization, gravimetry,\nash, drying loss, Kjeldahl, water hardness and alkalinity. UV/Vis molar\nabsorptivity and mixtures, qNMR, polarimetry, Nernst, ion-selective\nelectrodes, coulometry, conductivity. HPLC or GC peak integration,\narea normalization, single-point external or internal standards,\nresolution, plate count and tailing. No file uploads.\n\nFluorimetry, AAS, flame photometry, quantitative IR, derivative\nspectroscopy, HPLC/GC mean response factors, retention indices\n(Kováts or programmed GC) and system suitability with supplied limits.\n\nAlso supports titration endpoints (derivative, intersection, Gran),\nkinetics and Arrhenius fits, partition and extraction, solubility product,\ngas volumetry, calorimetry, colligative properties, density, pycnometry,\nviscosity, replicate statistics, t-tests, Grubbs, control limits and\nuncertainty propagation.\n\nNot this tool for: calibration plots, generic regression, standard addition, monograph\ntitration factors, specific absorbance A(1%,1cm) or Karl Fischer.\n",
     "inputSchema": {
       "$defs": {
         "Alkalinity": {
@@ -4013,6 +4013,46 @@
           "title": "Density",
           "type": "object"
         },
+        "DerivativeSpectrum": {
+          "additionalProperties": false,
+          "description": "Three adjacent points in wavelength order. Derivatives at the central point.",
+          "properties": {
+            "absorbances": {
+              "items": {
+                "maximum": 1e+30,
+                "minimum": -1e+30,
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "title": "Absorbances",
+              "type": "array"
+            },
+            "method": {
+              "const": "derivative_spectroscopy",
+              "title": "Method",
+              "type": "string"
+            },
+            "wavelengths_nm": {
+              "items": {
+                "maximum": 1e+30,
+                "minimum": 1e-30,
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "title": "Wavelengths Nm",
+              "type": "array"
+            }
+          },
+          "required": [
+            "method",
+            "wavelengths_nm",
+            "absorbances"
+          ],
+          "title": "DerivativeSpectrum",
+          "type": "object"
+        },
         "DirectTitration": {
           "additionalProperties": false,
           "description": "Use actual titrant concentration and mol analyte per mol titrant.",
@@ -4723,6 +4763,65 @@
           "title": "Kjeldahl",
           "type": "object"
         },
+        "MultiUV": {
+          "additionalProperties": false,
+          "description": "One row per wavelength, one column per component. Blank-corrected absorbances.",
+          "properties": {
+            "absorbances": {
+              "items": {
+                "maximum": 1e+30,
+                "minimum": -1e+30,
+                "type": "number"
+              },
+              "maxItems": 100,
+              "minItems": 3,
+              "title": "Absorbances",
+              "type": "array"
+            },
+            "dilution_factor": {
+              "default": 1,
+              "maximum": 1000000000000.0,
+              "minimum": 1,
+              "title": "Dilution Factor",
+              "type": "number"
+            },
+            "epsilon_l_mol_cm": {
+              "items": {
+                "items": {
+                  "maximum": 1e+30,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "maxItems": 12,
+                "minItems": 3,
+                "type": "array"
+              },
+              "maxItems": 100,
+              "minItems": 3,
+              "title": "Epsilon L Mol Cm",
+              "type": "array"
+            },
+            "method": {
+              "const": "uv_multicomponent",
+              "title": "Method",
+              "type": "string"
+            },
+            "path_cm": {
+              "maximum": 1e+30,
+              "minimum": 1e-30,
+              "title": "Path Cm",
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "epsilon_l_mol_cm",
+            "absorbances",
+            "path_cm"
+          ],
+          "title": "MultiUV",
+          "type": "object"
+        },
         "NernstPotential": {
           "additionalProperties": false,
           "description": "Potential at a dimensionless activity quotient for the reaction as written.",
@@ -4799,6 +4898,65 @@
             "reference"
           ],
           "title": "OneSampleT",
+          "type": "object"
+        },
+        "OpticalCalibration": {
+          "additionalProperties": false,
+          "description": "Fixed conditions. Use intensity for emission, absorbance for AAS or band response for IR.",
+          "properties": {
+            "dilution_factor": {
+              "default": 1,
+              "maximum": 1000000000000.0,
+              "minimum": 1,
+              "title": "Dilution Factor",
+              "type": "number"
+            },
+            "method": {
+              "enum": [
+                "fluorimetry",
+                "aas",
+                "flame_photometry",
+                "quantitative_ir"
+              ],
+              "title": "Method",
+              "type": "string"
+            },
+            "sample_signal": {
+              "maximum": 1e+30,
+              "minimum": -1e+30,
+              "title": "Sample Signal",
+              "type": "number"
+            },
+            "signals": {
+              "items": {
+                "maximum": 1e+30,
+                "minimum": -1e+30,
+                "type": "number"
+              },
+              "maxItems": 100,
+              "minItems": 3,
+              "title": "Signals",
+              "type": "array"
+            },
+            "standards_mg_l": {
+              "items": {
+                "maximum": 1e+30,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 100,
+              "minItems": 3,
+              "title": "Standards Mg L",
+              "type": "array"
+            }
+          },
+          "required": [
+            "method",
+            "standards_mg_l",
+            "signals",
+            "sample_signal"
+          ],
+          "title": "OpticalCalibration",
           "type": "object"
         },
         "Osmometry": {
@@ -5240,6 +5398,169 @@
           "title": "ResidueMass",
           "type": "object"
         },
+        "ResponseFactors": {
+          "additionalProperties": false,
+          "description": "Mean factors from blank-corrected areas. Optional constant IS level in all vials.",
+          "properties": {
+            "areas": {
+              "items": {
+                "maximum": 1e+20,
+                "minimum": 1e-20,
+                "type": "number"
+              },
+              "maxItems": 100,
+              "minItems": 3,
+              "title": "Areas",
+              "type": "array"
+            },
+            "dilution_factor": {
+              "default": 1,
+              "maximum": 1e+20,
+              "minimum": 1,
+              "title": "Dilution Factor",
+              "type": "number"
+            },
+            "is_areas": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 1e+20,
+                    "minimum": 1e-20,
+                    "type": "number"
+                  },
+                  "maxItems": 100,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Is Areas"
+            },
+            "is_mg_l": {
+              "anyOf": [
+                {
+                  "maximum": 1e+20,
+                  "minimum": 1e-20,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Is Mg L"
+            },
+            "method": {
+              "enum": [
+                "hplc",
+                "gc"
+              ],
+              "title": "Method",
+              "type": "string"
+            },
+            "sample_area": {
+              "maximum": 1e+20,
+              "minimum": 0,
+              "title": "Sample Area",
+              "type": "number"
+            },
+            "sample_is_area": {
+              "anyOf": [
+                {
+                  "maximum": 1e+20,
+                  "minimum": 1e-20,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Sample Is Area"
+            },
+            "standards_mg_l": {
+              "items": {
+                "maximum": 1e+20,
+                "minimum": 1e-20,
+                "type": "number"
+              },
+              "maxItems": 100,
+              "minItems": 3,
+              "title": "Standards Mg L",
+              "type": "array"
+            }
+          },
+          "required": [
+            "method",
+            "standards_mg_l",
+            "areas",
+            "sample_area"
+          ],
+          "title": "ResponseFactors",
+          "type": "object"
+        },
+        "RetentionIndex": {
+          "additionalProperties": false,
+          "description": "Consecutive n-alkanes. Supply dead time only for the isothermal Kováts index.",
+          "properties": {
+            "alkanes_min": {
+              "items": {
+                "maximum": 1e+20,
+                "minimum": 1e-20,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "title": "Alkanes Min",
+              "type": "array"
+            },
+            "dead_time_min": {
+              "anyOf": [
+                {
+                  "maximum": 1e+20,
+                  "minimum": 1e-20,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Dead Time Min"
+            },
+            "lower_carbon": {
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Lower Carbon",
+              "type": "integer"
+            },
+            "method": {
+              "enum": [
+                "kovats_index",
+                "linear_retention_index"
+              ],
+              "title": "Method",
+              "type": "string"
+            },
+            "retention_min": {
+              "maximum": 1e+20,
+              "minimum": 1e-20,
+              "title": "Retention Min",
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "lower_carbon",
+            "alkanes_min",
+            "retention_min"
+          ],
+          "title": "RetentionIndex",
+          "type": "object"
+        },
         "SolubilityProduct": {
           "additionalProperties": false,
           "description": "Ion counts per formula unit and either molar solubility or Ksp.",
@@ -5361,6 +5682,98 @@
             "nominal_mol_l"
           ],
           "title": "Standardization",
+          "type": "object"
+        },
+        "SystemSuitability": {
+          "additionalProperties": false,
+          "description": "Replicate areas, symmetry at 5% and critical pair with full widths at half height.",
+          "properties": {
+            "areas": {
+              "items": {
+                "maximum": 1e+20,
+                "minimum": 1e-20,
+                "type": "number"
+              },
+              "maxItems": 100,
+              "minItems": 3,
+              "title": "Areas",
+              "type": "array"
+            },
+            "front_5_min": {
+              "maximum": 1e+20,
+              "minimum": 1e-20,
+              "title": "Front 5 Min",
+              "type": "number"
+            },
+            "half_widths_min": {
+              "items": {
+                "maximum": 1e+20,
+                "minimum": 1e-20,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "title": "Half Widths Min",
+              "type": "array"
+            },
+            "max_rsd_pct": {
+              "maximum": 1e+20,
+              "minimum": 1e-20,
+              "title": "Max Rsd Pct",
+              "type": "number"
+            },
+            "method": {
+              "const": "system_suitability",
+              "title": "Method",
+              "type": "string"
+            },
+            "min_resolution": {
+              "maximum": 1e+20,
+              "minimum": 1e-20,
+              "title": "Min Resolution",
+              "type": "number"
+            },
+            "retention_min": {
+              "items": {
+                "maximum": 1e+20,
+                "minimum": 1e-20,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "title": "Retention Min",
+              "type": "array"
+            },
+            "symmetry_limits": {
+              "items": {
+                "maximum": 1e+20,
+                "minimum": 1e-20,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "title": "Symmetry Limits",
+              "type": "array"
+            },
+            "width_5_min": {
+              "maximum": 1e+20,
+              "minimum": 1e-20,
+              "title": "Width 5 Min",
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "areas",
+            "max_rsd_pct",
+            "width_5_min",
+            "front_5_min",
+            "symmetry_limits",
+            "retention_min",
+            "half_widths_min",
+            "min_resolution"
+          ],
+          "title": "SystemSuitability",
           "type": "object"
         },
         "TitrationDerivative": {
@@ -5747,6 +6160,7 @@
         "analysis": {
           "discriminator": {
             "mapping": {
+              "aas": "#/$defs/OpticalCalibration",
               "alkalinity": "#/$defs/Alkalinity",
               "area_percent": "#/$defs/AreaPercent",
               "arrhenius": "#/$defs/ArrheniusSeries",
@@ -5760,19 +6174,26 @@
               "coulometry": "#/$defs/Coulometry",
               "cryoscopy": "#/$defs/ColligativeMass",
               "density": "#/$defs/Density",
+              "derivative_spectroscopy": "#/$defs/DerivativeSpectrum",
               "direct_titration": "#/$defs/DirectTitration",
               "drying_loss": "#/$defs/ResidueMass",
               "ebullioscopy": "#/$defs/ColligativeMass",
               "external_standard": "#/$defs/ExternalStandard",
               "extraction": "#/$defs/Extraction",
+              "flame_photometry": "#/$defs/OpticalCalibration",
+              "fluorimetry": "#/$defs/OpticalCalibration",
               "gas_volumetry": "#/$defs/GasVolumetry",
+              "gc": "#/$defs/ResponseFactors",
               "gran_titration": "#/$defs/GranTitration",
               "gravimetry": "#/$defs/Gravimetry",
               "grubbs": "#/$defs/GrubbsCheck",
+              "hplc": "#/$defs/ResponseFactors",
               "internal_standard": "#/$defs/InternalStandard",
               "ion_selective": "#/$defs/IonSelectiveElectrode",
               "kinetics": "#/$defs/KineticSeries",
               "kjeldahl": "#/$defs/Kjeldahl",
+              "kovats_index": "#/$defs/RetentionIndex",
+              "linear_retention_index": "#/$defs/RetentionIndex",
               "nernst": "#/$defs/NernstPotential",
               "one_sample_t": "#/$defs/OneSampleT",
               "osmometry": "#/$defs/Osmometry",
@@ -5783,13 +6204,16 @@
               "polarimetry": "#/$defs/Polarimetry",
               "pycnometry": "#/$defs/Pycnometry",
               "qnmr": "#/$defs/QuantitativeNMR",
+              "quantitative_ir": "#/$defs/OpticalCalibration",
               "replicate_stats": "#/$defs/ReplicateStats",
               "solubility_product": "#/$defs/SolubilityProduct",
               "standardization": "#/$defs/Standardization",
+              "system_suitability": "#/$defs/SystemSuitability",
               "titration_derivative": "#/$defs/TitrationDerivative",
               "titration_intersection": "#/$defs/TitrationIntersection",
               "uncertainty_budget": "#/$defs/UncertaintyBudget",
               "uv_mixture": "#/$defs/UVVisibleMixture",
+              "uv_multicomponent": "#/$defs/MultiUV",
               "viscosity": "#/$defs/Viscosity",
               "water_hardness": "#/$defs/WaterHardness",
               "welch_t": "#/$defs/CompareMeans"
@@ -5822,6 +6246,15 @@
               "$ref": "#/$defs/WaterHardness"
             },
             {
+              "$ref": "#/$defs/OpticalCalibration"
+            },
+            {
+              "$ref": "#/$defs/MultiUV"
+            },
+            {
+              "$ref": "#/$defs/DerivativeSpectrum"
+            },
+            {
               "$ref": "#/$defs/QuantitativeNMR"
             },
             {
@@ -5844,6 +6277,15 @@
             },
             {
               "$ref": "#/$defs/Conductivity"
+            },
+            {
+              "$ref": "#/$defs/ResponseFactors"
+            },
+            {
+              "$ref": "#/$defs/RetentionIndex"
+            },
+            {
+              "$ref": "#/$defs/SystemSuitability"
             },
             {
               "$ref": "#/$defs/PeakIntegration"

@@ -945,8 +945,8 @@ def remote_generate_calibration_curve(
     Reports R², extrapolation and ICH Q2 LOD/LOQ estimates where applicable.
     A reading outside the range or below estimated LOQ blocks assay content.
 
-    Not this tool for: known titration factor, specific absorbance or
-    single-point methods without a calibration series.
+    Not this tool for: known titration factor, specific absorbance,
+    single-point methods, mean response factors or instrument-specific optical readouts.
 
     Args:
         concentrations: Analyte concentrations, at least three points.
@@ -1157,13 +1157,17 @@ def remote_calculate_lab(analysis: LabRequest) -> str:
     area normalization, single-point external or internal standards,
     resolution, plate count and tailing. No file uploads.
 
+    Fluorimetry, AAS, flame photometry, quantitative IR, derivative
+    spectroscopy, HPLC/GC mean response factors, retention indices
+    (Kováts or programmed GC) and system suitability with supplied limits.
+
     Also supports titration endpoints (derivative, intersection, Gran),
     kinetics and Arrhenius fits, partition and extraction, solubility product,
     gas volumetry, calorimetry, colligative properties, density, pycnometry,
     viscosity, replicate statistics, t-tests, Grubbs, control limits and
     uncertainty propagation.
 
-    Not this tool for: calibration series, standard addition, monograph
+    Not this tool for: calibration plots, generic regression, standard addition, monograph
     titration factors, specific absorbance A(1%,1cm) or Karl Fischer.
     """
     return calculate_lab(analysis)

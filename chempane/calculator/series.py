@@ -162,7 +162,13 @@ def _intersection(q):
         )
     end = (b.intercept - a.intercept) / (a.slope - b.slope)
     if not x1[-1] <= end <= x2[0]:
-        raise ValueError("Intersection lies outside the gap between the fitted limbs.")
+        # Bei ähnlichen Steigungen verstärkt die Division Rundungsfehler.
+        # Deshalb die Abweichung am nächsten Rand in Signaleinheiten prüfen.
+        edge = x1[-1] if end < x1[-1] else x2[0]
+        scale = max(abs(a.intercept), abs(b.intercept), max(map(abs, y1 + y2)))
+        if abs((end - edge) * (a.slope - b.slope)) > 8 * ulp(scale):
+            raise ValueError("Intersection lies outside the gap between the fitted limbs. Omit points near the bend.")
+        end = edge
     return (
         text + f"First limb: {a.description}\nSecond limb: {b.description}\n"
         f"V = (b₂ − b₁) / (a₁ − a₂) = **{end:.6g} mL**."

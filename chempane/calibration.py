@@ -302,14 +302,14 @@ def standard_addition_fit(concentrations, signals, addition):
     notes = [
         "Variable volumes: both axes multiplied by final volume / aliquot volume."
         if variable else f"Constant final volume {fmt(volumes[0])} mL, aliquot {fmt(aliquot)} mL.",
-        f"x-intercept = −b / a = {fmt(intercept)} {unit}. Assumes a linear response and no residual background.",
     ]
     if original < 0 or abs(slope) <= _critical_95(len(x) - 2) * reg["se_slope"]:
         notes.append("Content withheld: check the slope, blank and spike levels.")
     else:
+        reg["addition_intercept"] = intercept
         notes.extend([
+            f"x-intercept = −b / a = {fmt(intercept)} {unit}. Assumes a linear response and no residual background.",
             f"Aliquot solution: −({fmt(intercept)}) × {fmt(ratio)} = **{fmt(original)} {unit}**",
             f"Original sample: {fmt(original)} × {fmt(addition.dilution_factor)} = **{fmt(stock)} {unit}**",
         ])
-    reg["addition_intercept"] = intercept
     return reg, notes, variable

@@ -1,6 +1,6 @@
 """Laboratory statistics for independent measurements and matched pairs."""
 
-from math import hypot, sqrt
+from math import hypot, sqrt, ulp
 from statistics import mean, stdev
 from typing import Annotated, Literal
 
@@ -109,6 +109,11 @@ def _t_test(q: OneSampleT | CompareMeans) -> str:
             raise ValueError("Provide the same number of observations in matching order.")
         title = "Paired t-test"
         diffs = [a - b for a, b in zip(q.values, q.other)]
+        # Nur wenn alle Rundungsintervalle einen gemeinsamen Wert haben,
+        # ist eine konstante Differenz mit den Messwerten vereinbar.
+        errors = [ulp(a) + ulp(b) + ulp(d) for a, b, d in zip(q.values, q.other, diffs)]
+        if max(d - e for d, e in zip(diffs, errors)) <= min(d + e for d, e in zip(diffs, errors)):
+            raise ValueError("The standard error is zero within the precision of the pairs.")
         delta, sd = mean(diffs), stdev(diffs)
         details = f"Mean of {n} paired differences (values − other)"
     else:
@@ -160,7 +165,9 @@ def _grubbs(q: GrubbsCheck) -> str:
 def _control(q: ControlChart) -> str:
     width = 3 * q.control_sd
     low, high = q.target - width, q.target + width
-    flagged = [f"#{i}" for i, x in enumerate(q.values, 1) if not low <= x <= high]
+    tolerance = 2 * ulp(max(abs(q.target), width))
+    flagged = [f"#{i}" for i, x in enumerate(q.values, 1)
+               if not low - tolerance <= x <= high + tolerance]
     return (
         "# Individual QC limits\n\n"
         f"Target ± 3 × baseline SD = {q.target:.6g} ± 3 × {q.control_sd:.6g} "

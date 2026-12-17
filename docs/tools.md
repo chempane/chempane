@@ -373,7 +373,8 @@ The calculator uses the model you choose. It cannot verify experimental conditio
 | Replicates, t-tests, outliers, control limits and uncertainty | [Statistics](lab-quality.md) |
 
 Use `calculate_content` for a monograph factor or specific absorbance.
-For a series of standards, use `generate_calibration_curve`.
+For a calibration plot or standard addition, use `generate_calibration_curve`.
+Use `calculate_lab` for instrument-specific readouts and mean response factors.
 
 ### Blanks, standard addition and internal standards
 

@@ -81,3 +81,72 @@ Enter a calibrated cell constant in cm⁻¹ and either resistance in Ω or `cond
 ```
 
 The cell conductance is 2 mS, giving **0.9 mS/cm** after correction. The optional electrolyte concentration yields **90 S cm²/mol**. Conductivity alone does not distinguish ions in a mixture. See [IUPAC cell constant](https://goldbook.iupac.org/terms/view/C00918) and [molar conductivity conversions](https://chem.libretexts.org/Bookshelves/General_Chemistry/Chem1_%28Lower%29/08%3A_Solutions/8.10%3A_Ions_and_Electrolytes/8.10.9B%3A_8.10.9B%3A_The_nature_of_ions_in_aqueous_solution).
+
+## Instrument-specific calibration
+
+For each method, pair at least three distinct concentration levels in mg/L with
+signals on a common scale. Fit signal = slope × concentration + intercept by
+ordinary least squares. The intercept accounts for a constant background.
+The sample must fall within the calibrated range after inversion. A vial below the estimated quantitation limit (10 times the
+residual standard deviation divided by the slope) gets no reported content,
+even after dilution correction. An exact fit cannot estimate this limit. Inspect
+linearity separately with `generate_calibration_curve` before using the result.
+
+### Fluorimetry
+
+Use fluorescence intensities at fixed excitation and emission wavelengths.
+Work in the dilute linear range to avoid quenching and inner-filter effects.
+The vial gives 1.5 mg/L and the undiluted sample **3 mg/L**.
+
+```json
+{"method":"fluorimetry","standards_mg_l":[0,1,2],"signals":[5,15,25],"sample_signal":20,"dilution_factor":2}
+```
+
+### Atomic absorption (AAS)
+
+Match matrix and atomization conditions. The absorbance of 0.21 gives **2 mg/L**.
+
+```json
+{"method":"aas","standards_mg_l":[0,2,4],"signals":[0.01,0.21,0.41],"sample_signal":0.21}
+```
+
+### Flame photometry
+
+Use emission intensities measured under identical flame conditions.
+The sample gives **4 mg/L**.
+
+```json
+{"method":"flame_photometry","standards_mg_l":[0,3,6],"signals":[10,25,40],"sample_signal":30}
+```
+
+### Quantitative IR
+
+Use baseline-corrected absorbance or integrated absorbance over the same
+isolated band at fixed path length. The sample gives **5 mg/L**.
+
+```json
+{"method":"quantitative_ir","standards_mg_l":[0,4,8],"signals":[0,0.2,0.4],"sample_signal":0.25}
+```
+
+## Multi-component UV/Vis
+
+Supply one row per wavelength, one column per component and blank-corrected
+absorbances in the same row order. Use at least as many wavelengths as
+components. The least-squares fit assumes additive absorbance. Here the original
+concentrations in column order are **0.001, 0.002 and 0.003 mol/L**.
+Check residuals and component spectra for interference.
+
+```json
+{"method":"uv_multicomponent","epsilon_l_mol_cm":[[100,0,0],[0,100,0],[0,0,100],[50,50,50]],"absorbances":[0.1,0.2,0.3,0.3],"path_cm":1}
+```
+
+## Derivative spectroscopy
+
+Use three consecutive, increasing wavelengths. The local quadratic gives
+the first and second derivatives at the middle wavelength. Here they are
+**0.2 nm⁻¹** and **0.2 nm⁻²** at 251 nm. Differentiation amplifies noise.
+Use a separately calibrated derivative signal for quantification.
+
+```json
+{"method":"derivative_spectroscopy","wavelengths_nm":[250,251,252],"absorbances":[0.1,0.2,0.5]}
+```
