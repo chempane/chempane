@@ -399,6 +399,48 @@ the graph. The calculation appears below it in the panel.
   provides no residual estimate of the limits. The calculation assumes
   quantitative transfer and recovery.
 
+### Calibration diagnostics and recovery
+
+Set `diagnostics` to `true` alongside `assay` to plot each standard's observed
+minus fitted signal against concentration. Both plots share the concentration
+axis. With more than six samples and diagnostics or recovery enabled, the figure
+shows markers without individual labels or guide lines. The panel retains the values for each sample.
+
+In the example above, the measured concentration is 7.00369 mg/L. Its
+approximate 95% confidence interval is 6.88433 to 7.12304 mg/L, which gives
+2.75373 to 2.84922% by mass. The repeatability SD (0.04184 mg/L) describes
+the individual readings. The calibration standard error (0.0375 mg/L)
+uses the residual scatter of the standards and the number of readings.
+
+The calculation assumes a linear response, independent normal errors with
+constant variance and fixed standard concentrations. For slope `a`, residual
+standard deviation `s`, inferred concentration `x`, `k` readings and `n`
+standards, the linearized standard error is
+`s / |a| × sqrt(1/k + 1/n + (x − mean(xᵢ))² / Σ(xᵢ − mean(xᵢ))²)`.
+The interval uses the two-sided Student t multiplier with `n − 2` degrees
+of freedom. For a fit constrained through zero the last two terms become
+`x² / Σxᵢ²` and the degrees of freedom are `n − 1`.
+See [Duke University's calibration example](https://chem.libretexts.org/Courses/Duke_University/CHEM_401L%253A_Analytical_Chemistry_Lab/06%253A_Instrument_Facilities_for_CHEM401L/01%253A_Analytical_Equiptment_and_Methods_for_Calibration/1.04%253A_Uncertainty_in_values_determined_from_a_Calibration_Curve).
+
+Preparation factors and masses are treated as exact. The interval excludes
+weighing, pipetting, recovery and other sources of uncertainty. It is
+unavailable when residual scatter is numerically zero or the slope's
+95% interval includes zero. A flagged preparation receives neither an
+interval nor a recovery estimate.
+
+For recovery, add **one** of these alternatives to an individual sample.
+All concentrations refer to the final measured solution in `assay.unit`,
+before multiplying back by dilution factors.
+
+| Sample fields | Calculation |
+|---|---|
+| `"reference": 7` | Measured / reference × 100, giving 100.053% for the example if 7 mg/L is independently known. |
+| `"unspiked": 2, "spike_added": 5` | (Measured after spiking − unspiked) / added × 100. Use matched final volumes or correct both inputs to the same volume first. |
+
+These are separate checks. Use an independently established reference or
+a measured unspiked control. The original amount is not inferred from the
+spiked signal. See the [EPA definitions of control and matrix spike recovery](https://www.epa.gov/system/files/documents/2025-06/sow-sfam02.0_06122025.pdf#page=643).
+
 ### Switching profiles
 
 To switch, set `CHEMPANE_PROFILE` and restart the server:

@@ -11,7 +11,7 @@ from collections.abc import Sequence
 
 from matplotlib.figure import Figure
 
-from chempane.calibration import format_number
+from chempane.calibration import format_number, has_residual_scatter
 from chempane.ph_plots import DPI, FIGSIZE, _fig_png, _fig_svg, safe_text  # noqa: F401
 from chempane.plot_lock import serial  # noqa: E402
 
@@ -27,10 +27,22 @@ def build_figure(
     title: str = "",
     x_label: str = "Concentration",
     y_label: str = "Signal",
+    diagnostics: bool = False,
 ) -> Figure:
     title, x_label, y_label = safe_text(title), safe_text(x_label), safe_text(y_label)
-    fig = Figure(figsize=FIGSIZE, dpi=100)
-    ax = fig.add_subplot()
+    if diagnostics:
+        fig = Figure(figsize=(FIGSIZE[0], FIGSIZE[1] + 2), dpi=100)
+        ax, residual = fig.subplots(2, 1, sharex=True, height_ratios=[3, 1])
+        residual.axhline(0, color=LINE_COLOR, linewidth=1, linestyle="--")
+        errors = regression["residuals"] if has_residual_scatter(regression) else [0.] * regression["n"]
+        residual.scatter(regression["x"], errors, color=POINT_COLOR, s=28, zorder=3)
+        residual.set_ylabel("Residuals")
+        residual.set_xlabel(x_label)
+        residual.spines[["top", "right"]].set_visible(False)
+        residual.grid(True, linewidth=0.4, alpha=0.3)
+    else:
+        fig = Figure(figsize=FIGSIZE, dpi=100)
+        ax = fig.add_subplot()
 
     x = regression["x"]
     y = regression["y"]
@@ -46,7 +58,15 @@ def build_figure(
     ax.scatter(x, y, s=42, color=POINT_COLOR, zorder=3, label="Standards")
 
     labels: list = []
-    for u in unknowns:
+    # Bei vielen Proben würden Hilfslinien und Zahlen die Gerade verdecken.
+    # Die Einzelwerte stehen weiterhin im Rechenweg.
+    grouped = len(unknowns) > 6 and (diagnostics or any(u.get("has_recovery") for u in unknowns))
+    if grouped:
+        ax.scatter(
+            [u["concentration"] for u in unknowns], [u["signal"] for u in unknowns],
+            s=52, color=UNKNOWN_COLOR, marker="D", zorder=4, label="Samples",
+        )
+    for u in (() if grouped else unknowns):
         conc = u["concentration"]
         sig = u["signal"]
         # Ableselinien: waagerecht vom Signal, senkrecht zur Konzentration —
@@ -74,11 +94,12 @@ def build_figure(
 
     subtitle = f"{regression['equation']}    R² = {regression['r_squared']:.5f}"
     ax.set_title(f"{title}\n{subtitle}" if title else subtitle, fontsize=11)
-    ax.set_xlabel(x_label)
+    if not diagnostics:
+        ax.set_xlabel(x_label)
     ax.set_ylabel(y_label)
     ax.spines[["top", "right"]].set_visible(False)
     ax.grid(True, linewidth=0.4, alpha=0.3)
-    if unknowns:
+    if unknowns and not grouped:
         ax.scatter([], [], s=52, color=UNKNOWN_COLOR, marker="D", label="Samples")
     ax.legend(frameon=False, loc="best")
     fig.tight_layout()

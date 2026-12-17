@@ -246,3 +246,71 @@ def test_each_stock_and_content_line_identifies_its_sample():
     assert "Mass fraction (sample 1)" in p.notes[2]
     assert "Per tablet (sample 1)" in p.notes[3]
     assert "Stock (sample 2)" in p.notes[5]
+
+
+def test_inverse_calibration_interval_and_propagation():
+    # Unabhängig: s_c = 0,037504696, t(3) = 3,182446, x = 20906/2985.
+    p = _assay(dict(readings=[.351, .348, .352], dilution_factors=[10],
+                    stock_ml=100, sample_mg=250), diagnostics=True)
+    text = " ".join(p.notes)
+    for expected in ("SD 0.04184 mg/L", "RSD 0.5974 %", "0.350333 − 0.0019",
+                     "SE 0.0375 mg/L", "95% CI", "6.88433", "7.12304", "2.75373", "2.84922",
+                     "df = 3", "calibration only"):
+        assert expected in text
+    assert "Residuals" in p.svg
+    assert "Residuals" not in _assay(dict(readings=[.351])).svg
+
+
+def test_recovery_is_on_measured_basis_for_reference_and_spike():
+    text = " ".join(_assay(
+        dict(readings=[.2009], reference=5, dilution_factors=[10]),
+        dict(readings=[.3004], spike_added=5, unspiked=1.5),
+    ).notes)
+    assert "Reference recovery (sample 1)" in text and "80 %" in text
+    assert "Spike recovery (sample 2)" in text and "90 %" in text
+
+
+@pytest.mark.parametrize("data", [
+    {"reference": 0}, {"spike_added": 2}, {"unspiked": 0},
+    {"spike_added": 0, "unspiked": 0}, {"spike_added": 2, "unspiked": -1},
+    {"reference": 1, "spike_added": 2, "unspiked": 0},
+])
+def test_recovery_rejects_missing_or_conflicting_input(data):
+    with pytest.raises(ValueError):
+        _assay(dict(readings=[.3], **data))
+
+
+def test_extrapolation_blocks_recovery_and_interval_even_if_mean_is_inside():
+    p = _assay(dict(readings=[.2, .55], reference=5), diagnostics=True)
+    assert "Content withheld" in " ".join(p.notes)
+    assert not any("recovery" in n or "95% CI" in n for n in p.notes)
+
+
+def test_diagnostics_without_residual_scatter():
+    p = generate_calibration_curve([1, 2, 3], [2, 4, 6], unknown_signals=[3], diagnostics=True)
+    assert "Residuals" in p.svg
+    assert "interval unavailable" in " ".join(p.notes)
+    assert "95% CI" not in " ".join(p.notes)
+
+
+def test_remote_diagnostics_with_reference():
+    from chempane.remote import remote_generate_calibration_curve
+
+    p = remote_generate_calibration_curve(
+        [2, 4, 6, 8, 10], [.102, .198, .303, .401, .498], diagnostics=True,
+        assay={"unit": "mg/L", "samples": [{"readings": [.2009], "reference": 5}]},
+    )
+    assert "Residuals" in p.svg and not p.files
+    assert "95% CI" in " ".join(p.notes) and "80 %" in " ".join(p.notes)
+
+
+def test_low_reading_blocks_recovery_and_interval_before_dilution():
+    p = generate_calibration_curve(
+        [0, 7, 14, 21, 28], [1, 5, 15, 21, 28], diagnostics=True,
+        assay={"unit": "mg/L", "samples": [
+            {"readings": [8, 24], "reference": 16, "dilution_factors": [10]},
+        ]},
+    )
+    text = " ".join(p.notes)
+    assert "below estimated LOQ" in text
+    assert "recovery" not in text and "95% CI" not in text

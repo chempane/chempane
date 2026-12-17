@@ -513,9 +513,16 @@ class AssaySample(BaseModel):
     stock_ml: float | None = Field(default=None, gt=0)
     sample_mg: float | None = Field(default=None, gt=0)
     tablets: int | None = Field(default=None, gt=0, le=1_000_000)
+    reference: float | None = Field(default=None, gt=0)
+    spike_added: float | None = Field(default=None, gt=0)
+    unspiked: float | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
-    def check_volume(self):
+    def check_preparation(self):
+        if (self.spike_added is None) != (self.unspiked is None):
+            raise ValueError("Spike recovery needs both spike_added and unspiked.")
+        if self.reference is not None and self.spike_added is not None:
+            raise ValueError("Use either reference or spike_added with unspiked.")
         if self.stock_ml is None and (self.sample_mg is not None or self.tablets is not None):
             raise ValueError("Provide stock_ml to calculate content from sample_mg or tablets.")
         return self

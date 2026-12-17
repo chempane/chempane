@@ -930,6 +930,7 @@ def remote_generate_calibration_curve(
     y_label: str = "Signal",
     through_origin: bool = False,
     assay: CalibrationAssay | None = None,
+    diagnostics: bool = False,
 ) -> RemotePlotPayload:
     """Draw a calibration line and read unknown samples off it.
 
@@ -954,8 +955,10 @@ def remote_generate_calibration_curve(
             stock_ml is original final volume in mL, sample_mg the mass dissolved
             for % and mg/g, tablets the number of whole tablets dissolved for
             mg/tablet. Omit tablets for a powder aliquot. Leave x_label
-            at default. Example: {"unit":"mg/L","samples":[{"readings":[0.35,
-            0.352],"dilution_factors":[10],"stock_ml":100,"sample_mg":250}]}
+            at default. For recovery give reference, or spike_added and unspiked,
+            as final measured-solution concentrations in the standard unit.
+        diagnostics: Plot residuals and estimate approximate 95% confidence
+            intervals for inverse calibration, treating preparation as exact.
         substance: Display name (max 120 chars).
         x_label: Axis label for the concentration, with unit (max 40 chars).
         y_label: Axis label for the signal (max 40 chars).
@@ -968,7 +971,7 @@ def remote_generate_calibration_curve(
     x_label = _check_text(x_label, "x_label", MAX_SHORT_TEXT)
     y_label = _check_text(y_label, "y_label", MAX_SHORT_TEXT)
     payload, _ = _calibration_figure(
-        concentrations, signals, unknown_signals, substance, x_label, y_label, through_origin, assay
+        concentrations, signals, unknown_signals, substance, x_label, y_label, through_origin, assay, diagnostics
     )
     return _remote(RemotePlotPayload, payload)
 
@@ -1868,7 +1871,7 @@ _RECEIVES = {
     "calculate_ph": (False, (), ("pKa values", "concentrations and volumes", "molar masses")),
     "generate_spectrum": (False, ("peak labels",), ("peak positions and intensities",)),
     "generate_tlc": (False, ("lane and spot names, mobile phase and detection method",), ("Rf values",)),
-    "generate_calibration_curve": (False, ("axis labels",), ("concentrations and measured signals", "units, dilution factors, stock volumes, sample masses and tablet counts")),
+    "generate_calibration_curve": (False, ("axis labels",), ("concentrations and measured signals", "units, dilution factors, stock volumes, sample masses, tablet counts, reference and spike concentrations")),
     "generate_pk_curve": (False, (), ("doses and pharmacokinetic parameters",)),
     "generate_dose_response": (False, ("concentration units",), ("EC50 values and antagonist constants",)),
     "calculate_solution": (False, ("chemical formulas",), ("masses, concentrations and volumes",)),

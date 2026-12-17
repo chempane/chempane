@@ -117,35 +117,37 @@ def calculate_gehalt_uv(
 
 
 def calibrated_sample(
-    sample: AssaySample, unit: str, regression: dict, limits: dict, index: int,
+    sample: AssaySample, unit: str, regression: dict, limits: dict, index: int, diagnostics: bool = False,
 ) -> tuple[dict, list[str]]:
     """Eine Präparation je Punkt. Grenzen gelten vor der Rückrechnung auf den Ansatz."""
     from math import isfinite, prod
 
     from chempane.calculator.stats import descriptive_stats
-    from chempane.calibration import format_number, interpolate
+    from chempane.calibration import format_number, interpolate, interval_note
 
-    def fmt(number):
+    def fmt(number, precision=".6g"):
         if not isfinite(number):
             raise ValueError("Sample calculation exceeds the numeric range. Check units and factors.")
-        return format_number(number)
+        return format_number(number, precision)
 
     mean = descriptive_stats(sample.readings)["mean"]
     point = interpolate(mean, regression)
     point["sample_index"] = index
+    point["has_recovery"] = sample.reference is not None or sample.spike_added is not None
     readings = [interpolate(s, regression) for s in sample.readings]
     stats = descriptive_stats([r["concentration"] for r in readings])
     measured = point["concentration"]
     n = len(readings)
     summary = (
         f"Sample {index} (n = {n}): mean signal {fmt(mean)} → "
-        f"({fmt(mean)} − ({fmt(regression['intercept'])})) / ({fmt(regression['slope'])})"
+        f"{point['substitution']}"
         f" = {fmt(measured)} {unit}"
     )
     if n > 1:
-        summary += f", SD {fmt(stats['std_abs'])} {unit}"
+        precision = ".4g" if diagnostics else ".6g"
+        summary += f", SD {fmt(stats['std_abs'], precision)} {unit}"
         if measured > 0:
-            summary += f", RSD {fmt(stats['std_abs'] / measured * 100)} %"
+            summary += f", RSD {fmt(stats['std_abs'] / measured * 100, precision)} %"
 
     problems = []
     for pos, reading in enumerate(readings, 1):
@@ -171,8 +173,23 @@ def calibrated_sample(
     factors = " × ".join(map(fmt, sample.dilution_factors)) or "1"
     stock = measured * factor
     working = f"Stock (sample {index}): {fmt(measured)} {unit} × {factors} = **{fmt(stock)} {unit}**"
+    notes = [summary, working]
+    if sample.reference is not None:
+        notes.append(
+            f"Reference recovery (sample {index}): {fmt(measured)} / {fmt(sample.reference)}"
+            f" × 100 = **{fmt(measured / sample.reference * 100)} %**"
+        )
+    elif sample.spike_added is not None:
+        recovery = (measured - sample.unspiked) / sample.spike_added * 100
+        notes.append(
+            f"Spike recovery (sample {index}): ({fmt(measured)} − {fmt(sample.unspiked)})"
+            f" / {fmt(sample.spike_added)} × 100 = **{fmt(recovery)} %**"
+        )
+    scales = [("stock", unit, factor)]
     if sample.stock_ml is None:
-        return point, [summary, working]
+        if diagnostics:
+            notes.append(interval_note(regression, point, n, unit, tuple(scales)))
+        return point, notes
     # mg/mL und g/L sind numerisch gleich, ebenso µg/mL und mg/L.
     divisor = 1 if unit in ("mg/mL", "g/L") else 1000
     mass = stock * sample.stock_ml / divisor
@@ -180,8 +197,12 @@ def calibrated_sample(
     if divisor != 1:
         working += " / 1000"
     working += f" = **{fmt(mass)} mg**"
-    notes = [summary, working]
+    notes[1] = working
+    mass_factor = factor * sample.stock_ml / divisor
+    scales.append(("analyte", "mg", mass_factor))
     if sample.sample_mg is not None:
+        scales.append(("content", "%", mass_factor / sample.sample_mg * 100))
+        scales.append(("content", "mg/g", mass_factor / sample.sample_mg * 1000))
         fraction = mass / sample.sample_mg
         notes.append(
             f"Mass fraction (sample {index}): {fmt(mass)} mg / {fmt(sample.sample_mg)} mg"
@@ -190,5 +211,8 @@ def calibrated_sample(
         if fraction > 1:
             notes.append(f"⚠ Sample {index}: above 100 % by mass. Check the units, sample mass and dilution factors.")
     if sample.tablets is not None:
+        scales.append(("per tablet", "mg/tablet", mass_factor / sample.tablets))
         notes.append(f"Per tablet (sample {index}): {fmt(mass)} mg / {sample.tablets} = **{fmt(mass / sample.tablets)} mg/tablet**")
+    if diagnostics:
+        notes.append(interval_note(regression, point, n, unit, tuple(scales)))
     return point, notes

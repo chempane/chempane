@@ -11,6 +11,7 @@ Frage, die jemand stellt.
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 
 # ICH Q2: Schätzung aus Reststandardabweichung s(y) der Kalibriergeraden und
 # Steigung (LOD = 3,3·s(y)/a, LOQ = 10·s(y)/a). Nicht DIN 32645 — deren
@@ -148,8 +149,7 @@ def interpolate(signal: float, regression: dict) -> dict:
             f"{format_number(regression['x_min'], '.4g')} … {format_number(regression['x_max'], '.4g')}. {advice}"
         )
 
-    # Vertrauensbereich der Rückrechnung, Näherung über den Standardfehler
-    # der Steigung. Reicht für die Frage „wie genau ist das?".
+    # Nur die Reststreuung in x-Einheiten. Das Intervall liefert inverse_interval.
     uncertainty = 0.0
     if regression["s_y"] > 0 and slope != 0:
         uncertainty = regression["s_y"] / abs(slope)
@@ -170,15 +170,18 @@ def interpolate(signal: float, regression: dict) -> dict:
     }
 
 
+def has_residual_scatter(regression: dict) -> bool:
+    """Rundungsreste einer exakten Geraden sind keine messbare Streuung."""
+    return regression["s_y"] > 8 * math.ulp(max(map(abs, regression["y"])))
+
+
 def detection_limits(regression: dict) -> dict:
     """Nachweis- und Bestimmungsgrenze aus Reststreuung und Steigung (ICH Q2)."""
     slope = regression["slope"]
     s_y = regression["s_y"]
 
     notes = []
-    # Rundungsreste einer exakten Geraden sind keine messbare Streuung.
-    noise_floor = 8 * math.ulp(max(map(abs, regression["y"])))
-    if slope == 0 or s_y <= noise_floor:
+    if slope == 0 or not has_residual_scatter(regression):
         notes.append(
             "A zero slope prevents estimation of detection and quantitation limits."
             if slope == 0
@@ -198,3 +201,62 @@ def detection_limits(regression: dict) -> dict:
         "substitution": f"s(y) = {format_number(s_y)}, a = {format_number(slope)}",
         "notes": notes,
     }
+
+
+@lru_cache(maxsize=64)
+def _critical_95(df: int) -> float:
+    from chempane.calculator.stats import _t_quantile
+
+    return _t_quantile(.975, df)
+
+
+def inverse_interval(regression: dict, concentration: float, repeats: int) -> dict | None:
+    """Linearisiertes 95-%-Intervall der inversen OLS-Kalibrierung.
+
+    Die Streuung der Standards schätzt die gemeinsame Signalvarianz.
+    Präparation, Wägung und Unsicherheit der Sollwerte sind nicht enthalten.
+    """
+    if repeats < 1:
+        raise ValueError("At least one reading is required.")
+    if not regression["slope"] or not has_residual_scatter(regression):
+        return None
+    x = regression["x"]
+    n = len(x)
+    origin = regression["through_origin"]
+    df = n - (1 if origin else 2)
+    center = 0.0 if origin else sum(x) / n
+    sxx = sum((xi - center) ** 2 for xi in x)
+    scale = regression["s_y"] / abs(regression["slope"])
+    t = _critical_95(df)
+    # Umfasst das Steigungsintervall null, ist eine endliche, symmetrische
+    # Rückrechnung nicht aussagekräftig.
+    if t * scale >= math.sqrt(sxx):
+        return None
+    leverage = (0 if origin else 1 / n) + (concentration - center) ** 2 / sxx
+    se = scale * math.sqrt(1 / repeats + leverage)
+    return {"se": se, "df": df, "lower": concentration - t * se, "upper": concentration + t * se}
+
+
+def interval_note(regression: dict, point: dict, repeats: int, unit: str = "",
+                  scales: tuple[tuple[str, str, float], ...] = ()) -> str:
+    """Zusätzliche Ergebnisgrößen verwenden dieselben festen Umrechnungsfaktoren."""
+    ci = inverse_interval(regression, point["concentration"], repeats)
+    prefix = f"Sample {point['sample_index']}: " if "sample_index" in point else ""
+    if ci is None:
+        return prefix + "Calibration interval unavailable. Check residual scatter and slope precision."
+
+    def bounds(factor, label):
+        low, high = ci["lower"] * factor, ci["upper"] * factor
+        if not math.isfinite(low) or not math.isfinite(high):
+            raise ValueError("Confidence limits exceed the numeric range.")
+        return f"[{format_number(low)}, {format_number(high)}] {label}".rstrip()
+
+    measured = bounds(1, unit)
+    extra = "".join(f", {name} {bounds(factor, label)}" for name, label, factor in scales)
+    note = (
+        f"{prefix}Approx. 95% CI (calibration only, df = {ci['df']}): {measured}"
+        f" (SE {format_number(ci['se'], '.4g')}{' ' + unit if unit else ''}){extra}."
+    )
+    if ci["lower"] < regression["x_min"] or ci["upper"] > regression["x_max"]:
+        note += " Interval extends outside the calibrated range."
+    return note

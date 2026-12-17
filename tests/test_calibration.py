@@ -161,3 +161,26 @@ def test_detection_limits_with_negative_slope_use_unicode_minus():
     limits = detection_limits(r)
     assert "a = −" in limits["substitution"]
     assert "-" not in limits["substitution"]
+
+
+def test_inverse_standard_error_accounts_for_repeats_position_and_slope_sign():
+    from chempane.calibration import inverse_interval
+
+    for sign in (-1, 1):
+        r = linear_regression([0, 7, 14, 21, 28], [sign * y for y in (1, 5, 15, 21, 28)])
+        result = inverse_interval(r, 14, 4)
+        assert result["se"] == pytest.approx((2 * (.25 + .2)) ** .5)
+        assert result["df"] == 3
+        assert result["lower"] == pytest.approx(14 - 3.1824463 * result["se"])
+        assert inverse_interval(r, 14, 1)["se"] > result["se"]
+        assert inverse_interval(r, 28, 4)["se"] > result["se"]
+
+
+def test_inverse_interval_for_origin_fit_and_unidentifiable_slope():
+    from chempane.calibration import inverse_interval
+
+    r = linear_regression([1, 2, 3], [12, 19, 30], through_origin=True)
+    ci = inverse_interval(r, 2, 2)
+    assert ci["df"] == 2
+    assert ci["se"] == pytest.approx((2.5 * (.5 + 4/14)) ** .5 / 10)
+    assert inverse_interval(linear_regression([1, 2, 3], [1, 3, 1.1]), 2, 1) is None

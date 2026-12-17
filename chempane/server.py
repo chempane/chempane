@@ -2077,6 +2077,7 @@ def generate_calibration_curve(
     y_label: str = "Signal",
     through_origin: bool = False,
     assay: CalibrationAssay | None = None,
+    diagnostics: bool = False,
 ) -> PlotPayload:
     """Draw a calibration line and read unknown samples off it.
 
@@ -2101,8 +2102,10 @@ def generate_calibration_curve(
             stock_ml is original final volume in mL, sample_mg the mass dissolved
             for % and mg/g, tablets the number of whole tablets dissolved for
             mg/tablet. Omit tablets for a powder aliquot. Leave x_label
-            at default. Example: {"unit":"mg/L","samples":[{"readings":[0.35,
-            0.352],"dilution_factors":[10],"stock_ml":100,"sample_mg":250}]}
+            at default. For recovery give reference, or spike_added and unspiked,
+            as final measured-solution concentrations in the standard unit.
+        diagnostics: Plot residuals and estimate approximate 95% confidence
+            intervals for inverse calibration, treating preparation as exact.
         substance: Display name for the title (localizable).
         x_label: Axis label for the concentration, with its unit.
         y_label: Axis label for the signal.
@@ -2112,7 +2115,7 @@ def generate_calibration_curve(
     from chempane import calibration_plot
 
     payload, kwargs = _calibration_figure(
-        concentrations, signals, unknown_signals, substance, x_label, y_label, through_origin, assay
+        concentrations, signals, unknown_signals, substance, x_label, y_label, through_origin, assay, diagnostics
     )
     if assay is not None:
         preparation = CalibrationAssay.model_validate(assay).model_dump()
@@ -2123,13 +2126,15 @@ def generate_calibration_curve(
         stem = _slugify(substance) if substance else _default_slug(
             "calibration-curve", concentrations, signals, unknown_signals
         )
+    if diagnostics:
+        stem += "-diagnostics"
     payload.files = write_files(
         PLOT_DIR / stem, {"png": calibration_plot.render_png(**kwargs), "svg": payload.svg}
     )
     return payload
 
 
-def _calibration_figure(concentrations, signals, unknown_signals, substance, x_label, y_label, through_origin, assay=None):
+def _calibration_figure(concentrations, signals, unknown_signals, substance, x_label, y_label, through_origin, assay=None, diagnostics=False):
     """Kalibriergerade ohne Dateien: Payload und die Zeichenargumente fürs PNG (geteilt mit chempane.remote)."""
     from chempane import calibration, calibration_plot
 
@@ -2159,7 +2164,7 @@ def _calibration_figure(concentrations, signals, unknown_signals, substance, x_l
     unknowns = []
     if assay is not None:
         for index, sample in enumerate(assay.samples, 1):
-            point, steps = calibrated_sample(sample, assay.unit, reg, limits, index)
+            point, steps = calibrated_sample(sample, assay.unit, reg, limits, index, diagnostics)
             unknowns.append(point)
             notes.extend(steps)
 
@@ -2177,6 +2182,8 @@ def _calibration_figure(concentrations, signals, unknown_signals, substance, x_l
             line += "  ⚠ below estimated LOQ (quantitation limit)"
         if u["extrapolated"]:
             line += "  ⚠ outside the calibrated range"
+        if diagnostics and not u["extrapolated"] and not (limits["loq"] and u["concentration"] < limits["loq"]):
+            line += " " + calibration.interval_note(reg, u, 1)
         notes.append(line)
     for u in unknowns:
         notes.extend(u["notes"])
@@ -2199,6 +2206,7 @@ def _calibration_figure(concentrations, signals, unknown_signals, substance, x_l
     title = f"Calibration curve: {substance}" if substance else "Calibration curve"
     kwargs = {
         "regression": reg,
+        "diagnostics": diagnostics,
         "unknowns": unknowns,
         "title": substance,
         "x_label": x_label,

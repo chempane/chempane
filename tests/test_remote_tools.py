@@ -585,6 +585,14 @@ GROESSTE = {
             {"readings": [i + 0.123456], "dilution_factors": [1.123456] * 10,
              "stock_ml": 100.1234, "sample_mg": 250.1234, "tablets": 2} for i in range(20)]},
         "substance": _BREIT[:120], "y_label": _BREIT[:40]}),
+    "Kalibrierung, Diagnose mit 20 Intervallen und Aufstockungen": ("generate_calibration_curve", {
+        "concentrations": list(range(20)), "signals": [i + .001 * (i % 3) for i in range(20)],
+        "diagnostics": True,
+        "assay": {"unit": "mg/L", "samples": [
+            {"readings": [.12345 + .95 * i], "dilution_factors": [1.123456] * 10,
+             "unspiked": .04, "spike_added": 2.12345,
+             "stock_ml": 100.1234, "sample_mg": 250.1234, "tablets": 2} for i in range(20)]},
+        "substance": _BREIT[:120], "y_label": _BREIT[:40]}),
     "PK, 40 Gaben oral, Fenster, voller Name": ("generate_pk_curve", {
         "dose_mg": 500.123, "vd_l": 40.5, "half_life_h": 100, "ka_per_h": 1.2, "bioavailability": 0.8,
         "tau_h": 0.5, "mec_mg_per_l": 5, "mtc_mg_per_l": 20, "drug": _BREIT[:120]}),

@@ -88,3 +88,25 @@ def test_sample_label_avoids_a_standard_next_to_its_corner():
         assert not path.intersects_bbox(box, filled=False), label.get_text()
         for px, py in standards:
             assert not box.expanded(1.0, 1.0).padded(4).contains(px, py), (label.get_text(), px, py)
+
+
+def test_diagnostic_residuals_are_observed_minus_fitted_on_shared_axis():
+    reg = linear_regression([0, 7, 14, 21, 28], [1, 5, 15, 21, 28])
+    main, residual = calibration_plot.build_figure(regression=reg, diagnostics=True).axes
+    assert main.get_xlim() == residual.get_xlim()
+    assert list(residual.collections[0].get_offsets()[:, 1]) == [1, -2, 1, 0, 0]
+    assert list(residual.lines[0].get_ydata()) == [0, 0]
+
+
+def test_many_diagnostic_samples_stay_in_one_marker_series():
+    r = linear_regression([0, 7, 14, 21, 28], [1, 5, 15, 21, 28])
+    samples = [interpolate(s, r) for s in range(20)]
+    ax = calibration_plot.build_figure(regression=r, unknowns=samples, diagnostics=True).axes[0]
+    assert len(ax.lines) == 1
+    assert list(ax.collections[1].get_offsets()[:, 1]) == list(range(20))
+
+
+def test_decimal_exact_fit_does_not_magnify_machine_noise():
+    r = linear_regression([1, 2, 3], [.3, .5, .7])
+    ax = calibration_plot.build_figure(regression=r, diagnostics=True).axes[1]
+    assert list(ax.collections[0].get_offsets()[:, 1]) == [0, 0, 0]

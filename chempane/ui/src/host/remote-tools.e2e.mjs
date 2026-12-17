@@ -179,6 +179,19 @@ try {
   check(assayNotes[0]?.startsWith("Sample 1 (") && assayNotes[1]?.startsWith("Stock (sample 1)")
     && assayNotes[2]?.startsWith("Mass fraction (sample 1)"), "Rechenweg bleibt in Probenreihenfolge");
 
+  const diagnosticArgs = {
+    ...assayArgs, diagnostics: true, y_label: "Absorbance",
+    assay: { unit: "mg/L", samples: [{ ...assayArgs.assay.samples[0], reference: 7 }] },
+  };
+  const diagnosticResult = await client.callTool({ name: "generate_calibration_curve", arguments: diagnosticArgs });
+  check(!diagnosticResult.isError, "Kalibrierdiagnostik über Streamable HTTP");
+  const { frame: diagnosticFrame } = await openPanel(diagnosticArgs, diagnosticResult);
+  await diagnosticFrame.waitForSelector(".plot-panel svg");
+  check(await diagnosticFrame.getByText("Residuals", { exact: true }).isVisible(), "Residuen im Diagramm");
+  for (const value of ["95% CI", "2.75373", "2.84922", "100.053 %"]) {
+    check(await diagnosticFrame.getByText(value).isVisible(), "Kalibrierdiagnostik zeigt " + value);
+  }
+
   // Strukturformel: 3D-Knopf nur mit generate_3d in der Liste, Data-Tab und Anki nie.
   const mol = frames.generate_molecule;
   const ui = await mol.evaluate(() => ({

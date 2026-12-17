@@ -5,7 +5,7 @@
     "openWorldHint": false,
     "readOnlyHint": false
   },
-  "description": "Draw a calibration line and read unknown samples off it.\n\nLeast-squares fit with equation, R², extrapolation warnings and LOD/LOQ\n(ICH Q2 estimates from residual scatter and absolute slope). Use assay for\nmeasured standards plus replicate readings, serial dilution, original\nconcentration or content by mass. Each preparation plots one mean.\nA reading outside the range or below estimated LOQ blocks content.\n\nNot this tool for: content from a monograph method with a known\nA(1%,1cm) or titration factor — that is calculate_content, which needs no\ncalibration series. Use this one when YOU measured a series of standards.\n\nArgs:\n    concentrations: The standards, in whatever unit you report in.\n    signals: Measured signal per standard — absorbance, peak area,\n        same length and order as concentrations.\n    unknown_signals: Individual readings without preparation. Omit for assay.\n    assay: Standard unit and samples (20 readings total). Per sample:\n        readings are repeats of one solution, dilution_factors are successive\n        final/aliquot ratios (e.g. [2, 5] for tenfold, omit if undiluted).\n        stock_ml is original final volume in mL, sample_mg the mass dissolved\n        for % and mg/g, tablets the number of whole tablets dissolved for\n        mg/tablet. Omit tablets for a powder aliquot. Leave x_label\n        at default. Example: {\"unit\":\"mg/L\",\"samples\":[{\"readings\":[0.35,\n        0.352],\"dilution_factors\":[10],\"stock_ml\":100,\"sample_mg\":250}]}\n    substance: Display name for the title (localizable).\n    x_label: Axis label for the concentration, with its unit.\n    y_label: Axis label for the signal.\n    through_origin: Force the line through zero. Only when the method is\n        known to have no blank — otherwise it hides a systematic error.",
+  "description": "Draw a calibration line and read unknown samples off it.\n\nLeast-squares fit with equation, R², extrapolation warnings and LOD/LOQ\n(ICH Q2 estimates from residual scatter and absolute slope). Use assay for\nmeasured standards plus replicate readings, serial dilution, original\nconcentration or content by mass. Each preparation plots one mean.\nA reading outside the range or below estimated LOQ blocks content.\n\nNot this tool for: content from a monograph method with a known\nA(1%,1cm) or titration factor — that is calculate_content, which needs no\ncalibration series. Use this one when YOU measured a series of standards.\n\nArgs:\n    concentrations: The standards, in whatever unit you report in.\n    signals: Measured signal per standard — absorbance, peak area,\n        same length and order as concentrations.\n    unknown_signals: Individual readings without preparation. Omit for assay.\n    assay: Standard unit and samples (20 readings total). Per sample:\n        readings are repeats of one solution, dilution_factors are successive\n        final/aliquot ratios (e.g. [2, 5] for tenfold, omit if undiluted).\n        stock_ml is original final volume in mL, sample_mg the mass dissolved\n        for % and mg/g, tablets the number of whole tablets dissolved for\n        mg/tablet. Omit tablets for a powder aliquot. Leave x_label\n        at default. For recovery give reference, or spike_added and unspiked,\n        as final measured-solution concentrations in the standard unit.\n    diagnostics: Plot residuals and estimate approximate 95% confidence\n        intervals for inverse calibration, treating preparation as exact.\n    substance: Display name for the title (localizable).\n    x_label: Axis label for the concentration, with its unit.\n    y_label: Axis label for the signal.\n    through_origin: Force the line through zero. Only when the method is\n        known to have no blank — otherwise it hides a systematic error.",
   "inputSchema": {
     "$defs": {
       "AssaySample": {
@@ -30,6 +30,19 @@
             "title": "Readings",
             "type": "array"
           },
+          "reference": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reference"
+          },
           "sample_mg": {
             "anyOf": [
               {
@@ -42,6 +55,19 @@
             ],
             "default": null,
             "title": "Sample Mg"
+          },
+          "spike_added": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Spike Added"
           },
           "stock_ml": {
             "anyOf": [
@@ -69,6 +95,19 @@
             ],
             "default": null,
             "title": "Tablets"
+          },
+          "unspiked": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unspiked"
           }
         },
         "required": [
@@ -128,6 +167,11 @@
         },
         "title": "Concentrations",
         "type": "array"
+      },
+      "diagnostics": {
+        "default": false,
+        "title": "Diagnostics",
+        "type": "boolean"
       },
       "signals": {
         "items": {
