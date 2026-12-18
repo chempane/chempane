@@ -14,6 +14,7 @@ from rdkit import Chem
 from rdkit.Chem import Descriptors, rdMolDescriptors
 from rdkit.Chem.inchi import MolToInchiKey
 
+from chempane.arg_errors import BoundedErrorServer
 from chempane.calculator.lab import LabRequest
 from chempane.cdxml_writer import write_cdxml
 from chempane.condition_text import subscript_formulas
@@ -5552,7 +5553,7 @@ def create_server(profile: str | None = None) -> MCPServer:
     # Der Host soll die Paketversion sehen, nicht die Version des MCP-SDK
     # (mcp 1.x meldete sonst "1.27.1", mcp 2 einen Leerstring). Seit mcp 2 ist
     # das ein Konstruktor-Argument statt eines Eingriffs in den Low-Level-Server.
-    instance = MCPServer(
+    instance = BoundedErrorServer(
         "chempane",
         instructions=_INSTRUCTIONS[selected],
         version=_pkg_version(PACKAGE),

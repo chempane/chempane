@@ -40,6 +40,7 @@ from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, R
 from starlette.routing import Route
 
 from chempane import remote_budget
+from chempane.arg_errors import BoundedErrorServer
 from chempane.calculator.lab import LabRequest
 from chempane.generator import generate_2d
 from chempane.payloads import (
@@ -1539,7 +1540,7 @@ def create_remote_server(tools: tuple[str, ...] | None = None, usage: _UsageCoun
     """
     active = active_remote_tools() if tools is None else active_remote_tools(",".join(tools))
     extended = active != _DEFAULT_TOOLS
-    instance = MCPServer(
+    instance = BoundedErrorServer(
         "chempane",
         instructions=_remote_instructions(active),
         version=_pkg_version(PACKAGE),
