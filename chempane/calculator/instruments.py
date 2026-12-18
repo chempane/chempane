@@ -465,12 +465,18 @@ def _multi_uv(q: MultiUV) -> str:
         raise ValueError("Spectra are dependent or ill-conditioned. Choose different wavelengths.")
     if min(c) < -1e-12 * max(abs(c)):
         raise ValueError("Negative concentration. Check the blank and component spectra.")
-    c = np.maximum(c, 0)
+    # Rechenrauschen ist kein Messwert: Anteile und Restnorm unter 1e-9 des Größten gelten als 0,
+    # sonst druckt jede Plattform eine andere Zahl um 1e-16 (Live-Vergleich 18.12.2026).
+    c = np.where(c > 1e-9 * max(c), c, 0.0)
     residual = np.linalg.norm(matrix @ c - q.absorbances)
+    if residual <= 1e-9 * np.linalg.norm(q.absorbances):
+        shown = "0 (below numerical precision)"
+    else:
+        shown = f"{residual:.6g}"
     levels = ", ".join(f"{v:.6g}" for v in c * q.dilution_factor)
     return (
         "# UV/Vis mixture\n\n"
-        f"Least squares A = {q.path_cm:g} cm × ε × c, residual norm = {residual:.6g}. "
+        f"Least squares A = {q.path_cm:g} cm × ε × c, residual norm = {shown}. "
         f"Original (c × {q.dilution_factor:g}, column order): **{levels} mol/L**."
     )
 

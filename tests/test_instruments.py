@@ -159,3 +159,34 @@ def test_specific_and_molar_conductivity():
 def test_bad_input(method, params):
     with pytest.raises(ValueError):
         run(method, **params)
+
+
+# Befund aus dem Live-Vergleich vom 18.12.2026: dieselbe Eingabe druckte lokal
+# "residual norm = 1.49468e-16" und auf dem Server "2.18988e-16" - Rechenrauschen als Messwert.
+EXAKT = dict(
+    epsilon_l_mol_cm=[[100, 0, 0], [0, 100, 0], [0, 0, 100], [50, 50, 50]],
+    absorbances=[0.1, 0.2, 0.3, 0.3],
+    path_cm=1,
+)
+
+
+def test_multicomponent_prints_no_rounding_noise_as_residual():
+    text = run("uv_multicomponent", **EXAKT)
+    assert "residual norm = 0 (below numerical precision)" in text
+    assert "e-1" not in text
+    assert "**0.001, 0.002, 0.003 mol/L**" in text
+
+
+def test_multicomponent_keeps_a_real_residual():
+    werte = dict(EXAKT, absorbances=[0.1, 0.2, 0.3, 0.33])
+    text = run("uv_multicomponent", **werte)
+    assert "below numerical precision" not in text
+    # Vier Gleichungen, drei Unbekannte, Abweichung 0,03 in der Summenzeile:
+    # Restnorm = 0,03 / sqrt(1 + 3 × 0,25) = 0,0226779.
+    assert "residual norm = 0.0226779" in text
+
+
+def test_multicomponent_absent_component_is_zero_not_noise():
+    werte = dict(EXAKT, absorbances=[0.1, 0.2, 0.0, 0.15])
+    text = run("uv_multicomponent", **werte)
+    assert "**0.001, 0.002, 0 mol/L**" in text
