@@ -38,6 +38,7 @@ The other tools work from what you give them:
 - `Draw a TLC plate with three lanes: acid at Rf 0.3, reaction mixture at Rf 0.65 and a co-spot.`
 - `Which IR bands should aspirin show?`
 - `How much NaOH do I weigh out for 250 mL of a 0.1 mol/L solution? Show the working.`
+- `Loss on drying: the empty vessel weighs 20.000 g, with sample 22.000 g and after drying 21.750 g.`
 
 ## Tools
 
@@ -46,14 +47,14 @@ The other tools work from what you give them:
 | Draw | Draw a structure · Draw a reaction scheme |
 | Lab graphics | Draw an energy profile · Plot a titration curve · Plot a species distribution · Draw a spectrum · Draw a TLC plate · Plot a calibration curve · Plot a concentration-time curve · Plot a dose-response curve |
 | Look up | Predict IR bands and NMR signals |
-| Calculate | Calculate a pH · Calculate a solution · Calculate a content · Calculate pharmacokinetics |
+| Calculate | Calculate a pH · Calculate a solution · Calculate a content · Calculate pharmacokinetics · Analyze quantitative lab measurements (57 methods) |
 
 Figures appear as a panel in the conversation; predictions and calculations come back as text with
 every step.
 
 ## What it does and does not do
 
-- Fifteen tools, all read-only: nothing is written to your computer and no file is exported.
+- Sixteen tools, all read-only: nothing is written to your computer and no file is exported.
 - Compound names should be English or IUPAC; Claude translates other languages before calling.
 - Structures above 200 heavy atoms are refused. The other tools have limits per call as well
   (for example 6 species in a reaction, 6 lanes on a TLC plate, 20 peaks in a spectrum); a request
