@@ -657,6 +657,19 @@ try {
           await page.close();
         }
       }
+      const hoverAcetic = async (page, f) => {
+        const ziel = await f.evaluate(() => {
+          const svg = document.querySelector(".plot-svg svg");
+          // nur die x-Achse: „10“ steht auch an der pH-Achse
+          const mitte = (label) => { const t = [...svg.querySelectorAll('[id="matplotlib.axis_1"] text')].find((el) => el.textContent.trim() === label);
+            const b = t.getBoundingClientRect(); return b.x + b.width / 2; };
+          const r = svg.getBoundingClientRect();
+          return { x: (mitte("10") + mitte("15")) / 2, y: r.y + r.height / 2 };
+        });
+        const rahmen = await (await f.frameElement()).boundingBox();
+        await page.mouse.move(rahmen.x + ziel.x, rahmen.y + ziel.y);
+        await page.waitForTimeout(150);
+      };
       const phosphoric = { substance: "Phosphoric acid", pka_values: [2.15, 7.2, 12.35], c_acid: 0.1,
         v_acid_ml: 25, c_titrant: 0.1, indicator: { name: "Phenolphthalein", ph_range: [8.2, 10] } };
       const cases = [
@@ -665,10 +678,14 @@ try {
         ["phosphoric", "generate_titration_curve", phosphoric, 8],
       ];
       for (const [tag, name, input, count] of cases) {
-        for (const w of [1000, 320]) {
-          const [page, f] = await open(name, input, w === 1000 ? chat(w) : full(w, 700),
-            { viewport: { width: w, height: w === 1000 ? 1300 : 700 } });
+        const sizes = [[1000, "light"], [640, "light"], [320, "light"]];
+        if (tag === "phosphoric") sizes.push([1000, "dark"]);
+        for (const [w, scheme] of sizes) {
+          const [page, f] = await open(name, input, w === 320 ? full(w, 700) : chat(w),
+            { colorScheme: scheme, viewport: { width: w, height: w === 320 ? 700 : 1300 } });
           await f.locator(".plot-svg svg").waitFor();
+          if (w !== 320) await fitChat(page);
+          const collapsed = await plotFigure(f);
           const toggle = f.getByRole("button", { name: "Key values (" + count + ")", exact: true });
           const notes = f.locator(".plot-note:visible");
           const closed = async () => await toggle.getAttribute("aria-expanded") === "false" && await notes.count() === 0;
@@ -701,19 +718,35 @@ try {
           await toggle.focus();
           await page.keyboard.press("Enter");
           await notes.first().waitFor();
-          if (w === 1000) await fitChat(page);
+          if (w !== 320) await fitChat(page);
           await page.waitForTimeout(300);
           const p = await plotFigure(f);
-          const visible = await notes.evaluateAll((els) => els.every((el) => {
-            const r = el.getBoundingClientRect();
-            return el.innerText.trim() && r.top >= 0 && r.bottom <= innerHeight && el.scrollHeight <= el.clientHeight + 1;
-          }));
+          const visible = await notes.evaluateAll((els) => {
+            const svg = document.querySelector(".plot-svg svg").getBoundingClientRect();
+            return els.every((el) => {
+              const r = el.getBoundingClientRect();
+              return el.innerText.trim() && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth
+                && el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1
+                && (r.top >= svg.bottom || r.left >= svg.right || r.right <= svg.left);
+            });
+          });
+          const large = w === 1000 ? p.w >= 560 && p.h >= 364 : w === 320 ? p.w >= 296 && p.h >= 192
+            : p.w >= 0.8 * collapsed.w && p.h >= 0.8 * collapsed.h;
           check(await toggle.getAttribute("aria-expanded") === "true" && await notes.count() === count && visible
-            && p.sw <= p.iw && (w === 1000 ? p.h >= 240 && p.panel <= 700 : p.h >= 150 && p.sh <= p.ih),
-            `E1 ${tag} ${w}: Enter, ${count} Werte, Figur ${p.w}×${p.h}, Panel ${p.panel}, Höhe ${p.sh}/${p.ih}`);
-          await page.screenshot({ path: join(layoutShots, `e1-${tag}-open-${w}.png`), fullPage: true });
+            && large && p.sw <= p.iw && p.sh <= p.ih && (w === 320 || p.panel <= 700),
+            `E1 ${tag} ${w} ${scheme}: Enter, ${count} Werte, Figur ${collapsed.w}×${collapsed.h} → ${p.w}×${p.h}, Panel ${p.panel}, Höhe ${p.sh}/${p.ih}`);
+          await page.screenshot({ path: join(layoutShots, `e1-${tag}-open-${w}${scheme === "dark" ? "-dark" : ""}.png`),
+            clip: { x: 0, y: 0, width: w, height: p.ih } });
+          if (w === 1000 && tag === "titration") {
+            await hoverAcetic(page, f);
+            const value = await f.locator("#chempane-readout-layer text").textContent({ timeout: 3000 });
+            check(value === "12.5 mL · pH 4.76", "E1 aufgeklappt, Wertanzeige: " + value);
+          }
           await page.keyboard.press("Space");
           check(await closed(), "E1 " + tag + " " + w + ": Leertaste schließt");
+          await toggle.click();
+          check(await toggle.getAttribute("aria-expanded") === "true" && await notes.count() === count,
+            "E1 " + tag + " " + w + ": Klick öffnet");
           await page.close();
         }
       }
@@ -784,17 +817,7 @@ try {
         await f.locator(".plot-svg[data-readout] svg").waitFor();
         await fitChat(page);
         await page.waitForTimeout(300);
-        const ziel = await f.evaluate(() => {
-          const svg = document.querySelector(".plot-svg svg");
-          // nur die x-Achse: „10“ steht auch an der pH-Achse
-          const mitte = (label) => { const t = [...svg.querySelectorAll('[id="matplotlib.axis_1"] text')].find((el) => el.textContent.trim() === label);
-            const b = t.getBoundingClientRect(); return b.x + b.width / 2; };
-          const r = svg.getBoundingClientRect();
-          return { x: (mitte("10") + mitte("15")) / 2, y: r.y + r.height / 2 };
-        });
-        const rahmen = await (await f.frameElement()).boundingBox();
-        await page.mouse.move(rahmen.x + ziel.x, rahmen.y + ziel.y);
-        await page.waitForTimeout(150);
+        await hoverAcetic(page, f);
         const d = await f.evaluate(() => {
           const lum = (c) => { const m = c.match(/[\d.]+/g); return m ? (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255 : -1; };
           const layer = document.querySelector("#chempane-readout-layer");

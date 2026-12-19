@@ -58,21 +58,28 @@ export default function PlotView({ data }) {
   // PK und Dosis-Wirkung behalten ihre kurze Faktenzeile.
   const fold = sentences.length >= 3 && data.svg.includes(`id="${READOUT_ID}"`);
   const show = !fold || expanded;
-  // Jede Zeile unter der Figur (Kalibrierung, PK, Dosis-Wirkung) kostet Höhe — um so viel
-  // wird die Figur im Chat flacher (b-graphics.css), damit das Panel in 700 px bleibt.
+  // b-graphics.css berücksichtigt die Zeilenzahl nur, wenn die Werte unter der Figur stehen.
   const lines = show ? (facts.length ? 1 : 0) + sentences.length : 0;
+  const notes = show && (
+    <>
+      <Facts items={facts} className="plot-notes" />
+      {sentences.map((note, i) => <Hint key={i} className="plot-note">{noteParts(note)}</Hint>)}
+    </>
+  );
   return (
-    <Panel kind="plot" fill className="plot-panel" style={{ "--plot-notes": lines }}>
+    <Panel kind="plot" fill className={fold && expanded ? "plot-panel values-open" : "plot-panel"}
+      style={{ "--plot-notes": lines }}>
       <PanelHead title={data.name} subtitle={data.subtitle} expand={canExpand ? <ExpandButton /> : null} />
       <PlotFigure svg={data.svg} />
-      {fold && (
-        <Button className="plot-toggle" icon={expanded ? "chevron-down" : "chevron-right"}
-          aria-expanded={expanded} onClick={() => setExpandedFor(expanded ? null : data)}>
-          Key values ({data.notes.length})
-        </Button>
-      )}
-      {show && <Facts items={facts} className="plot-notes" />}
-      {show && sentences.map((note, i) => <Hint key={i} className="plot-note">{noteParts(note)}</Hint>)}
+      {fold ? (
+        <div className="plot-values">
+          <Button className="plot-toggle" icon={expanded ? "chevron-down" : "chevron-right"}
+            aria-expanded={expanded} onClick={() => setExpandedFor(expanded ? null : data)}>
+            Key values ({data.notes.length})
+          </Button>
+          {expanded && <div className="plot-values-list">{notes}</div>}
+        </div>
+      ) : notes}
       <ContinueRow actions={plotFollowUps(data)} flush={flush} />
       <PanelFoot files={fileEntries(data.files)}>
         <ExportPngButton svg={data.svg} filename={data.name || "plot"} size="sm"

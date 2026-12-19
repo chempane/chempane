@@ -94,10 +94,35 @@
 
 /* Notizen, die keine Kernwerte sind (Kalibrier-Ergebnis, LOD/LOQ, PK-Satz), sind Daten: der Hinweis-Baustein
    kappt nach zwei Zeilen — hier nicht, schmal bräche sonst der abgelesene Wert ab. Untereinander 4 px statt 16. */
-.panel > .plot-toggle { align-self: flex-start; margin-block: calc(var(--space-1) - var(--space-4)); }
-.panel > .plot-toggle + .hint.plot-note { margin-top: var(--space-1); }
-.panel > .hint.plot-note { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.plot-panel .hint.plot-note { display: block; -webkit-line-clamp: unset; overflow: visible; }
 .panel > .hint.plot-note + .hint.plot-note { margin-top: calc(var(--space-1) - var(--space-4)); }
+
+.panel > .plot-values { margin-block: calc(var(--space-1) - var(--space-4)); }
+.plot-values-list { margin-block: var(--space-2) var(--space-3); font-variant-numeric: tabular-nums; }
+.plot-values-list .plot-note { break-inside: avoid; overflow-wrap: anywhere; color: var(--text); }
+.plot-values-list .plot-note + .plot-note { margin-top: var(--space-1); }
+/* Ab zwei lesbaren Spalten teilen sich die Werte die Höhe unter der Kurve. */
+@media (min-width: 620px) {
+  .plot-values-list { columns: 2; column-gap: var(--space-4); }
+  .values-open > .stage.plot-svg > svg { max-height: calc(var(--plot-max-h) - var(--plot-notes) * 8px); }
+}
+/* Im breiten Chat passen Kurve und Werte nebeneinander. Kopf und Fuß behalten die volle Breite. */
+@media (min-width: 940px) {
+  :root:not([data-host-height]) .plot-panel.values-open {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(34%, 400px);
+  }
+  .values-open > * { grid-column: 1 / -1; }
+  .values-open > .stage.plot-svg { grid-column: 1; grid-row: 2; }
+  .values-open > .stage.plot-svg > svg { max-height: var(--plot-max-h); }
+  :root:not([data-host-height]) .values-open > .plot-values {
+    grid-column: 2; grid-row: 2; align-self: center; margin: 0;
+    border-inline-start: var(--line-w) solid var(--line); padding-inline-start: var(--space-4);
+  }
+  :root:not([data-host-height]) .plot-values-list { columns: auto; }
+  :root:not([data-host-height]) .plot-values-list .plot-note { font-size: var(--text-body); line-height: var(--lh-body); }
+  :root:not([data-host-height]) .plot-values-list .plot-note + .plot-note { margin-top: var(--space-3); }
+}
 
 /* --- Scope (§5.10): Papierbühne ---------------------------------------------------------------------- */
 /* Höhe: --stage-h, aber nie höher als die Figur bei voller Breite plus Papierrand (ScopeView setzt
