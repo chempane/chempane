@@ -46,13 +46,14 @@ matplotlib.use("Agg")
 
 from matplotlib.figure import Figure  # noqa: E402
 
+from chempane import plot_style as style  # noqa: E402
 from chempane.ph_plots import FIGSIZE, _fig_png, _fig_svg, safe_text  # noqa: E402
 from chempane.plot_lock import serial  # noqa: E402
 
 CURVE = "#1a1a1a"
-CATALYZED = "#2ca02c"
-BARRIER = "#d62728"
-DELTA = "#1f77b4"
+CATALYZED = style.GREEN
+BARRIER = style.VERMILLION
+DELTA = style.BLUE
 REFERENCE = "#9a9a9a"
 # Stützstellen je Abschnitt zwischen zwei stationären Punkten
 SEGMENT_POINTS = 60
@@ -267,7 +268,7 @@ def build_figure(
         )
         ax.text(
             x_delta + 0.07, (energies[0] + energies[-1]) / 2, f"{delta_tex}{value(a.delta)}",
-            ha="left", va="center", color=DELTA, fontsize=9.5, gid="delta-label",
+            ha="left", va="center", color=DELTA, fontsize=style.TICK, gid="delta-label",
         )
 
     # Stationäre Punkte: Namen über den Maxima (mit ‡), unter den Minima.
@@ -275,11 +276,11 @@ def build_figure(
         if _is_ts(i):
             text = label if "‡" in label else f"{label} ‡"
             ax.annotate(text, (i, e), textcoords="offset points", xytext=(0, 7),
-                        ha="center", va="bottom", fontsize=9.5, zorder=6)
+                        ha="center", va="bottom", fontsize=style.TICK, zorder=6)
         else:
             ax.plot([i], [e], marker="o", markersize=3.5, color=CURVE, zorder=4)
             ax.annotate(label, (i, e), textcoords="offset points", xytext=(0, -8),
-                        ha="center", va="top", fontsize=9.5, zorder=6,
+                        ha="center", va="top", fontsize=style.TICK, zorder=6,
                         bbox={"boxstyle": "round,pad=0.1", "fc": "white", "ec": "none", "alpha": 0.85})
 
     if catalyzed:
@@ -359,7 +360,7 @@ def _place_labels(fig: Figure, ax, pending: list[tuple]) -> None:
             dx = -0.04 if side == "left" else 0.04
             label = ax.text(
                 x + dx, y0 + f * (y1 - y0), text, ha="right" if side == "left" else "left",
-                va="center", color=color, fontsize=9.5, gid=gid, zorder=5,
+                va="center", color=color, fontsize=style.TICK, gid=gid, zorder=5,
                 bbox={"boxstyle": "round,pad=0.15", "fc": "white", "ec": "none", "alpha": 0.85},
             )
             bbox = label.get_window_extent(renderer)
@@ -374,7 +375,7 @@ def _place_labels(fig: Figure, ax, pending: list[tuple]) -> None:
             dx = -0.04 if side == "left" else 0.04
             label = ax.text(
                 x + dx, y0 + f * (y1 - y0), text, ha="right" if side == "left" else "left",
-                va="center", color=color, fontsize=9.5, gid=gid, zorder=5,
+                va="center", color=color, fontsize=style.TICK, gid=gid, zorder=5,
                 bbox={"boxstyle": "round,pad=0.15", "fc": "white", "ec": "none", "alpha": 0.85},
             )
             bbox = label.get_window_extent(renderer)

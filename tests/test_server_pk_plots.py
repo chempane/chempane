@@ -39,10 +39,25 @@ def test_pk_figure_hoechster_punkt_stimmt_mit_cmax_der_formel():
 
 
 def test_pk_figure_legende_ausserhalb_der_achse():
+    # Die Legende steht als Zeile über der Achse (plot_style.legend_row), nicht mehr rechts
+    # daneben: außerhalb der Kurven bleibt sie, und die Achse behält die Breite.
     fig = pk_plots.build_pk_figure(500, 70, 0.15, ka=1.2, tau=8, mec=2, mtc=6)
     fig.canvas.draw()
     ax = fig.axes[0]
-    assert ax.get_legend().get_window_extent().x0 >= ax.get_window_extent().x1 - 1
+    legende, achse = ax.get_legend().get_window_extent(), ax.get_window_extent()
+    assert legende.y0 >= achse.y1 - 1
+    assert achse.width >= 0.85 * fig.get_window_extent().width
+
+
+def test_pk_grenzen_stehen_an_ihren_linien():
+    """MEC, MTC und Css,av tragen ihren Namen an der Linie statt in der Legende."""
+    fig = pk_plots.build_pk_figure(500, 70, 0.15, ka=1.2, tau=8, mec=2, mtc=6)
+    ax = fig.axes[0]
+    texte = [t.get_text() for t in ax.texts]
+    assert "MEC 2 mg/L" in texte and "MTC 6 mg/L" in texte
+    assert any(t.startswith("Css,av = ") for t in texte)
+    legende = [t.get_text() for t in ax.get_legend().get_texts()]
+    assert legende == ["single dose", "oral, every 8 h"]
 
 
 def test_dose_response_schreibt_dateien_und_payload(tmp_path, monkeypatch):
@@ -59,6 +74,20 @@ def test_dose_response_antagonist_braucht_beide_angaben(tmp_path, monkeypatch):
     monkeypatch.setattr("chempane.server.PLOT_DIR", tmp_path)
     with pytest.raises(ValueError, match="antagonist_kb"):
         generate_dose_response(ec50=10, antagonist_concentration=20)
+
+
+def test_dose_response_nur_hilfslinien_gestrichelt_oder_gepunktet():
+    fig = pk_plots.build_dose_response_figure(ec50=10, antagonist=20, kb=10)
+    ax = fig.axes[0]
+    curves, labels = ax.get_legend_handles_labels()
+    assert labels == ["agonist, EC50 = 10 nM", "+ competitive antagonist 20 nM (r = 3)"]
+    assert [line.get_linestyle() for line in curves] == ["-", "-"]
+    guides = [line for line in ax.lines if line not in curves]
+    assert len(guides) == 3
+    vertical = [line for line in guides if len(set(line.get_xdata())) == 1]
+    horizontal = [line for line in guides if len(set(line.get_ydata())) == 1]
+    assert sorted((line.get_xdata()[0], line.get_linestyle()) for line in vertical) == [(10, ":"), (30, ":")]
+    assert [(line.get_ydata()[0], line.get_linestyle()) for line in horizontal] == [(50, "--")]
 
 
 def test_dose_response_figure_kurve_geht_bei_ec50_durch_die_haelfte():

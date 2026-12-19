@@ -16,6 +16,7 @@ matplotlib.use("Agg")
 from matplotlib.figure import Figure  # noqa: E402
 
 from chempane import pk  # noqa: E402
+from chempane import plot_style as style  # noqa: E402
 from chempane.ph_plots import (  # noqa: E402
     CURVE_POINTS,
     FIGSIZE,
@@ -25,15 +26,24 @@ from chempane.ph_plots import (  # noqa: E402
 )
 from chempane.plot_lock import serial  # noqa: E402
 
-ORAL = "#1f77b4"
-IV = "#d62728"
-SINGLE = "#999999"
-WINDOW = "#2ca02c"
+
+def _g3(x: float) -> str:
+    """Drei signifikante Stellen, große Werte ohne Exponent (wie server._g3)."""
+    text = f"{x:.3g}"
+    return f"{float(text):.0f}" if "e+" in text else text
+
+ORAL = style.BLUE
+IV = style.PURPLE          # i.v.-Kurve: eigener Ton, Rot bleibt der toxischen Grenze vorbehalten
+SINGLE = style.GUIDE
+WINDOW = style.GREEN
+TOXIC = style.VERMILLION
 MAX_DOSES = 40
 
 
-def _legend_outside(ax) -> None:
-    ax.legend(frameon=False, loc="center left", bbox_to_anchor=(1.01, 0.5))
+def _legend(ax) -> None:
+    # Als Zeile unter dem Titel: rechts neben der Achse nahm die Legende der Kurve bis zu
+    # 40 % der Breite (Sichtprüfung 19.12.2026).
+    style.legend_row(ax)
 
 
 def pk_plan(ke: float, tau: float | None, ka: float | None) -> tuple[int, float]:
@@ -71,34 +81,41 @@ def build_pk_figure(
 
     if n > 1:
         einzel = pk.concentration_profile(dose, f, vd, ke, ka, zeiten)
-        ax.plot(zeiten, einzel, color=SINGLE, linewidth=1.2, linestyle="--", label="single dose")
+        ax.plot(zeiten, einzel, color=SINGLE, linewidth=1.3, linestyle="--", label="single dose")
     gesamt = pk.concentration_profile(dose, f, vd, ke, ka, zeiten, tau=tau, n_doses=n)
-    ax.plot(zeiten, gesamt, color=farbe, linewidth=2.0, label=f"{weg}, every {tau:g} h" if n > 1 else weg)
+    ax.plot(zeiten, gesamt, color=farbe, linewidth=2.2, label=f"{weg}, every {tau:g} h" if n > 1 else weg)
 
     if tau:
         cl = ke * vd
         avg = pk.css_avg(dose, f if ka else 1.0, cl, tau)
-        ax.axhline(avg, color=farbe, linewidth=0.9, linestyle=":", label=f"Css,av = {avg:.3g} mg/L")
+        ax.axhline(avg, color=farbe, linewidth=1.0, linestyle=":")
+        # Links: dort liegen die ersten Gaben noch unter dem Mittelwert, rechts kreuzt die Kurve.
+        style.label_hline(ax, avg, f"Css,av = {_g3(avg)} mg/L", farbe, left=True)
     elif ka:
         tm, cm = pk.tmax(ka, ke), pk.cmax(dose, f, vd, ke, ka)
         ax.plot([tm], [cm], marker="o", color=farbe)
-        ax.annotate(f"Cmax {cm:.3g} mg/L\nat {tm:.3g} h", (tm, cm), textcoords="offset points", xytext=(10, 4), fontsize=9)
+        ax.annotate(f"Cmax {_g3(cm)} mg/L\nat {_g3(tm)} h", (tm, cm), textcoords="offset points", xytext=(10, 4), fontsize=style.NOTE)
 
+    # Die Grenzen tragen ihren Namen an der Linie; Grün gegen Zinnober bleibt auch bei
+    # Rot-Grün-Schwäche ein Paar, und die Wörter MEC und MTC entscheiden ohnehin.
     if mec:
-        ax.axhline(mec, color=WINDOW, linewidth=1.2, label=f"MEC {mec:g} mg/L")
+        ax.axhline(mec, color=WINDOW, linewidth=1.3)
+        style.label_hline(ax, mec, f"MEC {mec:g} mg/L", WINDOW, below=True)
     if mtc:
-        ax.axhline(mtc, color=IV if farbe != IV else "#ff7f0e", linewidth=1.2, label=f"MTC {mtc:g} mg/L")
+        ax.axhline(mtc, color=TOXIC, linewidth=1.3)
+        style.label_hline(ax, mtc, f"MTC {mtc:g} mg/L", TOXIC)
     if mec and mtc:
-        ax.axhspan(mec, mtc, color=WINDOW, alpha=0.08)
+        ax.axhspan(mec, mtc, color=WINDOW, alpha=0.07, linewidth=0)
 
     ax.set_xlim(0, dauer)
     ax.set_ylim(0, None)
+    if mtc:  # Platz für die Beschriftung über der oberen Grenze
+        ax.set_ylim(0, max(ax.get_ylim()[1], mtc * 1.1))
     ax.set_xlabel("Time t [h]")
     ax.set_ylabel("Plasma concentration C [mg/L]")
     ax.set_title(f"Pharmacokinetics: {drug}" if drug else "Pharmacokinetics (one-compartment model)")
-    _legend_outside(ax)
-    ax.spines[["top", "right"]].set_visible(False)
-    ax.grid(True, linewidth=0.4, alpha=0.3)
+    _legend(ax)
+    ax.grid(True, axis="y")
     fig.tight_layout()
     return fig
 
@@ -129,12 +146,13 @@ def build_dose_response_figure(
         ax.plot(
             conc,
             [pk.response(c, ec_shift, emax, hill) for c in conc],
-            color=IV,
+            color=style.VERMILLION,
             linewidth=2.0,
-            label=f"+ competitive antagonist {antagonist:g} {unit} (r = {r:.3g})",
+            label=f"+ competitive antagonist {antagonist:g} {unit} (r = {_g3(r)})",
         )
-        ax.axvline(ec_shift, color=IV, linewidth=0.8, linestyle=":")
-    ax.axhline(emax / 2, color="#bbbbbb", linewidth=0.8, linestyle="--")
+        ax.axvline(ec_shift, color=style.VERMILLION, linewidth=0.9, linestyle=":")
+    ax.axhline(emax / 2, color=style.GUIDE, linewidth=0.9, linestyle="--")
+    style.label_hline(ax, emax / 2, "50 %" if emax == 100 else "Emax / 2", style.META)
 
     ax.set_xscale("log")
     ax.set_xlim(10**lo, 10**hi)
@@ -142,9 +160,10 @@ def build_dose_response_figure(
     ax.set_xlabel(f"Agonist concentration [{unit}] (log scale)")
     ax.set_ylabel("Response [% of Emax]" if emax == 100 else "Response")
     ax.set_title(f"Dose-response: {drug}" if drug else "Dose-response")
-    _legend_outside(ax)
-    ax.spines[["top", "right"]].set_visible(False)
-    ax.grid(True, which="both", linewidth=0.3, alpha=0.25)
+    _legend(ax)
+    # Nur das grobe Gitter: 56 feine Linien der Log-Achse machten das Bild unruhig und das
+    # SVG um ein Drittel größer, ohne dass man an ihnen etwas abliest.
+    ax.grid(True, which="major")
     fig.tight_layout()
     return fig
 

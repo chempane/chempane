@@ -45,20 +45,21 @@ def calculate_gehalt_uv(
     """
     if len(einwaagen) != len(absorptionen):
         raise ValueError(
-            f"einwaagen ({len(einwaagen)} values) and absorptionen "
+            f"weights_mg ({len(einwaagen)} values) and measurements "
             f"({len(absorptionen)} values) must have the same length."
         )
     if len(einwaagen) == 0:
-        raise ValueError("einwaagen and absorptionen must not be empty.")
-    for i, m in enumerate(einwaagen):
+        raise ValueError("weights_mg and measurements must not be empty.")
+    # Namen und Zählung wie am Werkzeug: Parametername, Messung ab 1.
+    for i, m in enumerate(einwaagen, start=1):
         if m <= 0:
-            raise ValueError(f"einwaagen[{i}] = {m} — must be positive.")
-    for i, a in enumerate(absorptionen):
+            raise ValueError(f"weights_mg: value {i} = {m} — must be positive.")
+    for i, a in enumerate(absorptionen, start=1):
         if a < 0:
-            raise ValueError(f"absorptionen[{i}] = {a} — must not be negative.")
+            raise ValueError(f"measurements: value {i} = {a} — must not be negative.")
     for name, val in (
-        ("verduennungsfaktor", verduennungsfaktor),
-        ("kolbenvolumen_ml", kolbenvolumen_ml),
+        ("dilution_factor", verduennungsfaktor),
+        ("flask_volume_ml", kolbenvolumen_ml),
     ):
         if val <= 0:
             raise ValueError(f"{name} = {val} — must be positive.")
@@ -67,7 +68,7 @@ def calculate_gehalt_uv(
     # diesen Weg wäre die Funktion auf genau diese Handvoll beschränkt.
     if a1pct1cm is not None:
         if a1pct1cm <= 0:
-            raise ValueError(f"a1pct1cm = {a1pct1cm} — must be positive.")
+            raise ValueError(f"a1_1cm = {a1pct1cm} — must be positive.")
         if path_length_cm <= 0:
             raise ValueError(f"path_length_cm = {path_length_cm} — must be positive.")
         a1pct = a1pct1cm

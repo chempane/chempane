@@ -233,12 +233,18 @@ def concentration_from_mass(
                 "Deviation from target",
                 "Δ = (c − c_target) / c_target · 100 %",
                 f"Δ = ({concentration:.6g} − {target:.6g}) / {target:.6g} · 100 %",
-                f"{deviation:+.2f} %",
+                f"{signed_percent(deviation)} %",
                 "Report the actual concentration, do not round it to the target.",
             )
         )
 
     return result
+
+
+def signed_percent(value: float) -> str:
+    """Abweichung mit Vorzeichen auf zwei Stellen — aber eine gerundete Null ohne ("-0.00")."""
+    text = f"{value:+.2f}"
+    return "0.00" if text in ("+0.00", "-0.00") else text
 
 
 def dilution(
@@ -254,9 +260,11 @@ def dilution(
     given = {"c1": c1, "v1_ml": v1_ml, "c2": c2, "v2_ml": v2_ml}
     missing = [k for k, v in given.items() if v is None]
     if len(missing) != 1:
+        # Die Namen in der Meldung sind die des Werkzeugs, nicht die dieser Funktion.
+        status = "all four were given" if not missing else f"{len(missing)} of them are missing"
         raise ValueError(
-            "Give exactly three of c1, v1_ml, c2, v2_ml — the fourth is what "
-            f"gets calculated. Missing right now: {len(missing)}."
+            "Give exactly three of stock_concentration, stock_volume_ml, final_concentration and "
+            f"final_volume_ml — the fourth is what gets calculated. Right now {status}."
         )
     for key, value in given.items():
         if value is not None and value <= 0:

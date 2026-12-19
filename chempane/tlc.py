@@ -299,7 +299,10 @@ def build_figure(
     ax.spines["left"].set_bounds(START_Y, FRONT_Y)
     ax.set_ylabel("Rf value")
     ax.set_xlabel(safe_text(_caption(solvent, detection)), fontsize=9, color="#444444", labelpad=10)
-    ax.set_title(safe_text(_plate_title(title)))
+    # Mittig, nicht linksbündig wie die übrigen Diagramme (plot_style.RC): die Platte ist schmal,
+    # und ein langer linksbündiger Titel lässt tight_layout aufgeben — "Rf value" rutschte dann
+    # aus dem Bild (Abnahme 19.12.2026).
+    ax.set_title(safe_text(_plate_title(title)), loc="center")
     ax.spines[["top", "right", "bottom"]].set_visible(False)
     fig.tight_layout()
     return fig

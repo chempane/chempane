@@ -14,7 +14,7 @@ from rdkit import Chem
 from rdkit.Chem import Descriptors, rdMolDescriptors
 from rdkit.Chem.inchi import MolToInchiKey
 
-from chempane.arg_errors import BoundedErrorServer
+from chempane.arg_errors import BoundedErrorServer, check_finite
 from chempane.calculator.lab import LabRequest
 from chempane.cdxml_writer import write_cdxml
 from chempane.condition_text import subscript_formulas
@@ -2055,6 +2055,10 @@ def _titration_figure(substance, pka_values, c_acid, v_acid_ml, c_titrant, indic
                 'indicator needs ph_range as two numbers, e.g. '
                 '{"name": "Phenolphthalein", "ph_range": [8.2, 10.0]}.'
             )
+        if not bereich[0] < bereich[1]:
+            raise ValueError(
+                f"indicator ph_range must be [low, high] with low < high; got {list(bereich)}."
+            )
 
     kwargs = dict(
         pka_values=pka_values,
@@ -2069,8 +2073,75 @@ def _titration_figure(substance, pka_values, c_acid, v_acid_ml, c_titrant, indic
         name=substance,
         subtitle="Titration curve — equivalence points, buffer points, indicator",
         svg=svg,
+        notes=_titration_notes(pka_values, c_acid, v_acid_ml, c_titrant, indicator),
     )
     return payload, kwargs
+
+
+def _titration_notes(pka_values, c_acid, v_acid_ml, c_titrant, indicator) -> list[str]:
+    """Die Zahlen zur Kurve als Text: Start, Pufferpunkte, Äquivalenzpunkte, Indikator.
+
+    Ohne sie bekam das Modell nur das Bild (notes = [], Prüfung 19.12.2026) und konnte weder
+    Volumen noch pH am Äquivalenzpunkt nennen. Dieselbe Ladungsbilanz wie die Kurve.
+    """
+    from chempane.ph_core import exact_ph
+
+    def ph_at(v_titrant: float) -> float:
+        total = v_acid_ml + v_titrant
+        return exact_ph(pka_values, c_acid=c_acid * v_acid_ml / total, c_na=c_titrant * v_titrant / total)
+
+    v_eq1 = c_acid * v_acid_ml / c_titrant
+    notes = [f"Start (0 mL titrant): pH {ph_at(0.0):.2f}"]
+    eq_phs: list[float] = []
+    for k, pka in enumerate(pka_values, start=1):
+        v_half, v_eq = v_eq1 * (k - 0.5), v_eq1 * k
+        eq_phs.append(ph_at(v_eq))
+        notes.append(f"Buffer point {k}: {v_half:.4g} mL, pH {ph_at(v_half):.2f} (pKa{k} = {pka:g})")
+        notes.append(f"Equivalence point {k}: {v_eq:.4g} mL, pH {eq_phs[-1]:.2f}")
+    if indicator:
+        low, high = indicator["ph_range"]
+        name = str(indicator.get("name") or "Indicator")
+        v_end = v_eq1 * len(pka_values) * 1.5  # so weit reicht die gezeichnete Kurve
+
+        def volume_at(ph: float) -> float:
+            """Titrantvolumen, bei dem die Kurve diesen pH erreicht (pH steigt monoton)."""
+            a, b = 0.0, v_end
+            if ph_at(a) >= ph:
+                return a
+            if ph_at(b) <= ph:
+                return b
+            for _ in range(60):
+                mid = (a + b) / 2
+                a, b = (mid, b) if ph_at(mid) < ph else (a, mid)
+            return (a + b) / 2
+
+        start, end = ph_at(0), ph_at(v_end)
+        transition = f"{name} (transition pH {low:g}–{high:g})"
+        if high < start or low > end:
+            notes.append(f"{transition} lies outside the plotted pH range ({start:.2f}–{end:.2f}).")
+            return notes
+        v_low, v_high = volume_at(low), volume_at(high)
+        action = "overlaps the plotted curve" if low < start or high > end else "changes"
+        head = f"{transition} {action} between {v_low:.4g} and {v_high:.4g} mL"
+        hits = [k for k in range(1, len(pka_values) + 1) if v_low <= v_eq1 * k <= v_high]
+        if hits:
+            which = " and ".join(
+                f"equivalence point {k} ({v_eq1 * k:.4g} mL, pH {eq_phs[k - 1]:.2f})" for k in hits
+            )
+            notes.append(f"{head} and includes {which}.")
+        else:
+            # Abstand des Umschlags zum nächsten Äquivalenzpunkt, in Prozent von dessen Volumen:
+            # das ist der Titrierfehler, den dieser Indikator dort brächte.
+            def gap(k: int) -> float:
+                v_eq = v_eq1 * k
+                return min(abs(v_eq - v_low), abs(v_eq - v_high)) / v_eq * 100
+
+            k = min(range(1, len(pka_values) + 1), key=gap)
+            notes.append(
+                f"{head}; the nearest equivalence point {k} is at {v_eq1 * k:.4g} mL "
+                f"(pH {eq_phs[k - 1]:.2f}), {gap(k):.1f} % of that volume away."
+            )
+    return notes
 
 
 @_tool(structured_output=True, meta=_UI_META)
@@ -2326,11 +2397,60 @@ def _species_figure(substance, pka_values, labels) -> PlotPayload:
     from chempane.ph_plots import render_species_svg
 
     _check_pka_values(pka_values)
+    svg = render_species_svg(pka_values, labels, substance)  # prüft auch die Zahl der Labels
     return PlotPayload(
         name=substance,
         subtitle="Species distribution over pH",
-        svg=render_species_svg(pka_values, labels, substance),
+        svg=svg,
+        notes=_species_notes(pka_values, labels),
     )
+
+
+def _species_notes(pka_values, labels) -> list[str]:
+    """Wo welche Spezies überwiegt und wie hoch die Zwischenstufen kommen (Text zum Bild)."""
+    from chempane.ph_core import alpha_fractions
+    from chempane.ph_plots import _default_species_labels
+
+    names = list(labels) if labels else _default_species_labels(len(pka_values))
+    notes = []
+    for k, name in enumerate(names):
+        if k == 0:
+            notes.append(f"{name} predominates below pH {pka_values[0]:g}.")
+        elif k == len(pka_values):
+            notes.append(f"{name} predominates above pH {pka_values[-1]:g}.")
+        else:
+            low, high = pka_values[k - 1], pka_values[k]
+            # dα_k/dpH hat das Vorzeichen von mittlerer Ladungszahl minus k.
+            # Weitere Stufen verschieben das Maximum aus der Mitte der beiden pKa.
+            a, b = pka_values[0] - 2, pka_values[-1] + 2
+            for _ in range(50):
+                mid = (a + b) / 2
+                mean = sum(i * f for i, f in enumerate(alpha_fractions(pka_values, mid)))
+                if mean < k:
+                    a = mid
+                else:
+                    b = mid
+            peak = (a + b) / 2
+            share = alpha_fractions(pka_values, peak)[k] * 100
+            region = (
+                f"predominates between pH {low:g} and {high:g}"
+                if low < high else "has no interval of sole predominance"
+            )
+            notes.append(f"{name} {region}, at most {share:.1f} % at pH {peak:.2f}.")
+    notes.append("At each pKa the two neighbouring species are present in equal amounts.")
+    return notes
+
+
+def _g3(x: float) -> str:
+    """Drei signifikante Stellen, große Werte ohne Exponent.
+
+    `:.3g` schreibt ab 1000 in Exponentialform ("Loading dose = 1e+03 mg", Prüfung 19.12.2026);
+    in einer Rechnung zum Mitschreiben steht dort 1000. Kleine Werte behalten den Exponenten.
+    """
+    text = f"{x:.3g}"
+    if "e+" in text:
+        return f"{float(text):.0f}"
+    return text
 
 
 def _check_bioavailability(f: float) -> None:
@@ -2417,6 +2537,14 @@ def _pk_figure(dose_mg, vd_l, ke_per_h, half_life_h, clearance_l_per_h, ka_per_h
         raise ValueError(
             f"tau_h must be greater than zero, got {tau_h:g}. Leave it out for a single dose."
         )
+    for wert, param in ((mec_mg_per_l, "mec_mg_per_l"), (mtc_mg_per_l, "mtc_mg_per_l")):
+        if wert is not None and not wert > 0:
+            raise ValueError(f"{param} must be greater than zero, got {wert:g}. Leave it out for no line.")
+    if mec_mg_per_l is not None and mtc_mg_per_l is not None and not mec_mg_per_l < mtc_mg_per_l:
+        raise ValueError(
+            f"mec_mg_per_l ({mec_mg_per_l:g}) must lie below mtc_mg_per_l ({mtc_mg_per_l:g}): the "
+            "therapeutic window runs from the minimal effective to the minimal toxic concentration."
+        )
     r = pk.resolve(vd=vd_l, ke=ke_per_h, t_half=half_life_h, cl=clearance_l_per_h)
     ke, vd, cl, t_half = r["ke"], r["vd"], r["cl"], r["t_half"]
     kwargs = dict(
@@ -2425,21 +2553,21 @@ def _pk_figure(dose_mg, vd_l, ke_per_h, half_life_h, clearance_l_per_h, ka_per_h
     )
     svg = render_pk_svg(**kwargs)
     name = drug or "Pharmacokinetics"
-    notes =[f"t½ = {t_half:.3g} h · CL = {cl:.3g} L/h · Vd = {vd:.3g} L"]
+    notes = [f"t½ = {_g3(t_half)} h · CL = {_g3(cl)} L/h · Vd = {_g3(vd)} L"]
     f_eff = bioavailability if ka_per_h else 1.0
     if ka_per_h:
         notes.append(
-            f"Cmax = {pk.cmax(dose_mg, bioavailability, vd, ke, ka_per_h):.3g} mg/L at tmax = "
-            f"{pk.tmax(ka_per_h, ke):.3g} h · AUC = {pk.auc_inf(dose_mg, bioavailability, cl):.3g} mg·h/L"
+            f"Cmax = {_g3(pk.cmax(dose_mg, bioavailability, vd, ke, ka_per_h))} mg/L at tmax = "
+            f"{_g3(pk.tmax(ka_per_h, ke))} h · AUC = {_g3(pk.auc_inf(dose_mg, bioavailability, cl))} mg·h/L"
         )
     else:
-        notes.append(f"C0 = {dose_mg / vd:.3g} mg/L · AUC = {pk.auc_inf(dose_mg, 1.0, cl):.3g} mg·h/L")
+        notes.append(f"C0 = {_g3(dose_mg / vd)} mg/L · AUC = {_g3(pk.auc_inf(dose_mg, 1.0, cl))} mg·h/L")
     if tau_h:
         n, _ = pk_plan(ke, tau_h, ka_per_h)
         notes.append(
-            f"Css,av = {pk.css_avg(dose_mg, f_eff, cl, tau_h):.3g} mg/L · accumulation "
-            f"R = {pk.accumulation(ke, tau_h):.3g} · 90 % of steady state after "
-            f"{pk.time_to_fraction_ss(ke, 0.9):.3g} h (plotted: {n} doses)"
+            f"Css,av = {_g3(pk.css_avg(dose_mg, f_eff, cl, tau_h))} mg/L · accumulation "
+            f"R = {_g3(pk.accumulation(ke, tau_h))} · 90 % of steady state after "
+            f"{_g3(pk.time_to_fraction_ss(ke, 0.9))} h (plotted: {n} doses)"
         )
     payload = PlotPayload(
         name=name,
@@ -2522,8 +2650,8 @@ def _dose_response_figure(ec50, unit, emax, hill, antagonist_concentration, anta
     if antagonist_kb is not None:
         r = pk.dose_ratio(antagonist_concentration, antagonist_kb)
         notes.append(
-            f"Competitive antagonist: dose ratio r = {r:.3g} (= 1 + [B]/KB) → EC50 shifts to "
-            f"{ec50 * r:.3g} {unit}, Emax unchanged (pA2-type shift, Schild slope 1)"
+            f"Competitive antagonist: dose ratio r = {_g3(r)} (= 1 + [B]/KB) → EC50 shifts to "
+            f"{_g3(ec50 * r)} {unit}, Emax unchanged (pA2-type shift, Schild slope 1)"
         )
     payload = PlotPayload(
         name=name,
@@ -3106,7 +3234,7 @@ def calculate_solution(
         )
         headline = f"c = {r['concentration']:.6g} mol/L"
         if "deviation_percent" in r:
-            headline += f" ({r['deviation_percent']:+.2f} % off the target)"
+            headline += f" ({sol.signed_percent(r['deviation_percent'])} % off the target)"
         return _format_calculation(
             f"Concentration of the {substance or ''} solution".strip(),
             headline,
@@ -3473,11 +3601,24 @@ def calculate_content(
         )
         lines.append(f"\n## t-test against {declared_content:.4g} %")
         lines.append("- Formula: `t = |x̄ − µ| / (s / √n)`")
-        lines.append(
-            f"- Result: **t = {t['t_value']:.3f}**, t_crit = {t['t_critical']:.3f} "
-            f"(df = {t['df']}, α = 0.05)"
-        )
-        lines.append(f"- Verdict: {verdict}.")
+        if t.get("defined", True):
+            lines.append(
+                f"- Result: **t = {t['t_value']:.3f}**, t_crit = {t['t_critical']:.3f} "
+                f"(df = {t['df']}, α = 0.05)"
+            )
+            lines.append(f"- Verdict: {verdict}.")
+        else:
+            # s = 0: früher stand hier "t = 0.000, t_crit = 0.000" über einem Urteil (19.12.2026).
+            lines.append(
+                "- Result: not defined — all measurements are identical (s = 0), so the test "
+                "statistic would divide by zero."
+            )
+            lines.append(
+                f"- The mean differs from the declared content by "
+                f"{stats['mean'] - declared_content:+.2f} percentage points; with no spread, a "
+                "significance test cannot weigh that difference. Identical replicates usually mean "
+                "the readings were rounded too coarsely."
+            )
 
     if grubbs is not None and grubbs["is_outlier"]:
         lines.append(
@@ -3563,7 +3704,7 @@ def calculate_ph(
             _check_pka_values(pka_values)  # unsortiert rechnete still falsch (3,35 statt 1,63)
         r = ph_calc.weak_acid_ph(
             concentration=concentration or 0,
-            pka=pka or None,
+            pka=pka,
             pka_values=pka_values or None,
         )
         rows = [
@@ -3585,7 +3726,7 @@ def calculate_ph(
         r = ph_calc.weak_base_ph(
             concentration=concentration or 0,
             pkb=pkb or None,
-            pka=pka or None,
+            pka=pka,
         )
         rows = [
             f"- Exact (charge balance): **pH = {r['ph']:.2f}**",
@@ -3623,14 +3764,14 @@ def calculate_ph(
         r = ph_calc.buffer_ph(
             acid_concentration=acid_concentration or 0,
             base_concentration=base_concentration or 0,
-            pka=pka or None,
+            pka=pka,
         )
         rows = [
             f"- Exact (charge balance): **pH = {r['ph']:.2f}**",
             f"- Henderson-Hasselbalch: pH = {r['ph_henderson_hasselbalch']:.2f}",
             f"  - Formula: `{r['formula']}`",
             f"  - Substituted: `{r['substitution']}`",
-            f"- Ratio base : acid = {r['ratio']:.3g} : 1",
+            f"- Ratio base : acid = {_g3(r['ratio'])} : 1",
             f"- Buffer capacity β = {r['capacity']:.4f} mol/(L·pH)",
             f"- Total concentration = {r['total_concentration']:g} mol/L",
         ]
@@ -3648,9 +3789,9 @@ def calculate_ph(
     if topic == "ionisation":
         r = ph_calc.ionisation(pka=pka, ph=target_ph, kind=drug_type)
         rows = [
-            f"- {r['formula']} → ratio = 10^({target_ph:g} − {pka:g}) = {r['ratio_ionised_to_unionised']:.3g}"
+            f"- {r['formula']} → ratio = 10^({target_ph:g} − {pka:g}) = {_g3(r['ratio_ionised_to_unionised'])}"
             if drug_type == "acid"
-            else f"- {r['formula']} → ratio = 10^({pka:g} − {target_ph:g}) = {r['ratio_ionised_to_unionised']:.3g}",
+            else f"- {r['formula']} → ratio = 10^({pka:g} − {target_ph:g}) = {_g3(r['ratio_ionised_to_unionised'])}",
             f"- Charged: {r['fraction_ionised'] * 100:.2f} %",
             f"- Uncharged: {r['fraction_unionised'] * 100:.2f} %",
         ]
@@ -3675,7 +3816,7 @@ def calculate_ph(
             base_molar_mass=base_molar_mass or None,
         )
         rows = [
-            f"- Ratio base : acid = {r['ratio']:.3g} : 1 "
+            f"- Ratio base : acid = {_g3(r['ratio'])} : 1 "
             f"(from `ratio = 10^(pH − pKa)`)",
             f"- Acid: {r['acid_concentration']:.4g} mol/L → "
             f"**{r['acid_mol']:.4g} mol**"
@@ -3764,8 +3905,7 @@ def calculate_pharmacokinetics(
     """
     from chempane import pk
 
-    def g(x: float) -> str:
-        return f"{x:.3g}"
+    g = _g3
 
     def need(name: str, value: float | None) -> float:
         if value is None:
@@ -4764,9 +4904,28 @@ def _species_label(raw: str, resolved: str, mol: Chem.Mol) -> str:
         return raw
     if mol.GetNumHeavyAtoms() == 1:
         return ""
+    return _unicode_molformula(mol)
+
+
+_SUPERSCRIPT = str.maketrans("0123456789+-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻")
+_SUBSCRIPT = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+
+
+def _unicode_molformula(mol: Chem.Mol) -> str:
+    """RDKits Summenformel mit Tiefziffern und hochgestellter Ladung: C2H3O2- → C₂H₃O₂⁻.
+
+    RDKit schreibt die Ladung als Vorzeichen und dann den Betrag (O4S-2). `subscript_formulas`
+    ist für frei getippte Bedingungen gebaut und liest eine Zahl vor dem Vorzeichen als
+    Ladung — bei Acetat blieb deshalb "C₂H₃O2-" stehen (Prüfung 19.12.2026).
+    """
     from rdkit.Chem.rdMolDescriptors import CalcMolFormula
 
-    return subscript_formulas(CalcMolFormula(mol))
+    text = CalcMolFormula(mol)
+    match = re.fullmatch(r"(.*?)([+-])(\d*)", text)
+    if match is None:
+        return text.translate(_SUBSCRIPT)
+    body, sign, amount = match.groups()
+    return body.translate(_SUBSCRIPT) + (amount + sign).translate(_SUPERSCRIPT)
 
 
 @_tool(structured_output=True, meta=_UI_META)
@@ -5520,6 +5679,9 @@ def _user_facing_errors(fn):
 
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
+        # Erst nach der MCP-Typumwandlung sind "nan" im Zahlenfeld und im Titel unterscheidbar.
+        # Das SDK ergänzt hier selbst den Werkzeugnamen vor der Fehlermeldung.
+        check_finite(kwargs)
         try:
             return fn(*args, **kwargs)
         except ValueError as exc:

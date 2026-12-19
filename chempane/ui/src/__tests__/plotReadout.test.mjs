@@ -1,0 +1,96 @@
+// Wertanzeige unter dem Zeiger (19.12.2026): das Diagramm trägt seine Kurven als Zahlen im SVG;
+// die Bühne meldet, dass sie ablesbar ist, und zeichnet Lot, Punkte und Wertezeile ins SVG.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import React from "react";
+
+import PlotView from "../PlotView";
+import { LAYER_ID, drawReadout, parseReadout } from "../utils/plotReadout.js";
+import { click, render } from "./harness.mjs";
+
+const DATA = {
+  box: [50, 30, 710, 420],
+  x: { lim: [0, 14], log: false, label: "pH" },
+  y: { lim: [0, 1.12], log: false, label: "Species fraction α" },
+  series: [
+    { name: "HA", color: "#1a1a1a", x: [0, 14], y: [1, 0] },
+    { name: "A⁻", color: "#0072b2", x: [0, 14], y: [0, 1] },
+  ],
+};
+const desc = (data) => `<desc id="chempane-readout">${JSON.stringify(data).replace(/&/g, "&amp;").replace(/</g, "&lt;")}</desc>`;
+const svgWith = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 468">${inner}<g id="figure_1"></g></svg>`;
+
+function mount(svg) {
+  const view = render(React.createElement(PlotView, { data: { type: "plot", name: "x", svg } }));
+  return { ...view, stage: view.container.querySelector(".plot-svg"), svgEl: view.container.querySelector(".plot-svg svg") };
+}
+
+test("Diagramm mit Kurvendaten: die Bühne ist als ablesbar markiert", () => {
+  const { stage, svgEl, unmount } = mount(svgWith(desc(DATA)));
+  assert.equal(stage.getAttribute("data-readout"), "true");
+  assert.deepEqual(parseReadout(svgEl).box, DATA.box);
+  unmount();
+});
+
+test("Diagramm ohne Kurvendaten oder mit kaputten: keine Markierung, kein Fehler", () => {
+  for (const inner of ["", '<desc id="chempane-readout">{kaputt</desc>', desc({ box: [1, 2] })]) {
+    const { stage, svgEl, unmount } = mount(svgWith(inner));
+    assert.equal(stage.hasAttribute("data-readout"), false);
+    assert.equal(parseReadout(svgEl), null);
+    unmount();
+  }
+});
+
+test("Zeiger in der Mitte: Lot, ein Punkt je Kurve, Wertezeile; außerhalb wird abgeräumt", () => {
+  const { svgEl, unmount } = mount(svgWith(desc(DATA)));
+  const readout = parseReadout(svgEl);
+  assert.equal(drawReadout(svgEl, readout, 380), "pH 7.00 · HA: 0.5 · A⁻: 0.5");
+  const layer = svgEl.querySelector(`#${LAYER_ID}`);
+  assert.equal(layer.getAttribute("pointer-events"), "none", "die Ebene fängt den Zeiger nicht ab");
+  assert.equal(layer.querySelectorAll("line").length, 1);
+  const punkte = [...layer.querySelectorAll("circle")];
+  assert.deepEqual(punkte.map((p) => p.getAttribute("fill")), ["#1a1a1a", "#0072b2"]);
+  // Beide Kurven schneiden sich bei pH 7 auf 0,5: gleiche Stelle, x in der Mitte der Fläche.
+  assert.deepEqual(punkte.map((p) => p.getAttribute("cx")), ["380.00", "380.00"]);
+  assert.equal(punkte[0].getAttribute("cy"), punkte[1].getAttribute("cy"));
+  assert.equal(layer.querySelector("text").textContent, "pH 7.00 · HA: 0.5 · A⁻: 0.5");
+
+  assert.equal(drawReadout(svgEl, readout, 20), "", "links neben der Achsenfläche");
+  assert.equal(svgEl.querySelector(`#${LAYER_ID}`).childNodes.length, 0);
+  assert.equal(svgEl.querySelectorAll(`#${LAYER_ID}`).length, 1, "die Ebene wird wiederverwendet");
+  unmount();
+});
+
+test("Kurvenwerte starten geschlossen und kosten nur geöffnet Figurenhöhe", async () => {
+  const notes = ["Start: 2", "Buffer point: 4", "Equivalence point: 9"];
+  const { container, unmount } = render(React.createElement(PlotView, {
+    data: { type: "plot", name: "x", svg: svgWith(desc(DATA)), notes },
+  }));
+  try {
+    const button = container.querySelector("button[aria-expanded]");
+    const lines = () => container.querySelector(".plot-panel").style.getPropertyValue("--plot-notes");
+    assert.equal(button?.textContent, "Key values (3)");
+    for (const step of [0, 1, 2]) {
+      const open = step === 1;
+      assert.equal(button.getAttribute("aria-expanded"), String(open));
+      assert.equal(lines(), open ? "3" : "0");
+      for (const note of notes) assert.equal(container.textContent.includes(note), open);
+      if (step < 2) await click(button);
+    }
+  } finally { unmount(); }
+});
+
+test("Neues Ergebnis im selben Panel startet wieder geschlossen", async () => {
+  const view = (name) => React.createElement(PlotView, { data: {
+    name, svg: svgWith(desc(DATA)), notes: ["Start", "Buffer", "Equivalence"],
+  } });
+  const { container, rerender, unmount } = render(view("A"));
+  try {
+    const toggle = () => container.querySelector("button[aria-expanded]");
+    await click(toggle());
+    assert.equal(toggle().getAttribute("aria-expanded"), "true");
+    rerender(view("B"));
+    assert.equal(toggle().getAttribute("aria-expanded"), "false");
+  } finally { unmount(); }
+});

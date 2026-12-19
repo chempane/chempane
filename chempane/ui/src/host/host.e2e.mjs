@@ -62,15 +62,16 @@ try {
     const full = (width, height) => ({ displayMode: "fullscreen", availableDisplayModes: MODES, platform: "desktop", containerDimensions: { width, height } });
     const chat = (width) => ({ displayMode: "inline", availableDisplayModes: MODES, platform: "desktop", containerDimensions: { width, maxHeight: 6000 } });
     // `host`: weitere Optionen für __startHost (Fähigkeiten, messageMode, holdResult …)
-    const open = async (name, input, hostContext, { colorScheme = "light", viewport, host = {} } = {}) => {
+    const open = async (name, input, hostContext, { colorScheme = "light", viewport, host = {}, server = client } = {}) => {
       const page = await browser.newPage({ viewport: viewport || { width: hostContext.containerDimensions.width, height: 1300 }, colorScheme });
       await page.setContent('<body style="margin:0"></body>');
       await page.addScriptTag({ path: out });
-      await page.exposeFunction("__callTool", (req) => client.callTool(req));
-      const tool = tools.find((t) => t.name === name);
-      const result = await client.callTool({ name, arguments: input });
+      await page.exposeFunction("__callTool", (req) => server.callTool(req));
+      const available = server === client ? tools : (await server.listTools()).tools;
+      const tool = available.find((t) => t.name === name);
+      const result = await server.callTool({ name, arguments: input });
       check(!result.isError, `U2 ${name}: echte Serverantwort`);
-      const resource = await client.readResource({ uri: tool._meta.ui.resourceUri });
+      const resource = await server.readResource({ uri: tool._meta.ui.resourceUri });
       await page.evaluate((a) => window.__startHost(a), { html: resource.contents[0].text, toolInput: input, toolResult: result, hostContext, ...host });
       return [page, page.frames().at(-1), result];
     };
@@ -636,7 +637,7 @@ try {
             const text = [...svg.querySelectorAll("text")].find((t) => !/fill:/.test(t.getAttribute("style") || ""));
             const ink = svg.querySelector('path[style*="stroke: #000000"], path[style*="stroke:#000000"]');
             const bg = svg.querySelector('path[style*="fill: #ffffff"], rect[style*="fill:#FFFFFF"]');
-            const red = svg.querySelector('path[style*="stroke: #d62728"], path[style*="fill:#FF7F7F"]');
+            const red = svg.querySelector('path[style*="stroke: #d55e00"], path[style*="fill:#FF7F7F"]');
             // DC: die Platte bleibt hell, der Fleckname darauf dunkel.
             const fleck = [...svg.querySelectorAll('text[style*="font-size: 8px"]')].find((t) => t.textContent.trim() === "Edukt");
             const platte = svg.querySelector('path[style*="fill: #fbfaf6"]');
@@ -649,10 +650,70 @@ try {
           check(d.text === null || d.text > 0.6, `E1 ${tag} dunkel: Schrift hell (${d.text})`);
           check(d.ink === null || d.ink > 0.6, `E1 ${tag} dunkel: Achsen/Striche hell (${d.ink})`);
           if (tag === "tlc") check(d.platte > 0.9 && d.fleck !== null && d.fleck < 0.3, `E1 tlc dunkel: Platte hell (${d.platte}), Fleckname dunkel (${d.fleck})`);
-          if (tag === "species") check(d.rot === "rgb(214, 39, 40)", `E1 species dunkel: Spezies-Rot bleibt (${d.rot})`);
+          if (tag === "species") check(d.rot === "rgb(213, 94, 0)", `E1 species dunkel: Spezies-Zinnober bleibt (${d.rot})`);
           // Markierung bleibt sichtbar, aber nicht im O-Rot (--atom-o #ff7b72 ≈ RDKits #FF7F7F).
           if (tag === "compare") check(d.rot === "rgb(163, 71, 107)", `E1 compare dunkel: Unterschied-Markierung eigene Farbe, nicht O-Rot (${d.rot})`);
           await page.screenshot({ path: join(layoutShots, `e1-${tag}-dark.png`) });
+          await page.close();
+        }
+      }
+      const phosphoric = { substance: "Phosphoric acid", pka_values: [2.15, 7.2, 12.35], c_acid: 0.1,
+        v_acid_ml: 25, c_titrant: 0.1, indicator: { name: "Phenolphthalein", ph_range: [8.2, 10] } };
+      const cases = [
+        ...PLOTS.filter(([tag]) => ["titration", "species"].includes(tag))
+          .map(([tag, name, input]) => [tag, name, input, tag === "titration" ? 3 : 5]),
+        ["phosphoric", "generate_titration_curve", phosphoric, 8],
+      ];
+      for (const [tag, name, input, count] of cases) {
+        for (const w of [1000, 320]) {
+          const [page, f] = await open(name, input, w === 1000 ? chat(w) : full(w, 700),
+            { viewport: { width: w, height: w === 1000 ? 1300 : 700 } });
+          await f.locator(".plot-svg svg").waitFor();
+          const toggle = f.getByRole("button", { name: "Key values (" + count + ")", exact: true });
+          const notes = f.locator(".plot-note:visible");
+          const closed = async () => await toggle.getAttribute("aria-expanded") === "false" && await notes.count() === 0;
+          check(await closed(), "E1 " + tag + " " + w + ": Werte zunächst eingeklappt");
+          if (w === 1000 && name === "generate_titration_curve") {
+            // Jedes Pixel der Achse prüfen. Referenz ist der im SVG gespeicherte Linienzug
+            // am angezeigten Volumen, unabhängig von der Interpolation im Panel.
+            const scan = await f.evaluate(() => {
+              const stage = document.querySelector(".plot-svg"), svg = stage.querySelector("svg");
+              const { box, series: [curve] } = JSON.parse(svg.querySelector("#chempane-readout").textContent);
+              const matrix = svg.getScreenCTM();
+              const left = Math.ceil(matrix.a * box[0] + matrix.e), right = Math.floor(matrix.a * box[2] + matrix.e);
+              let errors = 0, max = 0;
+              for (let x = left; x <= right; x++) {
+                stage.dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: matrix.d * box[1] + matrix.f + 10 }));
+                const text = svg.querySelector("#chempane-readout-layer text")?.textContent;
+                const m = /^(\d+(?:\.\d{1,2})?) mL · pH (-?\d+\.\d{2})$/.exec(text);
+                if (!m) { errors++; continue; }
+                const v = Number(m[1]), i = curve.x.findIndex((value, j) => j > 0 && value >= v);
+                if (i < 1 || v < curve.x[0]) { errors++; continue; }
+                const t = (v - curve.x[i - 1]) / (curve.x[i] - curve.x[i - 1]);
+                max = Math.max(max, Math.abs(Number(m[2]) - ((1 - t) * curve.y[i - 1] + t * curve.y[i])));
+              }
+              stage.dispatchEvent(new PointerEvent("pointerleave"));
+              return { pixels: right - left + 1, errors, max };
+            });
+            check(scan.pixels > 500 && !scan.errors && scan.max < 0.01,
+              `E1 ${tag} Raster: ${scan.pixels} Pixel, ${scan.errors} Formatfehler, maximale pH-Differenz ${scan.max}`);
+          }
+          await toggle.focus();
+          await page.keyboard.press("Enter");
+          await notes.first().waitFor();
+          if (w === 1000) await fitChat(page);
+          await page.waitForTimeout(300);
+          const p = await plotFigure(f);
+          const visible = await notes.evaluateAll((els) => els.every((el) => {
+            const r = el.getBoundingClientRect();
+            return el.innerText.trim() && r.top >= 0 && r.bottom <= innerHeight && el.scrollHeight <= el.clientHeight + 1;
+          }));
+          check(await toggle.getAttribute("aria-expanded") === "true" && await notes.count() === count && visible
+            && p.sw <= p.iw && (w === 1000 ? p.h >= 240 && p.panel <= 700 : p.h >= 150 && p.sh <= p.ih),
+            `E1 ${tag} ${w}: Enter, ${count} Werte, Figur ${p.w}×${p.h}, Panel ${p.panel}, Höhe ${p.sh}/${p.ih}`);
+          await page.screenshot({ path: join(layoutShots, `e1-${tag}-open-${w}.png`), fullPage: true });
+          await page.keyboard.press("Space");
+          check(await closed(), "E1 " + tag + " " + w + ": Leertaste schließt");
           await page.close();
         }
       }
@@ -674,6 +735,93 @@ try {
           `E1 energy ${mode} ${w}: Figur ${p.w}×${p.h}, Panel ${p.panel}, kein seitliches Rollen`);
         check(/ΔG‡ step 1[\s\S]{0,12}60 kJ\/mol/.test(text) && /Rate-determining: step 1/.test(text) && /Catalyzed path/.test(text),
           `E1 energy ${mode} ${w}: Barrieren, bestimmender Schritt und Katalysator als Text`);
+        await page.close();
+      }
+      const contrastOnPaper = (f, selector) => f.evaluate((selector) => {
+        const luminance = (el) => {
+          const rgb = getComputedStyle(el).fill.match(/[\d.]+/g).map((v) => Number(v) / 255)
+            .map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+          return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+        };
+        const paper = luminance(document.querySelector('.plot-svg path[style*="fill: #ffffff"]'));
+        return [...document.querySelectorAll(selector)].map((el) => {
+          const ink = luminance(el);
+          return (Math.max(ink, paper) + 0.05) / (Math.min(ink, paper) + 0.05);
+        });
+      }, selector);
+      // Das Standardprofil bleibt im gesamten Lauf aktiv. PK und Kalibrierung kommen vom Pharmakonnektor.
+      const pharma = new Client({ name: "panel-e2e-pharma", version: "0.0.0" });
+      try {
+        await pharma.connect(new StdioClientTransport({ command: serverBin, cwd: repo,
+          env: { ...process.env, HOME: wegwerfHome, CHEMPANE_PROFILE: "pharma" } }));
+        for (const [tag, name, input, server] of [
+          ["species5", "generate_species_distribution", { substance: "H5A", pka_values: [2, 4, 6, 8, 10] }, client],
+          ["calibration", "generate_calibration_curve", { concentrations: [1, 2, 4, 6, 8],
+            signals: [0.101, 0.199, 0.402, 0.598, 0.803], unknown_signals: [0.35] }, pharma],
+          ["pk", "generate_pk_curve", { dose_mg: 500, vd_l: 50, half_life_h: 6, mec_mg_per_l: 2, mtc_mg_per_l: 6 }, pharma],
+          ["energy", "generate_energy_profile", { energies: [0, 60, 20, 45, -30], catalyzed_energies: [0, 40, 10, 35, -30] }, client],
+        ]) {
+          const [page, f] = await open(name, input, chat(1000), { colorScheme: "dark", server });
+          await f.locator(".plot-svg svg").waitFor();
+          await fitChat(page);
+          const ratios = await contrastOnPaper(f, ".plot-svg svg :is(text, tspan)");
+          const labels = await f.locator(".plot-svg svg :is(text, tspan)[style*='fill:']").allTextContents();
+          const present = tag === "pk" ? ["MEC", "MTC"].every((key) => labels.some((t) => t.includes(key)))
+            : labels.length >= (tag === "species5" ? 6 : 1);
+          check(present && Math.min(...ratios) >= 4.5,
+            `E1 ${tag} dunkel: ${ratios.length} Texte, ${labels.length} mit Farbe, Mindestkontrast ${Math.min(...ratios)}`);
+          await page.screenshot({ path: join(layoutShots, `e1-${tag}-dark.png`) });
+          await page.close();
+        }
+      } finally { await pharma.close(); }
+      // Wertanzeige unter dem Zeiger (19.12.2026): echte Maus im echten Layout — die jsdom-Tests gehen
+      // nicht durch getSvgTransform. Halbäquivalenz der Essigsäure: 12,5 mL liegt mittig zwischen den
+      // Achsenmarken 10 und 15, dort ist pH = pKa = 4.76. Hell und dunkel: Zeile und Lot folgen dem Thema.
+      for (const scheme of ["light", "dark"]) {
+        const input = { substance: "Acetic acid", pka_values: [4.76], c_acid: 0.1, v_acid_ml: 25, c_titrant: 0.1,
+          indicator: { name: "Indicator", ph_range: [8.2, 10] } };
+        const [page, f] = await open("generate_titration_curve", input, chat(1000), { colorScheme: scheme, viewport: { width: 1000, height: 1300 } });
+        await f.locator(".plot-svg[data-readout] svg").waitFor();
+        await fitChat(page);
+        await page.waitForTimeout(300);
+        const ziel = await f.evaluate(() => {
+          const svg = document.querySelector(".plot-svg svg");
+          // nur die x-Achse: „10“ steht auch an der pH-Achse
+          const mitte = (label) => { const t = [...svg.querySelectorAll('[id="matplotlib.axis_1"] text')].find((el) => el.textContent.trim() === label);
+            const b = t.getBoundingClientRect(); return b.x + b.width / 2; };
+          const r = svg.getBoundingClientRect();
+          return { x: (mitte("10") + mitte("15")) / 2, y: r.y + r.height / 2 };
+        });
+        const rahmen = await (await f.frameElement()).boundingBox();
+        await page.mouse.move(rahmen.x + ziel.x, rahmen.y + ziel.y);
+        await page.waitForTimeout(150);
+        const d = await f.evaluate(() => {
+          const lum = (c) => { const m = c.match(/[\d.]+/g); return m ? (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255 : -1; };
+          const layer = document.querySelector("#chempane-readout-layer");
+          const text = layer?.querySelector("text"), line = layer?.querySelector("line");
+          return { text: text?.textContent ?? "", punkte: layer ? layer.querySelectorAll("circle").length : 0,
+            schrift: text ? lum(getComputedStyle(text).fill) : null, lot: line ? lum(getComputedStyle(line).stroke) : null };
+        });
+        const dots = await contrastOnPaper(f, "#chempane-readout-layer circle");
+        check(dots.length === 1 && dots[0] >= 3, `E1 Ablesepunkt ${scheme}: Kontrast ${dots[0]}`);
+        if (scheme === "dark") {
+          const contrast = await Promise.all(["#0072b2", "#9b4f96"].map(async (color) => {
+            const values = await contrastOnPaper(f, `.plot-svg text[style*="fill: ${color}"]`);
+            return values.length ? Math.min(...values) : 0;
+          }));
+          check(contrast.every((c) => c >= 4.5), `E1 Puffer und Indikator dunkel: Kontrast ${contrast.join(", ")}`);
+        }
+        messwerte[`e1-readout-${scheme}`] = JSON.stringify(d);
+        const m = /^([\d.]+) mL · pH ([\d.]+)$/.exec(d.text);
+        check(Boolean(m) && Math.abs(Number(m[1]) - 12.5) <= 0.1 && m[2] === "4.76" && d.punkte === 1,
+          `E1 Wertanzeige ${scheme}: Zeiger bei 12,5 mL zeigt „${d.text}“ und einen Punkt (${d.punkte})`);
+        check(scheme === "dark" ? d.schrift > 0.6 && d.lot > 0.45 : d.schrift !== null && d.schrift < 0.4 && d.lot < 0.6,
+          `E1 Wertanzeige ${scheme}: Schrift (${d.schrift}) und Lot (${d.lot}) folgen dem Thema`);
+        await page.screenshot({ path: join(layoutShots, `e1-readout-${scheme}.png`) });
+        await page.mouse.move(2, 2);
+        await page.waitForTimeout(100);
+        check(await f.evaluate(() => document.querySelectorAll("#chempane-readout-layer > *").length) === 0,
+          `E1 Wertanzeige ${scheme}: Zeiger weg, Anzeige abgeräumt`);
         await page.close();
       }
     }
@@ -1701,14 +1849,19 @@ try {
     await f.locator(".plot-svg svg").waitFor();
     const labels = await f.locator(".plot-svg svg text").allTextContents();
     check(expectedLabels.every((label) => labels.includes(label)), `${input.substance} ${name}: EP/Puffer/Indikator oder Spezies in echter SVG`);
-    const curves = f.locator('.plot-svg g[id="axes_1"] > g[id^="line2d_"] > path[style*="stroke-width: 1.6"]');
-    check(await curves.count() === curveCount, `${input.substance} ${name}: ${curveCount} echte Datenkurven`);
-    if (input.indicator) check(await f.locator('.plot-svg path[style*="fill: #9467bd"]').count() > 0,
+    // Kurven haben die Standardbreite 2 aus plot_style.py. Dieselbe Breite trägt die Ein-Punkt-Linie
+    // jedes Halbäquivalenz-Markers ("M x y" ohne Segment) — die ist keine Kurve und zählt nicht.
+    const curves = await f.locator('.plot-svg g[id="axes_1"] > g[id^="line2d_"] > path[style*="stroke-width: 2;"]')
+      .evaluateAll((paths) => paths.filter((path) => /L/.test(path.getAttribute("d"))).length);
+    check(curves === curveCount, `${input.substance} ${name}: ${curveCount} echte Datenkurven`);
+    if (input.indicator) check(await f.locator('.plot-svg path[style*="fill: #9b4f96"]').count() > 0,
       "Phosphorsäure: Indikatorband ist als gefüllte Fläche gezeichnet");
     if (input.substance === "Acetic acid") {
       const centerX = (label) => f.locator(".plot-svg svg text").filter({ hasText: new RegExp(`^${label}$`) }).first()
         .evaluate((el) => { const b = el.getBoundingClientRect(); return b.x + b.width / 2; });
-      check(Math.abs(await centerX("EP") - await centerX("25")) < 1, "Essigsäure: EP-Linie bei 25 mL");
+      const dashed = f.locator('.plot-svg g[id="axes_1"] > g[id^="line2d_"] > path[style*="stroke-dasharray"]');
+      const lineX = await dashed.first().evaluate((el) => { const b = el.getBoundingClientRect(); return b.x + b.width / 2; });
+      check(await dashed.count() === 1 && Math.abs(lineX - await centerX("25")) < 1, "Essigsäure: EP-Linie bei 25 mL");
     }
     const path = await f.locator('span[title$=".png"]').getAttribute("title");
     check(path.startsWith(join(wegwerfHome, "chempane-output", "diagramme") + "/") && existsSync(path),

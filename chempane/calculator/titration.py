@@ -19,9 +19,10 @@ def _validate_paired(name_a: str, a: list, name_b: str, b: list) -> None:
 
 
 def _validate_positive(name: str, values: list[float]) -> None:
-    for i, v in enumerate(values):
+    # Zählung ab 1 wie in der Ausgabe ("Measurement 1") und in _validate_blank.
+    for i, v in enumerate(values, start=1):
         if v <= 0:
-            raise ValueError(f"{name}[{i}] = {v} — must be positive.")
+            raise ValueError(f"{name}: value {i} = {v} — must be positive.")
 
 
 def _validate_positive_scalar(name: str, value: float) -> None:
@@ -35,7 +36,7 @@ def _validate_blank(name: str, volumina: list[float], blindwert: float) -> None:
     for i, v in enumerate(volumina, start=1):
         if not v > blindwert:
             raise ValueError(
-                f"{name}[{i}] = {v} mL is not above the blank ({blindwert} mL). "
+                f"{name}: value {i} = {v} mL is not above the blank ({blindwert} mL). "
                 "The blank consumption must be smaller than every reading — "
                 "are blank and reading swapped?"
             )
@@ -57,12 +58,12 @@ def calculate_titer(
     Titer ist deshalb Soll durch Schein, nicht umgekehrt (bis 02.10.2026 stand
     hier der Kehrwert; jede Probe mit Referenztitration lag um ~2·|t−1| daneben).
     """
-    _validate_paired("ref_einwaagen", ref_einwaagen, "ref_volumina", ref_volumina)
-    _validate_positive("ref_einwaagen", ref_einwaagen)
-    _validate_positive("ref_volumina", ref_volumina)
-    _validate_positive_scalar("faktor", faktor)
-    _validate_positive_scalar("soll_gehalt", soll_gehalt)
-    _validate_blank("ref_volumina", ref_volumina, blindwert)
+    _validate_paired("reference_weights_mg", ref_einwaagen, "reference_volumes_ml", ref_volumina)
+    _validate_positive("reference_weights_mg", ref_einwaagen)
+    _validate_positive("reference_volumes_ml", ref_volumina)
+    _validate_positive_scalar("factor_mg_per_ml", faktor)
+    _validate_positive_scalar("declared_content", soll_gehalt)
+    _validate_blank("reference_volumes_ml", ref_volumina, blindwert)
     gehalte = []
     for m, v in zip(ref_einwaagen, ref_volumina):
         gehalt = (faktor * (v - blindwert)) / m * 100
@@ -83,14 +84,14 @@ def calculate_gehalt_titration(
     Returns list of dicts with keys: label, gehalt, formula,
     substitution, result, explanation.
     """
-    _validate_paired("einwaagen", einwaagen, "volumina", volumina)
-    _validate_positive("einwaagen", einwaagen)
-    _validate_positive("volumina", volumina)
-    _validate_positive_scalar("faktor", faktor)
+    _validate_paired("weights_mg", einwaagen, "measurements", volumina)
+    _validate_positive("weights_mg", einwaagen)
+    _validate_positive("measurements", volumina)
+    _validate_positive_scalar("factor_mg_per_ml", faktor)
     _validate_positive_scalar("titer", titer)
-    _validate_blank("volumina", volumina, blindwert)
+    _validate_blank("measurements", volumina, blindwert)
     results = []
-    formula = "w = (F · T · (V − V_blind)) / m · 100%"
+    formula = "w = (F · T · (V − V_blank)) / m · 100%"
     explanation = (
         f"F = {faktor} mg/mL is the equivalence factor from the Ph. Eur.: the mg "
         f"of substance that 1 mL of volumetric solution corresponds to. "

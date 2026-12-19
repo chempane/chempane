@@ -12,6 +12,11 @@
 .plot-svg [style*="fill: #ffffff"], .plot-svg rect[style*="fill:#FFFFFF"] { fill: var(--plot-paper) !important; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .plot-svg[data-svg-source="matplotlib"] text { fill: var(--fg); }
+  :root:not([data-theme="light"]) .plot-svg[data-svg-source="matplotlib"] :is(text, tspan)[style*="fill: #0072b2"] { fill: #78ccff !important; }
+  :root:not([data-theme="light"]) .plot-svg[data-svg-source="matplotlib"] :is(text, tspan)[style*="fill: #9b4f96"] { fill: #f0a8eb !important; }
+  :root:not([data-theme="light"]) .plot-svg[data-svg-source="matplotlib"] :is(text, tspan)[style*="fill: #d55e00"] { fill: #ffab73 !important; }
+  :root:not([data-theme="light"]) .plot-svg[data-svg-source="matplotlib"] :is(text, tspan)[style*="fill: #008f68"] { fill: #66d9ad !important; }
+  :root:not([data-theme="light"]) .plot-svg[data-svg-source="matplotlib"] :is(text, tspan)[style*="fill: #8c6d1f"] { fill: #e5c573 !important; }
   :root:not([data-theme="light"]) .plot-svg[data-svg-source="rdkit"] path[style*="fill:#000000"] { fill: var(--atom-c) !important; } /* Keilbindung im Vergleich */
   /* Unterschied-Markierung: RDKits Lachs #FF7F7F fiele im Dunkeln mit dem hellen O-Rot (--atom-o #ff7b72) zusammen — eine unmarkierte COOH sähe markiert aus. Dunkles Rosé: andere Helligkeit, die hellen Bindungen bleiben darauf lesbar. */
   :root:not([data-theme="light"]) .plot-svg[data-svg-source="rdkit"] [style*="fill:#FF7F7F"] { fill: #a3476b !important; }
@@ -24,6 +29,11 @@
   :root:not([data-theme="light"]) .plot-svg[data-svg-source="matplotlib"]:not([data-plot-kind="tlc"]) [style*="fill: #555555"] { fill: var(--fg-muted) !important; }
 }
 :root[data-theme="dark"] .plot-svg[data-svg-source="matplotlib"] text { fill: var(--fg); }
+:root[data-theme="dark"] .plot-svg[data-svg-source="matplotlib"] :is(text, tspan)[style*="fill: #0072b2"] { fill: #78ccff !important; }
+:root[data-theme="dark"] .plot-svg[data-svg-source="matplotlib"] :is(text, tspan)[style*="fill: #9b4f96"] { fill: #f0a8eb !important; }
+:root[data-theme="dark"] .plot-svg[data-svg-source="matplotlib"] :is(text, tspan)[style*="fill: #d55e00"] { fill: #ffab73 !important; }
+:root[data-theme="dark"] .plot-svg[data-svg-source="matplotlib"] :is(text, tspan)[style*="fill: #008f68"] { fill: #66d9ad !important; }
+:root[data-theme="dark"] .plot-svg[data-svg-source="matplotlib"] :is(text, tspan)[style*="fill: #8c6d1f"] { fill: #e5c573 !important; }
 :root[data-theme="dark"] .plot-svg[data-svg-source="rdkit"] path[style*="fill:#000000"] { fill: var(--atom-c) !important; } /* Keilbindung im Vergleich */
 /* Unterschied-Markierung: RDKits Lachs #FF7F7F fiele im Dunkeln mit dem hellen O-Rot (--atom-o #ff7b72) zusammen — eine unmarkierte COOH sähe markiert aus. Dunkles Rosé: andere Helligkeit, die hellen Bindungen bleiben darauf lesbar. */
 :root[data-theme="dark"] .plot-svg[data-svg-source="rdkit"] [style*="fill:#FF7F7F"] { fill: #a3476b !important; }
@@ -53,6 +63,15 @@
 /* Vergleich (§5.5, RDKit, Querformat 1000 × 450): 360 px reichen für zwei bis drei Strukturen und halten
    das Panel im Chat unter 560 px; die Bildunterschriften stehen im SVG. */
 .stage.plot-svg[data-svg-source="rdkit"] > svg { max-height: 360px; }
+/* Wertanzeige unter dem Zeiger (19.12.2026): Fadenkreuz zeigt, dass die Kurve ablesbar ist; senkrechtes
+   Wischen scrollt weiter den Chat, waagrechtes fährt die Kurve ab. */
+.stage.plot-svg[data-readout] { cursor: crosshair; touch-action: pan-y; }
+/* Die Anzeige-Ebene zeichnet plotReadout.js erst im Panel (nicht in Datei und Export): Zeile, Lot und der
+   Ring um den Punkt folgen deshalb direkt dem Thema — ohne Regel stünde die Zeile dunkel auf dunkler Karte. */
+.plot-svg #chempane-readout-layer text { fill: var(--fg); }
+.plot-svg #chempane-readout-layer line { stroke: var(--fg-muted); }
+.plot-svg #chempane-readout-layer circle { stroke: var(--plot-paper); }
+.plot-svg #chempane-readout-layer circle[fill="#1a1a1a"] { fill: var(--fg); }
 /* DC (§5.9): Bühne in Plothöhe, die hochformatige Platte steht mittig („meet“ der viewBox). Die Rf-Zeile
    darunter kostet ~52 px — die Bühne gibt einen Teil davon ab, damit das Panel im Chat unter 640 px bleibt. */
 .panel > .stage.plot-svg[data-plot-kind="tlc"] { height: calc(var(--plot-max-h) - 24px); }
@@ -75,6 +94,8 @@
 
 /* Notizen, die keine Kernwerte sind (Kalibrier-Ergebnis, LOD/LOQ, PK-Satz), sind Daten: der Hinweis-Baustein
    kappt nach zwei Zeilen — hier nicht, schmal bräche sonst der abgelesene Wert ab. Untereinander 4 px statt 16. */
+.panel > .plot-toggle { align-self: flex-start; margin-block: calc(var(--space-1) - var(--space-4)); }
+.panel > .plot-toggle + .hint.plot-note { margin-top: var(--space-1); }
 .panel > .hint.plot-note { display: block; -webkit-line-clamp: unset; overflow: visible; }
 .panel > .hint.plot-note + .hint.plot-note { margin-top: calc(var(--space-1) - var(--space-4)); }
 

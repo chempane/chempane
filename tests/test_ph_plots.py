@@ -135,9 +135,12 @@ def test_species_figure_has_one_curve_per_species():
     assert len(curves) == 4  # n pKa ⇒ n+1 Spezies
 
 
-def test_species_custom_labels_appear_in_legend():
+def test_species_custom_labels_appear_at_the_curves():
+    # Seit dem gemeinsamen Stil (plot_style.py) steht der Name über dem Scheitel der Kurve
+    # statt in einer Legende neben der Achse.
     fig = build_species_figure([4.76], labels=["CH₃COOH", "CH₃COO⁻"])
-    legend_texts = [t.get_text() for t in fig.axes[0].get_legend().get_texts()]
+    assert fig.axes[0].get_legend() is None
+    legend_texts = [t.get_text() for t in fig.axes[0].texts]
     assert legend_texts == ["CH₃COOH", "CH₃COO⁻"]
 
 
@@ -149,9 +152,18 @@ def test_speziesverteilung_legende_liegt_ausserhalb_der_kurven():
     fig = build_species_figure([2.15, 7.2, 12.35], None, "Phosphorsäure")
     fig.canvas.draw()
     ax = fig.axes[0]
-    legende = ax.get_legend().get_window_extent()
-    achse = ax.get_window_extent()
-    assert legende.x0 >= achse.x1 - 1, "Legende überlappt die Achse"
+    # Seit dem gemeinsamen Stil gibt es keine Legende mehr, die etwas verdecken könnte: jeder
+    # Name steht über dem Scheitel seiner Kurve, also über allen Kurven an dieser Stelle.
+    assert ax.get_legend() is None
+    namen = {t.get_text(): t for t in ax.texts}
+    assert set(namen) == {"H₃A", "H₂A⁻", "HA²⁻", "A³⁻"}
+    for linie in ax.get_lines():
+        if linie.get_label() not in namen:
+            continue
+        gipfel = max(linie.get_ydata())
+        unterkante = ax.transData.inverted().transform(
+            (0, namen[linie.get_label()].get_window_extent().y0))[1]
+        assert unterkante >= gipfel, f"{linie.get_label()} liegt auf seiner Kurve"
 
 
 @pytest.mark.parametrize("pka_values", [[4.76], [2.15, 7.2, 12.35]])

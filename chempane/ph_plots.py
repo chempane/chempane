@@ -25,16 +25,18 @@ matplotlib.use("Agg")
 from matplotlib import rc_context  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 
+from chempane import plot_readout  # noqa: E402
+from chempane import plot_style as style  # noqa: E402
 from chempane.ph_core import alpha_fractions, exact_ph  # noqa: E402,F401
 from chempane.plot_lock import serial  # noqa: E402
 
 FIGSIZE = (10.0, 6.5)
 DPI = 150
 CURVE_POINTS = 400
-INDICATOR_COLOR = "#9467bd"
+INDICATOR_COLOR = style.PURPLE
 # Ab dieser Abweichung ist „pH = pKa" am Pufferpunkt keine Lehrbuchwahrheit mehr.
 BUFFER_LABEL_TOLERANCE = 0.05
-SPECIES_COLORS = ("#1a1a1a", "#d62728", "#1f77b4", "#2ca02c", "#9467bd")
+SPECIES_COLORS = style.SERIES
 
 
 @dataclass(frozen=True)
@@ -76,6 +78,16 @@ def titration_curve(
     v_max = eq_volumes[-1] * 1.5
 
     volumes = [v_max * i / (CURVE_POINTS - 1) for i in range(CURVE_POINTS)]
+    # Der Sprung kann viel schmaler sein als ein Rasterschritt. Auf beiden Seiten
+    # jedes Äquivalenzpunkts bis dicht an den exakten Punkt herantasten.
+    step = v_max / (CURVE_POINTS - 1)
+    # Auch in den Schultern des Sprungs ist das lineare Raster noch zu grob.
+    # Bis auf etwa ein Millionstel des Schritts, mit höchstens 14 % Abstandszuwachs.
+    offsets = [10 * step / 1.14**i for i in range(124)]
+    volumes = sorted(set(volumes + eq_volumes + [
+        eq + sign * delta for eq in eq_volumes for sign in (-1, 1)
+        for delta in offsets if 0 < eq + sign * delta < v_max
+    ]))
     phs = []
     for v_b in volumes:
         total = v_acid_ml + v_b
@@ -103,18 +115,23 @@ def build_titration_figure(
 
     fig = Figure(figsize=FIGSIZE, dpi=100)
     ax = fig.add_subplot()
-    ax.plot(curve.volumes_ml, curve.ph, color="#1a1a1a", linewidth=1.6)
+    ax.plot(curve.volumes_ml, curve.ph, color=style.INK)
 
     # Äquivalenzpunkte je Protolysestufe
     for i, v_eq in enumerate(curve.eq_volumes_ml, start=1):
-        ax.axvline(v_eq, color="#888888", linewidth=0.9, linestyle="--")
+        ax.axvline(v_eq, color=style.GUIDE, linewidth=0.9, linestyle="--")
         suffix = f" {i}" if len(curve.eq_volumes_ml) > 1 else ""
+        # Rechts neben der Linie: vorher lief die gestrichelte Linie mitten durch "EP 1".
         ax.annotate(
             f"EP{suffix}",
-            xy=(v_eq, 0.4),
-            ha="center",
-            fontsize=9,
-            color="#555555",
+            xy=(v_eq, 0.5),
+            xytext=(5, 0),
+            textcoords="offset points",
+            ha="left",
+            va="center",
+            fontsize=style.NOTE,
+            color=style.META,
+            bbox=style.label_box(),
         )
 
     # Halbäquivalenz (Pufferpunkte): der Marker trägt den exakten pH, nicht pKa.
@@ -135,14 +152,17 @@ def build_titration_figure(
                 if abs(ph - pka) < BUFFER_LABEL_TOLERANCE
                 else f"pH {ph:.2f} (pKa{index} = {pka:g})"
             )
-            ax.plot([v_half], [ph], marker="o", markersize=5, color="#d62728")
+            # Blau statt Rot: ein Pufferpunkt ist ein Messpunkt der Kurve, kein Alarm.
+            ax.plot([v_half], [ph], marker="o", markersize=6, color=style.BLUE, zorder=3)
             ax.annotate(
                 label,
                 xy=(v_half, ph),
-                xytext=(8, -4),
+                xytext=(9, -5),
                 textcoords="offset points",
-                fontsize=9,
-                color="#d62728",
+                va="top",
+                fontsize=style.NOTE,
+                color=style.BLUE,
+                bbox=style.label_box(),
             )
 
     if indicator:
@@ -154,7 +174,7 @@ def build_titration_figure(
             xycoords=("axes fraction", "data"),
             ha="right",
             va="center",
-            fontsize=9,
+            fontsize=style.NOTE,
             color=INDICATOR_COLOR,
         )
 
@@ -163,7 +183,7 @@ def build_titration_figure(
     ax.set_xlabel("Titrant volume [mL]")
     ax.set_ylabel("pH")
     ax.set_title(f"Titration curve: {title}" if title else "Titration curve")
-    ax.spines[["top", "right"]].set_visible(False)
+    ax.set_yticks(range(0, 15, 2))
     fig.tight_layout()
     return fig
 
@@ -174,14 +194,14 @@ def _default_species_labels(n: int) -> list[str]:
     def sub(k: int) -> str:
         return "".join(subscripts[int(d)] for d in str(k)) if k > 1 else ""
 
-    superscripts = {1: "⁻", 2: "²⁻", 3: "³⁻", 4: "⁴⁻"}
+    superscripts = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
     labels = []
     for k in range(n + 1):
         protons = n - k
-        if protons > 0:
-            labels.append(f"H{sub(protons)}A{superscripts.get(k, '')}")
-        else:
-            labels.append(f"A{superscripts.get(k, '⁻')}")
+        hydrogen = f"H{sub(protons)}" if protons else ""
+        magnitude = str(k).translate(superscripts) if k > 1 else ""
+        charge = f"{magnitude}⁻" if k else ""
+        labels.append(f"{hydrogen}A{charge}")
     return labels
 
 
@@ -204,25 +224,34 @@ def build_species_figure(
 
     fig = Figure(figsize=FIGSIZE, dpi=100)
     ax = fig.add_subplot()
-    for k, label in enumerate(labels):
-        ax.plot(
-            phs,
-            [f[k] for f in fractions],
-            label=label,
-            linewidth=1.6,
-            color=SPECIES_COLORS[k % len(SPECIES_COLORS)],
-        )
     for pka in pka_values:
-        ax.axvline(pka, color="#bbbbbb", linewidth=0.8, linestyle="--")
+        ax.axvline(pka, color=style.GUIDE, linewidth=0.8, linestyle="--")
+    for k, label in enumerate(labels):
+        color = SPECIES_COLORS[k % len(SPECIES_COLORS)]
+        curve = [f[k] for f in fractions]
+        ax.plot(phs, curve, label=label, color=color)
+        # Der Name steht über dem Scheitel der Kurve statt in einer Legende daneben: die
+        # Farbe unterscheidet nicht allein, und die Achse behält die volle Breite.
+        top = max(range(len(curve)), key=curve.__getitem__)
+        x = min(max(phs[top], 0.25), 13.75)
+        ax.annotate(
+            label,
+            xy=(x, curve[top]),
+            xytext=(0, 5),
+            textcoords="offset points",
+            ha="left" if x <= 0.25 else "right" if x >= 13.75 else "center",
+            va="bottom",
+            fontsize=style.BASE,
+            color=color,
+        )
 
     ax.set_xlim(0, 14)
-    ax.set_ylim(0, 1.02)
+    ax.set_ylim(0, 1.12)
+    ax.set_xticks(range(0, 15, 2))
+    ax.set_yticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])
     ax.set_xlabel("pH")
     ax.set_ylabel("Species fraction α")
     ax.set_title(f"Species distribution: {title}" if title else "Species distribution")
-    # Rechts neben der Achse: „best“ legte sie über das Ende der letzten Kurve (Galerie 02.10.2026)
-    ax.legend(frameon=False, loc="center left", bbox_to_anchor=(1.01, 0.5))
-    ax.spines[["top", "right"]].set_visible(False)
     fig.tight_layout()
     return fig
 
@@ -238,7 +267,8 @@ def _fig_svg(fig: Figure) -> str:
     # fonttype "none": Text bleibt Text (durchsuchbar) statt Pfade.
     with rc_context({"svg.fonttype": "none"}):
         fig.savefig(buf, format="svg", facecolor="white")
-    return buf.getvalue().decode("utf-8")
+    # Die Kurven als Zahlen dazu: daraus zeigt das Panel den Wert unter dem Zeiger.
+    return plot_readout.embed(buf.getvalue().decode("utf-8"), fig)
 
 
 @serial

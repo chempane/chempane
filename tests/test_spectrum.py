@@ -464,7 +464,8 @@ def _title_and_labels(spectrum_type, title, labels=()):
     ]
     fig = _build_figure(spectrum_type, peaks, title, (10.0, 6.5))
     ax = fig.axes[0]
-    return ax.get_title(), [t.get_text() for t in ax.texts]
+    # Der Titel steht seit dem gemeinsamen Stil links (plot_style.RC: axes.titlelocation).
+    return ax.get_title(loc="left"), [t.get_text() for t in ax.texts]
 
 
 @pytest.mark.parametrize(

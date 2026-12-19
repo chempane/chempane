@@ -12,6 +12,50 @@ this project uses [Semantic Versioning](https://semver.org/).
   in the pharma and full profiles and as an optional hosted tool.
 - Calibration supports blank correction, standard addition with fixed or variable
   final volumes and paired internal standards.
+- Titration curves and species distributions come with their numbers as text: starting pH,
+  buffer points and equivalence points with volume and pH, where an indicator changes along
+  the curve and how far that is from the nearest equivalence point; which species
+  predominates in which pH range and how high the intermediate species get.
+  Open **Key values** below the plot to read them with a click, Enter or Space.
+- Hovering over a curve shows its values: a guide line follows the pointer, each curve gets
+  a dot, and the values stand above the plot (`12.5 mL · pH 4.76`). Titration curves, species
+  distributions, continuous spectra, concentration-time and dose-response curves carry their
+  curves as numbers inside the SVG (`<desc id="chempane-readout">`); the model reads those
+  points too. Titration readouts use 0.01 mL steps and show pH to two decimal places.
+
+### Changed
+
+- All diagrams share one style: three font sizes by role (12, 11 and 10 pt instead of five
+  between 8 and 14), a colour-blind-safe palette without the red/green pair, curve names at
+  the curve or in one legend row under the title instead of a legend beside the plot, and
+  limit lines (MEC, MTC, Css,av, 50 %) labelled at the line. The dose-response plot uses the
+  full width and loses the fine log grid lines. Both dose-response curves are solid, including
+  the curve with a competitive antagonist. Only the guides use dashed or dotted lines.
+  Titles are left-aligned except for the centred TLC plate title.
+- Diagrams in a tool result are about 29 % smaller (measured over seven diagram types:
+  130,449 → 92,338 characters, curve values for the hover readout included). The SVG in the
+  result loses matplotlib's metadata block and excess decimals; files written to the output
+  folder keep matplotlib's own formatting. Repeated calls can still produce different SVG element IDs.
+
+### Fixed
+
+- Values of 1000 and more are written out instead of in exponent form
+  (`Loading dose = 1e+03 mg` → `1000 mg`) in `calculate_pharmacokinetics`,
+  `generate_pk_curve`, `generate_dose_response` and the ratios of `calculate_ph`.
+- `calculate_ph` accepts a pKa of exactly 0 instead of reporting it as missing.
+- `calculate_content`: with identical measurements the t-test is reported as not defined
+  instead of `t = 0.000, t_crit = 0.000` above a verdict; the formula says `V_blank`, and
+  error messages name the tool's parameters (`weights_mg`, `measurements`) and count
+  measurements from 1.
+- NaN and infinity are refused as arguments by every tool instead of producing `pH = nan`.
+- `generate_reaction`: charged formulas are set completely (`C₂H₃O₂⁻`, was `C₂H₃O2-`), and the
+  atom-economy sentence names a product that carries no caption, such as water.
+- `generate_titration_curve` refuses an indicator range given as [high, low];
+  `generate_pk_curve` refuses a minimal effective concentration at or above the minimal
+  toxic one; `generate_spectrum` refuses a wavenumber, wavelength or m/z of zero or less and
+  a width of zero or less. Negative NMR and anti-Stokes Raman shifts remain valid.
+- `calculate_solution`: the dilution error names the tool's parameters, and a deviation that
+  rounds to zero is printed without a minus sign.
 
 ## [0.13.0] — 2026-12-11
 

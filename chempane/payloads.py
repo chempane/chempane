@@ -4,7 +4,30 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_serializer,
+    model_serializer,
+    model_validator,
+)
+
+from chempane.plot_svg import compact_plot_svg
+
+
+class _PlotSvg(BaseModel):
+    """Basis der Diagramm-Payloads: das Matplotlib-SVG geht gekürzt ins Ergebnis.
+
+    Ein Serializer am Feld statt eines Aufrufs an jeder Baustelle — so kann kein neues
+    Diagrammwerkzeug das Kürzen vergessen (plot_svg.py nennt die Messung).
+    """
+
+    svg: str = ""
+
+    @field_serializer("svg")
+    def _kurz(self, value: str) -> str:
+        return compact_plot_svg(value)
 
 
 class AtomData(BaseModel):
@@ -297,7 +320,7 @@ class SpectrumPeak(BaseModel):
     label: str = ""
 
 
-class SpectrumPayload(BaseModel):
+class SpectrumPayload(_PlotSvg):
     type: str = "spectrum"
     spectrum_type: str
     name: str = ""
@@ -321,7 +344,7 @@ class TlcLane(BaseModel):
     spots: list[TlcSpot] = []
 
 
-class TlcPayload(BaseModel):
+class TlcPayload(_PlotSvg):
     type: str = "tlc"
     name: str = ""
     solvent: str = ""
@@ -570,7 +593,7 @@ class CalibrationAssay(BaseModel):
         return self
 
 
-class PlotPayload(BaseModel):
+class PlotPayload(_PlotSvg):
     """Generic rendered diagram (titration curve, species distribution, …)."""
 
     type: str = "plot"

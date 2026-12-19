@@ -231,6 +231,10 @@ _NEEDS_BALANCE = (
 )
 
 
+def _subscript(text: str) -> str:
+    return text.translate(str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉"))
+
+
 def atom_economy(
     left_mols: list[Chem.Mol],
     right_mols: list[Chem.Mol],
@@ -247,7 +251,11 @@ def atom_economy(
     """
     n_left = len(left_mols)
     masses = [Descriptors.MolWt(m) for m in list(left_mols) + list(right_mols)]
-    names = list(labels) if labels else [formula(element_counts(m)) for m in list(left_mols) + list(right_mols)]
+    mols = list(left_mols) + list(right_mols)
+    formulas = [formula(element_counts(m)) for m in mols]
+    # Ein Stoff ohne Beschriftung (Wasser: die Zeichnung zeigt die Formel schon) heißt im Satz
+    # nach seiner Formel — sonst stand dort "Atom economy for  as the desired product".
+    names = [label or _subscript(f) for label, f in zip(labels, formulas)] if labels else formulas
     left = list(zip(masses[:n_left], factors[:n_left], names[:n_left]))
     right = list(zip(masses[n_left:], factors[n_left:], names[n_left:]))
     inputs, outputs = (right, left) if arrow == "retro" else (left, right)

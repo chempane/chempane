@@ -27,6 +27,7 @@ matplotlib.use("Agg")
 from matplotlib import rc_context  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 
+from chempane import plot_style as style  # noqa: E402
 from chempane.ph_plots import safe_text  # noqa: E402
 from chempane.plot_lock import serial  # noqa: E402
 
@@ -211,11 +212,21 @@ def _parse_peaks(cfg: SpectrumConfig, peaks: Sequence[Mapping]) -> list[_Peak]:
         _Peak(
             position=float(p["position"]),
             intensity=float(p.get("intensity", 1.0)),
-            width=float(p.get("width") or cfg.default_width),
+            width=float(p["width"] if p.get("width") is not None else cfg.default_width),
             label=str(p.get("label", "") or ""),
         )
         for p in peaks
     ]
+    # Verschiebungen dürfen negativ sein, auch Anti-Stokes (IUPAC Gold Book 08671).
+    shift = cfg.x_label.startswith(("δ", "Raman shift"))
+    for number, p in enumerate(parsed, start=1):
+        if not shift and not p.position > 0:
+            raise ValueError(
+                f"Peak {number}: position must be greater than zero for this spectrum type "
+                f"({cfg.x_label}), got {p.position:g}."
+            )
+        if peaks[number - 1].get("width") is not None and not p.width > 0:
+            raise ValueError(f"Peak {number}: width must be greater than zero, got {p.width:g}.")
     norm = max(abs(p.intensity) for p in parsed)
     if norm == 0:
         raise ValueError("All intensities are 0 — at least one peak needs a nonzero intensity.")
@@ -331,10 +342,10 @@ def _build_figure(
     ax = fig.add_subplot()
 
     if cfg.kind == "bars":
-        ax.vlines(x, 0, y, color="#1a1a1a", linewidth=1.5)
+        ax.vlines(x, 0, y, color=style.INK, linewidth=1.6)
         ax.set_ylim(0, 112)
     else:
-        ax.plot(x, y, color="#1a1a1a", linewidth=1.2)
+        ax.plot(x, y, color=style.INK, linewidth=1.6)
 
     if cfg.kind == "transmission":
         ax.set_ylim(-2, 112)
@@ -359,7 +370,6 @@ def _build_figure(
         ax.set_title(shown)
     else:
         ax.set_title(f"{cfg.title}: {shown}")
-    ax.spines[["top", "right"]].set_visible(False)
     # Layout VOR den Labels fixieren — der Floor-Clamp unten rechnet über
     # transData in Pixel, und tight_layout würde die Achsen-Box verschieben.
     fig.tight_layout()
@@ -401,7 +411,7 @@ def _build_figure(
             xytext=(0, offset),
             textcoords="offset points",
             ha="center",
-            fontsize=9,
+            fontsize=style.NOTE,
         )
         placed.append((ann, lx, ly, offset, above))
         prev_x, prev_above = lx, above
@@ -522,7 +532,7 @@ def _spread_overlapping_labels(fig: Figure, ax, placed: list) -> None:
                         textcoords="offset points",
                         ha="center",
                         va="bottom",
-                        fontsize=9,
+                        fontsize=style.NOTE,
                     ),
                     lx,
                     ly,
@@ -573,4 +583,6 @@ def render_spectrum_svg(
     # fonttype "none": Text bleibt Text (durchsuchbar/editierbar) statt Pfade.
     with rc_context({"svg.fonttype": "none"}):
         fig.savefig(buf, format="svg", facecolor="white")
-    return buf.getvalue().decode("utf-8")
+    from chempane import plot_readout
+
+    return plot_readout.embed(buf.getvalue().decode("utf-8"), fig)

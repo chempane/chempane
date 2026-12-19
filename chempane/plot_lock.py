@@ -22,7 +22,13 @@ def serial(fn):
 
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
-        with PLOT_LOCK:
+        # Hinter der Sperre gilt auch der gemeinsame Stil (plot_style.py): rcParams sind
+        # Prozesszustand wie der Mathtext-Parser, also derselbe Ort.
+        from matplotlib import rc_context
+
+        from chempane.plot_style import RC
+
+        with PLOT_LOCK, rc_context(RC):
             return fn(*args, **kwargs)
 
     return wrapper

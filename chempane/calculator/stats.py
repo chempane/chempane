@@ -17,7 +17,8 @@ def descriptive_stats(
     if not values:
         raise ValueError("values must not be empty.")
     n = len(values)
-    mean = sum(values) / n
+    # Bei identischen Messwerten kann schon die Summe eine Rundungsstreuung erzeugen.
+    mean = values[0] if min(values) == max(values) else sum(values) / n
 
     if n > 1:
         ss = sum((x - mean) ** 2 for x in values)
@@ -140,7 +141,9 @@ def one_sample_t_test(values: list[float], mu: float) -> dict[str, float | bool]
     s = stats["std_abs"]
 
     if s == 0 or n < 2:
-        return {"t_value": 0.0, "t_critical": 0.0, "df": n - 1, "passed": mean == mu}
+        # Ohne Streuung gibt es keine Prüfgröße (Division durch null). "defined" sagt dem
+        # Aufrufer, dass t_value und t_critical hier Platzhalter sind und nicht gedruckt werden.
+        return {"t_value": 0.0, "t_critical": 0.0, "df": n - 1, "passed": mean == mu, "defined": False}
 
     t_value = abs(mean - mu) / (s / math.sqrt(n))
     df = n - 1
@@ -151,6 +154,7 @@ def one_sample_t_test(values: list[float], mu: float) -> dict[str, float | bool]
         "t_critical": t_critical,
         "df": df,
         "passed": t_value < t_critical,
+        "defined": True,
     }
 
 

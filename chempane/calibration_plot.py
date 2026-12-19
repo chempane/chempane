@@ -11,13 +11,14 @@ from collections.abc import Sequence
 
 from matplotlib.figure import Figure
 
+from chempane import plot_style as style  # noqa: E402
 from chempane.calibration import format_number, has_residual_scatter
 from chempane.ph_plots import DPI, FIGSIZE, _fig_png, _fig_svg, safe_text  # noqa: F401
 from chempane.plot_lock import serial  # noqa: E402
 
-POINT_COLOR = "#1f77b4"
-LINE_COLOR = "#1a1a1a"
-UNKNOWN_COLOR = "#d62728"
+POINT_COLOR = style.BLUE
+LINE_COLOR = style.INK
+UNKNOWN_COLOR = style.VERMILLION
 
 
 @serial
@@ -99,7 +100,7 @@ def build_figure(
         labels.append((u, conc, sig))
 
     subtitle = f"{regression['equation']}    R² = {regression['r_squared']:.5f}"
-    ax.set_title(f"{title}\n{subtitle}" if title else subtitle, fontsize=11)
+    ax.set_title(f"{title}\n{subtitle}" if title else subtitle)
     if not diagnostics:
         ax.set_xlabel(x_label)
     ax.set_ylabel(y_label)
@@ -159,7 +160,7 @@ def _place_sample_labels(fig, ax, regression, x, y, line_x, labels) -> None:
             textcoords="offset points",
             ha="left" if dx > 0 else "right",
             va="bottom" if dy > 0 else "top",
-            fontsize=9,
+            fontsize=style.NOTE,
             color=UNKNOWN_COLOR,
         )
 
