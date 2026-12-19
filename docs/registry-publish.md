@@ -41,8 +41,21 @@ For a failed `registry` job, rerun that job after fixing its cause; do not repub
    Grenzen unter *Limitations*, die nicht mehr gelten? Stimmen ungeprüfte
    Zahlen („About 8,000 Python tests“, Messwerte mit Datum)? Befunde beheben,
    bevor getaggt wird; eine README-Änderung erreicht PyPI erst mit dem Release.
+1b. **Jeden Commit seit dem letzten Tag, der Code ändert, einzeln prüfen lassen:**
+   `codex exec review --commit <sha> < /dev/null` (oder ein frischer Prüfer ohne
+   den Kontext des Bauenden). Das gilt auch für Fix-Commits aus einer
+   vorherigen Prüfung: bei 0.14.0 fand die Prüfung drei Fehler der Wertanzeige
+   und im Fix dafür eine Regression, die Gate, Host-Test und Inspector grün
+   ließen. Jeden Befund am Code nachstellen, dann beheben oder mit Beleg
+   ablehnen; erst taggen, wenn der letzte Commit ohne Befund ist.
 2. CI abwarten (`gh run watch`).
-3. `gh release create vX.Y.Z` — löst `publish.yml` und damit PyPI aus.
+3. `gh release create vX.Y.Z --target <voller SHA>` — löst `publish.yml` und
+   damit PyPI aus. `--target` bindet den Tag an den geprüften Commit.
+3a. Vor der Freigabe der Umgebung `pypi` (der einzige Schritt, der sich nicht
+   zurücknehmen lässt): Head-SHA des Laufs prüfen, das Artefakt `dist` mit
+   `gh run download <id> -n dist` holen und in beiden Wheels die Version sowie
+   im `chempane`-Wheel den sha256 von `chempane/ui/dist/index.html` gegen den
+   geprüften Stand vergleichen.
 4. PyPI-Landung abwarten.
 5. Registry-Publish im `registry`-Job prüfen; `./scripts/publish-registry.sh` verifiziert den Eintrag.
 6. `isLatest` verifizieren.
