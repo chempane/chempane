@@ -6,17 +6,30 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.14.0] — 2026-12-19
+
+Lab graphics you can read off: one style for every diagram, values at the pointer, key numbers next to the curve,
+and smaller diagrams in tool results. `calculate_lab` adds worked quantitative laboratory methods, calibration
+evaluates assays down to the original sample, and every tool refuses NaN and infinity.
+
 ### Added
 
 - `calculate_lab` provides [worked laboratory calculations](docs/tools.md#quantitative-laboratory-methods)
-  in the pharma and full profiles and as an optional hosted tool.
+  in the pharma and full profiles and on the hosted connector.
 - Calibration supports blank correction, standard addition with fixed or variable
-  final volumes and paired internal standards.
+  final volumes and paired internal standards. `assay` evaluates replicate readings and
+  serial dilutions down to the content of the original sample (by mass or per tablet),
+  `diagnostics` adds a residual plot, and the result reports an approximate 95 %
+  confidence interval and recovery. Content is withheld for readings outside the
+  calibrated range or below the estimated LOQ.
+- Hosted connector: 16 tools are rolled out (every hosted tool except `generate_3d`),
+  with four starter prompts.
 - Titration curves and species distributions come with their numbers as text: starting pH,
   buffer points and equivalence points with volume and pH, where an indicator changes along
   the curve and how far that is from the nearest equivalence point; which species
   predominates in which pH range and how high the intermediate species get.
-  Open **Key values** below the plot to read them with a click, Enter or Space.
+  Open **Key values** below the plot to read them with a click, Enter or Space. In a wide
+  panel the values stand beside the curve, which keeps its size.
 - Hovering over a curve shows its values: a guide line follows the pointer, each curve gets
   a dot, and the values stand above the plot (`12.5 mL · pH 4.76`). Titration curves, species
   distributions, continuous spectra, concentration-time and dose-response curves carry their
@@ -29,16 +42,19 @@ this project uses [Semantic Versioning](https://semver.org/).
   between 8 and 14), a colour-blind-safe palette without the red/green pair, curve names at
   the curve or in one legend row under the title instead of a legend beside the plot, and
   limit lines (MEC, MTC, Css,av, 50 %) labelled at the line. The dose-response plot uses the
-  full width and loses the fine log grid lines. Both dose-response curves are solid, including
-  the curve with a competitive antagonist. Only the guides use dashed or dotted lines.
+  full width and loses the fine log grid lines. Its curves stay solid, with and without a
+  competitive antagonist; only the guides are dashed or dotted.
   Titles are left-aligned except for the centred TLC plate title.
 - Diagrams in a tool result are about 29 % smaller (measured over seven diagram types:
   130,449 → 92,338 characters, curve values for the hover readout included). The SVG in the
   result loses matplotlib's metadata block and excess decimals; files written to the output
   folder keep matplotlib's own formatting. Repeated calls can still produce different SVG element IDs.
+- Argument errors longer than 4,000 characters are cut to the first five problems and the
+  total count.
 
 ### Fixed
 
+- Diagrams requested by concurrent tool calls no longer fail; drawing runs one at a time.
 - Values of 1000 and more are written out instead of in exponent form
   (`Loading dose = 1e+03 mg` → `1000 mg`) in `calculate_pharmacokinetics`,
   `generate_pk_curve`, `generate_dose_response` and the ratios of `calculate_ph`.

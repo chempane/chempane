@@ -223,6 +223,11 @@ These tools draw the numbers they are given — peak positions, Rf values, pKa
 values. For a named compound the model supplies typical literature values;
 check them before they go into a report.
 
+Hovering over a titration curve, species distribution, continuous spectrum,
+concentration–time or dose–response curve shows the values at the pointer.
+Titration curves and species distributions also list their key numbers under
+**Key values** below the plot.
+
 **Spectra.** `generate_spectrum` draws IR, NIR, Raman, UV/Vis, fluorescence,
 ORD, CD, ¹H/¹³C NMR and mass spectra with the axis conventions of each type
 (inverted wavenumber axis for IR, ppm from right to left for NMR, bars for MS):
@@ -340,9 +345,9 @@ The `full` profile adds, and the `pharma` profile holds:
 - **`generate_calibration_curve`** — least-squares line through your
   standards, unknowns read back off it, LOD/LOQ (ICH Q2 estimate from residual
   standard deviation and slope); a sample outside the calibrated range is
-  labelled as extrapolated. In the source checkout, use `assay` for repeated
-  readings and serial dilutions. Keep `unknown_signals` for independent readings
-  without sample preparation.
+  labelled as extrapolated. Use `assay` for repeated readings and serial
+  dilutions; keep `unknown_signals` for independent readings without sample
+  preparation.
 - **`generate_pk_curve`** and **`generate_dose_response`** — plasma
   concentration over time (one-compartment model, single or repeated doses,
   therapeutic window) and the Hill curve with a competitive antagonist.
@@ -358,7 +363,7 @@ The `full` profile adds, and the `pharma` profile holds:
 
 ### Quantitative laboratory methods
 
-In the source checkout, use `calculate_lab` in the `pharma` or `full` profile.
+Use `calculate_lab` in the `pharma` or `full` profile, or on the hosted connector.
 Pass one example object as `analysis`. The text result shows the calculation
 and units. Use the field names to select units before entering measured values.
 The calculator uses the model you choose. It cannot verify experimental conditions.

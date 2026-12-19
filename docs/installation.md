@@ -7,7 +7,7 @@ is in the [README](../README.md#installation).
 
 Every route registers two connectors from one installation: `chempane`
 (profile `mvp`, the default) and `chempane-pharma` (profile `pharma`, the
-seven pharmacy tools on top). They complement each other and can both be on at
+eight pharmacy tools on top). They complement each other and can both be on at
 once; turning one on or off needs no restart. Up to 0.10.0 `chemdraw-pharma`
 carried the `full` profile — if you used only that connector, enable
 `chempane` as well or set `CHEMPANE_PROFILE=full` by hand, and re-run the
