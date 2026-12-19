@@ -30,6 +30,15 @@ class TitrationDerivative(_Titration):
     window_ml: _Window | None = None
 
 
+class TitrationSecondDerivative(_Titration):
+    """Second-derivative zero crossing next to the steepest step, linearly interpolated."""
+
+    method: Literal["titration_second_derivative"]
+    volumes_ml: list[_Axis] = Field(min_length=5, max_length=200)
+    signals: list[_Signal] = Field(min_length=5, max_length=200)
+    window_ml: _Window | None = None
+
+
 class TitrationIntersection(_Titration):
     """Two linear limbs. Supply initial_ml only to correct raw signals for dilution."""
 
@@ -73,6 +82,7 @@ class ArrheniusSeries(_Series):
 
 SeriesRequest = (
     TitrationDerivative
+    | TitrationSecondDerivative
     | TitrationIntersection
     | GranTitration
     | KineticSeries
@@ -123,19 +133,7 @@ def _window(x, y, window, minimum=3):
 
 def _derivative(q):
     x, y = _window(q.volumes_ml, q.signals, q.window_ml, 4)
-    d = [(y[i + 1] - y[i]) / (x[i + 1] - x[i]) for i in range(len(x) - 1)]
-    peak = max(map(abs, d))
-    # Nahezu gleiche Spitzen oder ein Randmaximum liefern keinen isolierten Endpunkt.
-    candidates = [i for i, v in enumerate(d) if abs(v) >= 0.95 * peak]
-    if len(candidates) != 1 or candidates[0] in (0, len(d) - 1):
-        raise ValueError(
-            "No isolated interior slope maximum. Narrow the window or collect more points."
-        )
-    i = candidates[0]
-    if min(d[i - 1] * d[i], d[i + 1] * d[i]) < 0:
-        raise ValueError(
-            "Signal reverses near the steepest step. Inspect the readings."
-        )
+    i, d = _steepest(x, y)
     mid = (x[i] + x[i + 1]) / 2
     return (
         "# First-derivative endpoint\n"
@@ -144,6 +142,70 @@ def _derivative(q):
         f" = {d[i]:.6g} per mL.\n"
         f"Endpoint estimate at interval midpoint = **{mid:.9g} mL**. "
         "Check for other transitions. Resolution is limited by the step size."
+    )
+
+
+def _steepest(x, y, *, interpolate=False):
+    """Index des isoliert steilsten Innenintervalls und die ersten Differenzen."""
+    d = [(y[i + 1] - y[i]) / (x[i + 1] - x[i]) for i in range(len(x) - 1)]
+    peak = max(map(abs, d))
+    # Bei der Interpolation dürfen benachbarte Intervalle fast gleich steil sein.
+    # Getrennte Spitzen und ein flaches Maximum bleiben mehrdeutig.
+    if interpolate:
+        steep = [i for i, v in enumerate(d) if abs(v) >= 0.5 * peak]
+        if steep[-1] - steep[0] + 1 != len(steep):
+            raise ValueError("Select one transition with window_ml.")
+    threshold = (1 - 1e-12 if interpolate else 0.95) * peak
+    candidates = [i for i, v in enumerate(d) if abs(v) >= threshold]
+    if interpolate and len(candidates) == 2:
+        i, j = candidates
+        # Eine einzelne Null der zweiten Differenz ist bei gleich steilen
+        # Nachbarn zulässig, wenn beide Flanken zum Maximum hin ansteigen.
+        if j == i + 1 and i >= 2 and j + 2 < len(d):
+            sign = 1 if d[i] > 0 else -1
+            a, b, c, e, f, g = (sign * v for v in d[i-2:j+3])
+            if 0 <= a < b < c and e > f > g >= 0:
+                return i, d
+    if not peak or len(candidates) != 1 or candidates[0] in (0, len(d) - 1):
+        raise ValueError(
+            "No isolated interior slope maximum. Narrow the window or collect more points."
+        )
+    i = candidates[0]
+    if min(d[i - 1] * d[i], d[i + 1] * d[i]) < 0:
+        raise ValueError("Signal reverses near the steepest step. Inspect the readings.")
+    return i, d
+
+
+def _second_derivative(q: TitrationSecondDerivative) -> str:
+    # Erste Ableitung in den Intervallmitten m, zweite in den Mitten p zwischen ihnen.
+    # Bei gleichen Schritten ist p = V selbst und die Formel die klassische
+    # V = V_k + ΔV · Δ²E_k / (Δ²E_k − Δ²E_k+1); ungleiche Schritte rechnen mit p.
+    x, y = _window(q.volumes_ml, q.signals, q.window_ml, 5)
+    i, d = _steepest(x, y, interpolate=True)
+    sign = 1 if d[i] > 0 else -1
+    m = [(x[k] + x[k + 1]) / 2 for k in range(len(x) - 1)]
+    if isclose(d[i], d[i + 1], rel_tol=1e-12):
+        end = (m[i] + m[i + 1]) / 2
+        return (
+            "# Second-derivative endpoint\n"
+            f"Adjacent slopes at {m[i]:.9g} and {m[i + 1]:.9g} mL agree at {d[i]:.6g} per mL.\n"
+            "The second difference is zero between opposite signs.\n"
+            f"V = ({m[i]:.9g} + {m[i + 1]:.9g}) / 2 = **{end:.9g} mL**."
+        )
+    s1 = sign * (d[i] - d[i - 1]) / (m[i] - m[i - 1])
+    s2 = sign * (d[i + 1] - d[i]) / (m[i + 1] - m[i])
+    p1, p2 = (m[i - 1] + m[i]) / 2, (m[i] + m[i + 1]) / 2
+    if not (s1 > 0 > s2):
+        raise ValueError("The second derivative does not change sign at the steepest step.")
+    end = p1 + (p2 - p1) * s1 / (s1 - s2)
+    return (
+        "# Second-derivative endpoint\n"
+        f"Steepest step from {x[i]:.9g} to {x[i + 1]:.9g} mL: Δsignal/ΔV = {d[i]:.6g} per mL.\n"
+        f"Second derivative (sign of a rising step): {s1:.6g} at {p1:.9g} mL, {s2:.6g} at {p2:.9g} mL.\n"
+        f"V = {p1:.9g} + ({p2:.9g} − {p1:.9g}) × {s1:.6g} / ({s1:.6g} − ({s2:.6g}))"
+        f" = **{end:.9g} mL**.\n"
+        "Linear interpolation of the zero crossing. Assumes one inflection in the window; "
+        "check for other transitions."
     )
 
 
@@ -173,7 +235,7 @@ def _intersection(q):
         end = edge
     return (
         text + f"First limb: {a.description}\nSecond limb: {b.description}\n"
-        f"V = (b₂ − b₁) / (a₁ − a₂) = **{end:.6g} mL**."
+        f"V = (b₂ − b₁) / (a₁ − a₂) = **{end:.9g} mL**."
     )
 
 
@@ -198,7 +260,7 @@ def _gran(q):
     return (
         "# Gran endpoint\n"
         f"F = {formula}, V in mL. Pre-equivalence fit of F against V: {fit.description}\n"
-        f"V = −b / a = **{end:.6g} mL**. Check linearity and stable activity coefficients."
+        f"V = −b / a = **{end:.9g} mL**. Check linearity and stable activity coefficients."
     )
 
 
@@ -281,4 +343,6 @@ def evaluate(request: SeriesRequest) -> str:
         return _gran(request)
     if isinstance(request, TitrationIntersection):
         return _intersection(request)
+    if isinstance(request, TitrationSecondDerivative):
+        return _second_derivative(request)
     return _derivative(request)

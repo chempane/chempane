@@ -89,3 +89,13 @@ def test_ionisation_gibt_anteile_und_henderson_hasselbalch():
     assert "99.01 %" in out  # ungeladen, resorbierbar
     assert "0.99 %" in out  # geladen
     assert "10^(pH − pKa)" in out
+
+
+def test_zero_pkb_is_distinct_from_an_omitted_constant_in_both_profiles():
+    from chempane.remote import remote_calculate_ph
+
+    for fn in (calculate_ph, remote_calculate_ph):
+        assert "12.96" in fn(topic="weak_base", concentration=0.1, pkb=0)
+        assert "11.12" in fn(topic="weak_base", concentration=0.1, pka=9.25)
+        with pytest.raises(ValueError, match="needs either"):
+            fn(topic="weak_base", concentration=0.1)

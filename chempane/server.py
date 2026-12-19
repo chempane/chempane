@@ -3209,7 +3209,7 @@ def calculate_solution(
             molar_mass_g=molar_mass_g or None,
         )
         headline = (
-            f"Weigh {r['mass_g']:.4g} g of {substance or 'the substance'} and make "
+            f"Weigh {sol.weighing_text(r['mass_g'])} of {substance or 'the substance'} and make "
             f"up to {r['volume_ml']:.4g} mL to get {r['concentration']:.4g} mol/L."
         )
         return _format_calculation(
@@ -3362,10 +3362,10 @@ def calculate_lab(analysis: LabRequest) -> str:
     spectroscopy, HPLC/GC mean response factors, retention indices
     (Kováts or programmed GC) and system suitability with supplied limits.
 
-    Also supports titration endpoints (derivative, intersection, Gran),
+    Also supports titration endpoints (first or second derivative, intersection, Gran),
     kinetics and Arrhenius fits, partition and extraction, solubility product,
     gas volumetry, calorimetry, colligative properties, density, pycnometry,
-    viscosity, replicate statistics, t-tests, Grubbs, control limits and
+    viscosity, mass-balance purity, replicate statistics, t-tests, two-sided F-tests, Grubbs, control limits and
     uncertainty propagation.
 
     Not this tool for: a calibration plot, generic regression or standard
@@ -3574,8 +3574,8 @@ def calculate_content(
         lines.append(f"- Formula: `{grubbs['formula']}`")
         lines.append(f"- Substituted: `{grubbs['substitution']}`")
         lines.append(
-            f"- Result: **G = {grubbs['g_value']:.3f}**, "
-            f"G_crit = {grubbs['g_critical']:.3f} (n = {grubbs['n']})"
+            f"- Result: **G = {grubbs['g_value']:.6g}**, "
+            f"G_crit = {grubbs['g_critical']:.6g} (n = {grubbs['n']})"
         )
         lines.append(f"- {grubbs['explanation']}")
 
@@ -3635,7 +3635,7 @@ def calculate_ph(
     topic: PhTopic,
     concentration: float = 0.0,
     pka: float | None = None,
-    pkb: float = 0.0,
+    pkb: float | None = None,
     pka_values: list[float] | None = None,
     acid_concentration: float = 0.0,
     base_concentration: float = 0.0,
@@ -3725,7 +3725,7 @@ def calculate_ph(
     if topic == "weak_base":
         r = ph_calc.weak_base_ph(
             concentration=concentration or 0,
-            pkb=pkb or None,
+            pkb=pkb,
             pka=pka,
         )
         rows = [

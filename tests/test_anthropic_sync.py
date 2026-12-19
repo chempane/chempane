@@ -280,6 +280,9 @@ def test_quellen_decken_entwicklung_einreichung_und_meldungen_ab():
     for url in (
         "https://claude.com/docs/skills/how-to.md",
         "https://claude.com/docs/connectors/interactive.md",
+        "https://claude.com/docs/claude-science-in-claude/interactive-viewers.md",
+        "https://claude.com/docs/claude-science-in-claude/tools-and-environments.md",
+        "https://claude.com/docs/claude-science-in-claude/artifacts.md",
         "https://claude.com/docs/connectors/building/skills.md",
         "https://code.claude.com/docs/en/plugins/troubleshooting.md",
         "https://code.claude.com/docs/en/plugins/manifest-reference.md",

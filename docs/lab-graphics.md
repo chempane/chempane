@@ -7,6 +7,19 @@ These tools draw the numbers they are given. For a named compound Claude
 supplies typical literature values from memory: check them before they go
 into a report.
 
+## Reading a curve together
+
+On a curve with a live readout, click or tap to keep a reading visible.
+Focus the chart and use the left and right arrows to move in small steps.
+Hold Shift for larger steps. Escape clears the marker. Readings between
+samples are interpolations. The exported figure keeps its original appearance.
+
+When the host supports chat messages, **Explain this point** asks about the
+selected value. A host that accepts model context also receives the selection.
+In a compatible remote view, ask Claude to mark a value on the open curve,
+for example *“Mark 12.5 mL on this titration curve.”* The view offers
+`mark_plot_value` only while the curve is loaded.
+
 ## Spectra
 
 `generate_spectrum` draws IR, NIR, Raman, UV/Vis, fluorescence, ORD, CD,

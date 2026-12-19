@@ -118,6 +118,11 @@ def _resolve_molar_mass(substance: str, molar_mass_g: float | None) -> tuple[flo
     ]
 
 
+def weighing_text(mass_g: float) -> str:
+    """Format the mass in both the weighing headline and its working."""
+    return f"{mass_g:.4f} g" if mass_g >= 0.01 else f"{mass_g:.4g} g"
+
+
 def mass_for_solution(
     substance: str,
     concentration: float,
@@ -149,7 +154,7 @@ def mass_for_solution(
             "Weighed portion",
             "m = n · M",
             f"m = {amount_mol:.6g} mol · {m_molar:.4f} g/mol",
-            f"{mass_g:.4g} g",
+            weighing_text(mass_g),
         )
     )
 

@@ -6,6 +6,23 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Compare sample variances and calculate purity by mass balance using [two new laboratory methods](docs/lab-precision.md).
+
+- Mark a reading on an interactive curve with a click, tap or arrow key.
+  Supported hosts let you ask about the selected point or let Claude move the marker.
+- Estimate a titration endpoint from a second-derivative zero crossing with
+  `calculate_lab`. See [the worked example](docs/lab-series.md).
+
+### Fixed
+
+- Use the same unrounded Grubbs threshold for content and laboratory calculations.
+  Flag a suspect value for review without removing it.
+- Distinguish an explicit pKb of zero from a missing constant in both server profiles.
+- Preserve small masses in weighing results and avoid doubling a PNG filename extension.
+- Flag a possible missing coproduct in incomplete acetylation schemes before suggesting coefficients.
+
 ## [0.14.0] — 2026-12-19
 
 Lab graphics you can read off: one style for every diagram, values at the pointer, key numbers next to the curve,

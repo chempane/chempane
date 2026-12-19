@@ -94,3 +94,32 @@ test("Neues Ergebnis im selben Panel startet wieder geschlossen", async () => {
     assert.equal(toggle().getAttribute("aria-expanded"), "false");
   } finally { unmount(); }
 });
+
+test("Claude kann nur die offene Kurve markieren, Escape löst den Punkt", async () => {
+  const { act } = React;
+  const { AppContext } = await import("../AppContext.js");
+  const { installPlotTools } = await import("../utils/plotReadout.js");
+  const app = { sendToolListChanged: async () => {} };
+  installPlotTools(app);
+  assert.deepEqual((await app.onlisttools()).tools, []);
+  const data = { type: "plot", name: "Acid", svg: svgWith(desc(DATA)) };
+  const view = render(React.createElement(AppContext.Provider, { value: app }, React.createElement(PlotView, { data })));
+  const mark = (x) => app.oncalltool({ name: "mark_plot_value", arguments: { x } });
+  assert.equal((await app.onlisttools()).tools[0].name, "mark_plot_value");
+  for (const x of [null, "7", -1, 15, NaN]) assert.ok((await mark(x)).isError);
+  await act(async () => { assert.match((await mark(7)).content[0].text, /pH 7.00/); });
+  const stage = view.container.querySelector(".plot-svg");
+  assert.match(stage.querySelector(".plot-readout").textContent, /HA: 0.5/);
+  const key = async (key) => act(async () => {
+    stage.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true }));
+  });
+  await key("ArrowRight");
+  assert.match(stage.querySelector(".plot-readout").textContent, /pH 7.14/);
+  assert.match(view.container.querySelector("output.plot-selection")?.textContent ?? "", /pH 7.14/);
+  await key("Escape");
+  assert.equal(stage.querySelector(".plot-readout"), null);
+  assert.equal(view.container.querySelector("output.plot-selection"), null);
+  view.unmount();
+  assert.ok((await mark(7)).isError);
+  assert.deepEqual((await app.onlisttools()).tools, []);
+});

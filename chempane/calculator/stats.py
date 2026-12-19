@@ -336,18 +336,18 @@ def grubbs_test(values: list[float], alpha: float = 0.05) -> dict:
         }
 
     g_value = deviation / s
-    g_critical = _lookup_grubbs_critical(n)
+    g_critical = _grubbs_critical_exact(n, alpha)
     is_outlier = g_value > g_critical
 
     if is_outlier:
         explanation = (
-            f"G = {g_value:.3f} > G_crit = {g_critical:.3f} (n = {n}, α = 0.05): "
-            f"{suspect:.4g} is an outlier. Exclude it, then recalculate mean and "
-            "standard deviation from the remaining values — and say so in the report."
+            f"G = {g_value:.6g} > G_crit = {g_critical:.6g} (n = {n}, α = 0.05): "
+            f"{suspect:.4g} is flagged for review as a possible outlier. "
+            "No value was removed. Document the reason for any exclusion."
         )
     else:
         explanation = (
-            f"G = {g_value:.3f} ≤ G_crit = {g_critical:.3f} (n = {n}, α = 0.05): "
+            f"G = {g_value:.6g} ≤ G_crit = {g_critical:.6g} (n = {n}, α = 0.05): "
             f"{suspect:.4g} is the most deviating value but not an outlier. "
             "Keep all measurements."
         )

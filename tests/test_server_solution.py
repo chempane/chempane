@@ -88,3 +88,12 @@ def test_dilution_denies_the_impossible_direction():
 def test_output_is_markdown_with_a_heading():
     out = calculate_solution("weigh_in", substance="NaOH", concentration=0.1, volume_ml=250)
     assert out.startswith("#")
+
+
+@pytest.mark.parametrize(("substance", "c", "volume", "mass"), [
+    ("NaOH", 0.1, 500, "1.9999 g"),
+    ("NaCl", 1e-5, 10, "5.844e-06 g"),
+])
+def test_weighing_keeps_small_masses_and_matches_working(substance, c, volume, mass):
+    text = calculate_solution("weigh_in", substance=substance, concentration=c, volume_ml=volume)
+    assert text.count(mass) >= 2

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
 import { useApp, useHostStyleVariables } from "@modelcontextprotocol/ext-apps/react";
+import { installPlotTools } from "./utils/plotReadout.js";
 import App from "./App";
 import { AppContext, HostContext } from "./AppContext";
 import HostDiagnostics from "./components/HostDiagnostics";
@@ -34,9 +35,10 @@ function Root() {
 
   const { app, isConnected, error } = useApp({
     appInfo: { name: "Chem-MCP", version: "0.1.0" },
-    capabilities: {},
+    capabilities: { tools: { listChanged: true } },
     onAppCreated: (app) => {
       // Vor connect registrieren: nur dann mischt das SDK Kontextänderungen ein.
+      installPlotTools(app);
       attach(app);
       app.addEventListener("toolinput", (params) => {
         setCancelled(null);

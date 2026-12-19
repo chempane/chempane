@@ -193,3 +193,16 @@
 .mech-step-svg[data-arrows="covered"] .mechanism-overlay > path.arrow + line:not([stroke-dasharray]) { display: none; }
 .mech-practice-note { color: var(--text-2); }
 .mech-practice-note.is-open { color: var(--text); font-weight: var(--weight-strong); }
+
+/* Auf schmalen Flächen schrumpft die SVG-Schrift mit der Kurve. Den fixierten Wert separat setzen. */
+.plot-selection { display: none; }
+@media (max-width: 619px) {
+  .plot-panel > .plot-selection {
+    display: block;
+    font-size: var(--text-body);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .plot-panel:has(> .plot-selection) .plot-readout { display: none; }
+}

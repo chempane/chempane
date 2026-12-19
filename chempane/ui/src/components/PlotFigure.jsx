@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import { Stage } from "./Panel";
-import { drawReadout, parseReadout } from "../utils/plotReadout.js";
+import { useAppBridge } from "../AppContext";
+import { drawReadout, parseReadout, offerPlot, viewPoint, valueAt } from "../utils/plotReadout.js";
 import { clientToViewBox, getSvgTransform } from "../utils/svgCoords.js";
 import { naturalHeight, naturalWidth } from "../utils/svgSize";
 
@@ -20,33 +21,65 @@ export function svgSource(svg) {
  *  (utils/plotReadout.js), zeichnet die Bühne beim Überfahren ein Lot, je Kurve einen Punkt und
  *  die Werte dazu — in das eingesetzte SVG selbst, also in dessen Koordinaten und ohne dass sich
  *  die Höhe des Panels ändert. Die Zeichnung in `data.svg` bleibt unberührt (Export, Datei). */
-function useReadout(ref, svg) {
+function useReadout(ref, svg, onMark) {
+  const app = useAppBridge();
   useEffect(() => {
     const stage = ref.current;
     const svgEl = stage?.querySelector("svg");
     const readout = parseReadout(svgEl);
     if (!readout) return undefined;
     stage.setAttribute("data-readout", "true");
-    const move = (event) => {
-      const t = getSvgTransform(ref);
-      if (t) drawReadout(svgEl, readout, clientToViewBox(t, event.clientX, event.clientY).x);
+    const [left, , right] = readout.box;
+    let pinned = null;
+    const hint = "Click to mark a value. Use arrow keys to move and Escape to clear.";
+    stage.tabIndex = 0;
+    stage.title = hint;
+    stage.setAttribute("role", "group");
+    stage.setAttribute("aria-label", hint);
+    const pin = (x) => {
+      const text = drawReadout(svgEl, readout, x);
+      pinned = text ? x : null;
+      stage.setAttribute("aria-label", text ? text + ". " + hint : hint);
+      onMark?.(text);
+      return text;
     };
-    const leave = () => drawReadout(svgEl, readout, null);
-    stage.addEventListener("pointermove", move);
-    stage.addEventListener("pointerdown", move);
-    stage.addEventListener("pointerleave", leave);
+    const release = offerPlot(app, (x) => {
+      const pos = viewPoint(readout, x, readout.y.lim[0]).x;
+      if (!(pos >= left && pos <= right) || !readout.series.some(s => valueAt(s, x, readout) !== null)) return "";
+      return pin(pos);
+    });
+    const move = (event) => {
+      if (pinned !== null && event.type !== "click") return;
+      const t = getSvgTransform(ref);
+      if (!t) return;
+      const x = clientToViewBox(t, event.clientX, event.clientY).x;
+      if (event.type === "click") pin(pinned !== null && Math.abs(pinned - x) < 2 ? null : x);
+      else drawReadout(svgEl, readout, x);
+    };
+    const leave = () => { if (pinned === null) drawReadout(svgEl, readout, null); };
+    const key = (e) => {
+      const step = (right - left) / (e.shiftKey ? 10 : 100);
+      const x = pinned ?? (left + right) / 2;
+      const targets = { ArrowLeft: x - step, ArrowRight: x + step, Home: left, End: right, Escape: null };
+      if (!Object.hasOwn(targets, e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      pin(e.key === "Escape" ? null : Math.max(left, Math.min(right, targets[e.key])));
+    };
+    const listeners = { pointermove: move, pointerdown: move, click: move, pointerleave: leave, keydown: key };
+    for (const [type, fn] of Object.entries(listeners)) stage.addEventListener(type, fn);
     return () => {
-      stage.removeEventListener("pointermove", move);
-      stage.removeEventListener("pointerdown", move);
-      stage.removeEventListener("pointerleave", leave);
+      release?.();
+      for (const [type, fn] of Object.entries(listeners)) stage.removeEventListener(type, fn);
+      for (const name of ["tabindex", "title", "role", "aria-label"]) stage.removeAttribute(name);
       stage.removeAttribute("data-readout");
     };
-  }, [ref, svg]);
+  }, [ref, svg, app, onMark]);
 }
 
-export default function PlotFigure({ svg, kind = "" }) {
+export default function PlotFigure({ svg, kind = "", onMark }) {
   const ref = useRef(null);
-  useReadout(ref, svg);
+  useReadout(ref, svg, onMark);
   // Seitenverhältnis der Figur (Höhe/Breite): in Fill passt sich die Bühne einer hochformatigen
   // DC-Platte an, statt unter ihr leer zu bleiben (Etappe 5, b-graphics.css).
   const w = naturalWidth(svg), h = naturalHeight(svg);

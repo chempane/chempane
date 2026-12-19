@@ -3,7 +3,7 @@
     "openWorldHint": false,
     "readOnlyHint": true
   },
-  "description": "Analyze quantitative laboratory data and show the working with units.\n\nUse analysis.method to select one procedure. Supply the corresponding\nmeasured values in the units encoded by its fields.\n\n- Stoichiometric direct and back titration, standardization, gravimetry,\n  ash, drying loss, Kjeldahl, alkalinity and water hardness.\n- UV/Vis Beer-Lambert with molar absorptivity, multicomponent UV mixtures,\n  quantitative NMR (qNMR), polarimetry, Nernst, ion-selective electrodes,\n  coulometry and conductivity.\n- HPLC or GC peak integration, area normalization, single-point external\n  or internal standards, resolution, efficiency and peak tailing.\n\nFluorimetry, AAS, flame photometry, quantitative IR, derivative\nspectroscopy, HPLC/GC mean response factors, retention indices\n(Kováts or programmed GC) and system suitability with supplied limits.\n\nAlso supports titration endpoints (derivative, intersection, Gran),\nkinetics and Arrhenius fits, partition and extraction, solubility product,\ngas volumetry, calorimetry, colligative properties, density, pycnometry,\nviscosity, replicate statistics, t-tests, Grubbs, control limits and\nuncertainty propagation.\n\nNot this tool for: a calibration plot, generic regression or standard\naddition (use generate_calibration_curve), a monograph titration factor,\nspecific absorbance A(1%,1cm), fat values or Karl Fischer (use calculate_content).",
+  "description": "Analyze quantitative laboratory data and show the working with units.\n\nUse analysis.method to select one procedure. Supply the corresponding\nmeasured values in the units encoded by its fields.\n\n- Stoichiometric direct and back titration, standardization, gravimetry,\n  ash, drying loss, Kjeldahl, alkalinity and water hardness.\n- UV/Vis Beer-Lambert with molar absorptivity, multicomponent UV mixtures,\n  quantitative NMR (qNMR), polarimetry, Nernst, ion-selective electrodes,\n  coulometry and conductivity.\n- HPLC or GC peak integration, area normalization, single-point external\n  or internal standards, resolution, efficiency and peak tailing.\n\nFluorimetry, AAS, flame photometry, quantitative IR, derivative\nspectroscopy, HPLC/GC mean response factors, retention indices\n(Kováts or programmed GC) and system suitability with supplied limits.\n\nAlso supports titration endpoints (first or second derivative, intersection, Gran),\nkinetics and Arrhenius fits, partition and extraction, solubility product,\ngas volumetry, calorimetry, colligative properties, density, pycnometry,\nviscosity, mass-balance purity, replicate statistics, t-tests, two-sided F-tests, Grubbs, control limits and\nuncertainty propagation.\n\nNot this tool for: a calibration plot, generic regression or standard\naddition (use generate_calibration_curve), a monograph titration factor,\nspecific absorbance A(1%,1cm), fat values or Karl Fischer (use calculate_content).",
   "inputSchema": {
     "$defs": {
       "Alkalinity": {
@@ -1422,6 +1422,55 @@
         ],
         "type": "object"
       },
+      "MassBalancePurity": {
+        "additionalProperties": false,
+        "description": "Mass percentages of one sample. Organic impurities may instead refer to its organic fraction.",
+        "properties": {
+          "method": {
+            "const": "mass_balance_purity",
+            "type": "string"
+          },
+          "organic_basis": {
+            "default": "as_is",
+            "enum": [
+              "as_is",
+              "organic_fraction"
+            ],
+            "type": "string"
+          },
+          "organic_impurities_pct": {
+            "items": {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "residue_pct": {
+            "default": 0.0,
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "solvents_pct": {
+            "default": 0.0,
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "water_pct": {
+            "default": 0.0,
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "method"
+        ],
+        "type": "object"
+      },
       "MultiUV": {
         "additionalProperties": false,
         "description": "One row per wavelength, one column per component. Blank-corrected absorbances.",
@@ -2446,6 +2495,60 @@
         ],
         "type": "object"
       },
+      "TitrationSecondDerivative": {
+        "additionalProperties": false,
+        "description": "Second-derivative zero crossing next to the steepest step, linearly interpolated.",
+        "properties": {
+          "method": {
+            "const": "titration_second_derivative",
+            "type": "string"
+          },
+          "signals": {
+            "items": {
+              "maximum": 1000000000000000.0,
+              "minimum": -1000000000000000.0,
+              "type": "number"
+            },
+            "maxItems": 200,
+            "minItems": 5,
+            "type": "array"
+          },
+          "volumes_ml": {
+            "items": {
+              "maximum": 1000000000000.0,
+              "minimum": 0,
+              "type": "number"
+            },
+            "maxItems": 200,
+            "minItems": 5,
+            "type": "array"
+          },
+          "window_ml": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 1000000000000.0,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "volumes_ml",
+          "method",
+          "signals"
+        ],
+        "type": "object"
+      },
       "UVVisibleMixture": {
         "additionalProperties": false,
         "description": "Two absorbers A and B at wavelengths 1 and 2. All epsilon values in L/(mol cm).",
@@ -2568,6 +2671,50 @@
         ],
         "type": "object"
       },
+      "VarianceFTest": {
+        "additionalProperties": false,
+        "description": "Two-sided F-test for the variances of two independent samples.",
+        "properties": {
+          "alpha": {
+            "default": 0.05,
+            "enum": [
+              0.05,
+              0.01
+            ],
+            "type": "number"
+          },
+          "method": {
+            "const": "f_test",
+            "type": "string"
+          },
+          "other": {
+            "items": {
+              "maximum": 1e+30,
+              "minimum": -1e+30,
+              "type": "number"
+            },
+            "maxItems": 100,
+            "minItems": 2,
+            "type": "array"
+          },
+          "values": {
+            "items": {
+              "maximum": 1e+30,
+              "minimum": -1e+30,
+              "type": "number"
+            },
+            "maxItems": 100,
+            "minItems": 2,
+            "type": "array"
+          }
+        },
+        "required": [
+          "method",
+          "values",
+          "other"
+        ],
+        "type": "object"
+      },
       "Viscosity": {
         "additionalProperties": false,
         "description": "Relative capillary measurement. Reference viscosity in millipascal seconds.",
@@ -2682,6 +2829,7 @@
             "ebullioscopy": "#/$defs/ColligativeMass",
             "external_standard": "#/$defs/ExternalStandard",
             "extraction": "#/$defs/Extraction",
+            "f_test": "#/$defs/VarianceFTest",
             "flame_photometry": "#/$defs/OpticalCalibration",
             "fluorimetry": "#/$defs/OpticalCalibration",
             "gas_volumetry": "#/$defs/GasVolumetry",
@@ -2696,6 +2844,7 @@
             "kjeldahl": "#/$defs/Kjeldahl",
             "kovats_index": "#/$defs/RetentionIndex",
             "linear_retention_index": "#/$defs/RetentionIndex",
+            "mass_balance_purity": "#/$defs/MassBalancePurity",
             "nernst": "#/$defs/NernstPotential",
             "one_sample_t": "#/$defs/OneSampleT",
             "osmometry": "#/$defs/Osmometry",
@@ -2713,6 +2862,7 @@
             "system_suitability": "#/$defs/SystemSuitability",
             "titration_derivative": "#/$defs/TitrationDerivative",
             "titration_intersection": "#/$defs/TitrationIntersection",
+            "titration_second_derivative": "#/$defs/TitrationSecondDerivative",
             "uncertainty_budget": "#/$defs/UncertaintyBudget",
             "uv_mixture": "#/$defs/UVVisibleMixture",
             "uv_multicomponent": "#/$defs/MultiUV",
@@ -2859,6 +3009,9 @@
             "$ref": "#/$defs/TitrationDerivative"
           },
           {
+            "$ref": "#/$defs/TitrationSecondDerivative"
+          },
+          {
             "$ref": "#/$defs/TitrationIntersection"
           },
           {
@@ -2869,6 +3022,12 @@
           },
           {
             "$ref": "#/$defs/ArrheniusSeries"
+          },
+          {
+            "$ref": "#/$defs/VarianceFTest"
+          },
+          {
+            "$ref": "#/$defs/MassBalancePurity"
           }
         ],
         "title": "Analysis"

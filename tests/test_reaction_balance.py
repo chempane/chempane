@@ -170,3 +170,14 @@ def test_lacking_molecule_uses_conventional_formula():
     assert n.summary == "right side lacks HCl"
     ammonia = _check(["CC(N)=O", "O"], ["CC(=O)O"])
     assert ammonia.summary == "right side lacks NH₃"
+
+
+def test_acetylation_missing_coproduct_is_not_a_yield_claim():
+    left = _mols("Oc1ccccc1C(=O)O", "CC(=O)OC(C)=O")
+    aspirin = "CC(=O)Oc1ccccc1C(=O)O"
+    partial = check_balance(left, _mols(aspirin))
+    assert partial.suggestedCoefficients is None
+    assert partial.atomEconomy is None
+    assert "C2H4O2" in partial.note
+    assert check_balance(left, _mols(aspirin, "CC(=O)O")).atomEconomy == 75
+    assert check_balance(_mols("[H][H]", "ClCl"), _mols("Cl")).suggestedCoefficients == [1, 1, 2]

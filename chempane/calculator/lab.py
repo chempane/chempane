@@ -12,19 +12,22 @@ from chempane.calculator import (
     classical,
     instruments,
     physical,
+    precision,
     quality,
     series,
 )
 
 LabRequest = Annotated[
     classical.ClassicalRequest | instruments.InstrumentRequest | chromatography.ChromatographyRequest
-    | physical.PhysicalRequest | quality.QualityRequest | series.SeriesRequest,
+    | physical.PhysicalRequest | quality.QualityRequest | series.SeriesRequest
+    | precision.PrecisionRequest,
     Field(discriminator="method"),
 ]
 _ADAPTER = TypeAdapter(LabRequest)
 _METHODS = (
     (physical.PhysicalRequest, physical.evaluate),
     (quality.QualityRequest, quality.evaluate),
+    (precision.PrecisionRequest, precision.evaluate),
     (series.SeriesRequest, series.evaluate),
     (classical.ClassicalRequest, classical.evaluate),
     (instruments.InstrumentRequest, instruments.evaluate),

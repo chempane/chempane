@@ -10,6 +10,17 @@ The steepest interval spans 3 to 3.2 mL. Its midpoint estimates the endpoint at 
 {"method":"titration_derivative","volumes_ml":[0,3,3.2,5],"signals":[0,6,8,9]}
 ```
 
+## Second derivative
+
+Estimate the inflection between two neighboring second differences of opposite sign.
+The example gives 24.05 mL. Supply at least five increasing volumes with paired signals.
+For several jumps, select a single transition with `window_ml`. Unequal steps use
+midpoint differences. Inspect the spacing and noise before interpreting the estimate.
+
+```json
+{"method":"titration_second_derivative","volumes_ml":[23.8,23.9,24,24.1,24.2,24.3],"signals":[200,210,240,330,360,370]}
+```
+
 ## Line intersection
 
 Fit two linear regions away from the break. The lines meet at 3 mL. Supply initial_ml only for raw signals that need dilution correction.

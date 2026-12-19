@@ -764,7 +764,7 @@ def remote_calculate_ph(
     topic: PhTopic,
     concentration: float = 0.0,
     pka: float | None = None,
-    pkb: float = 0.0,
+    pkb: float | None = None,
     pka_values: list[float] | None = None,
     acid_concentration: float = 0.0,
     base_concentration: float = 0.0,
@@ -1162,10 +1162,10 @@ def remote_calculate_lab(analysis: LabRequest) -> str:
     spectroscopy, HPLC/GC mean response factors, retention indices
     (Kováts or programmed GC) and system suitability with supplied limits.
 
-    Also supports titration endpoints (derivative, intersection, Gran),
+    Also supports titration endpoints (first or second derivative, intersection, Gran),
     kinetics and Arrhenius fits, partition and extraction, solubility product,
     gas volumetry, calorimetry, colligative properties, density, pycnometry,
-    viscosity, replicate statistics, t-tests, Grubbs, control limits and
+    viscosity, mass-balance purity, replicate statistics, t-tests, two-sided F-tests, Grubbs, control limits and
     uncertainty propagation.
 
     Not this tool for: calibration plots, generic regression, standard addition, monograph

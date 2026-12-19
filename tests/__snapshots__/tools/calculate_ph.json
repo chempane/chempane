@@ -68,9 +68,16 @@
         "title": "Pka Values"
       },
       "pkb": {
-        "default": 0.0,
-        "title": "Pkb",
-        "type": "number"
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Pkb"
       },
       "target_ph": {
         "anyOf": [

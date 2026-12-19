@@ -169,3 +169,32 @@ export function drawReadout(svgEl, readout, viewX) {
   add("text", { x: x1, y: y0 - 7, "text-anchor": "end", "font-size": 11, "font-family": "'DejaVu Sans', Arial, Helvetica, sans-serif", class: "plot-readout" }, text);
   return text;
 }
+
+// Pro App nur die aktuell montierte Kurve anbieten. Eingaben aus dem
+// Chat dürfen ausschließlich die Markierung im offenen Diagramm ändern.
+const plots = new WeakMap();
+
+export function installPlotTools(app) {
+  app.onlisttools = async () => ({ tools: plots.has(app) ? [{
+    name: "mark_plot_value",
+    description: "Mark an x-axis value on the displayed plot and return the interpolated reading. Use the displayed axis units.",
+    inputSchema: { type: "object", properties: { x: { type: "number" } }, required: ["x"], additionalProperties: false },
+  }] : [] });
+  app.oncalltool = async ({ name, arguments: args }) => {
+    const valid = name === "mark_plot_value" && Number.isFinite(args?.x) && Object.keys(args).length === 1;
+    const value = valid && plots.get(app)?.(args.x);
+    return { isError: !value, content: [{ type: "text", text: value || "Select an x value on the current plot." }] };
+  };
+}
+
+export function offerPlot(app, mark) {
+  if (!app || typeof app.sendToolListChanged !== "function") return;
+  const notify = () => Promise.resolve(app.sendToolListChanged()).catch(() => {});
+  plots.set(app, mark);
+  notify();
+  return () => {
+    if (plots.get(app) !== mark) return;
+    plots.delete(app);
+    notify();
+  };
+}

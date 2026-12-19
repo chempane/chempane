@@ -845,6 +845,16 @@ try {
         await page.waitForTimeout(100);
         check(await f.evaluate(() => document.querySelectorAll("#chempane-readout-layer > *").length) === 0,
           `E1 Wertanzeige ${scheme}: Zeiger weg, Anzeige abgeräumt`);
+        const offered = await page.evaluate(() => window.__plotTools());
+        check(offered.tools.some(t => t.name === "mark_plot_value"), "Kurve bietet dem Host eine Markierung an");
+        const marked = await page.evaluate(() => window.__markPlot(12.5));
+        check(marked.content[0].text === "12.5 mL · pH 4.76", "Host markiert die Halbäquivalenz");
+        await f.getByRole("button", { name: "Explain this point" }).click({ timeout: 3000 });
+        const messages = await page.evaluate(() => window.__bridgeLog.slice(-2));
+        check(messages[0]?.[0] === "context" && messages[1]?.[0] === "message"
+          && messages.every(([, text]) => text.includes("12.5 mL · pH 4.76")), "Markierung in Kontext und Rückfrage");
+        await f.locator(".plot-svg").press("Escape");
+        check(await f.locator(".plot-readout").count() === 0, "Escape löst die Markierung");
         await page.close();
       }
     }

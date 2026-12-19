@@ -108,6 +108,8 @@ window.__startHost = async ({ html, toolInput, toolResult, prelude = "", hostCon
   };
   // Folge-Ergebnisse im selben Panel (Chat ruft das Tool erneut): Fund b prüft so,
   // dass ein Fehler das alte Ergebnis ersetzt und ein Erfolg den Fehler.
+  window.__plotTools = () => bridge.listTools({});
+  window.__markPlot = (x) => bridge.callTool({ name: "mark_plot_value", arguments: { x } });
   window.__sendToolResult = (result) => bridge.sendToolResult(result);
   window.__cancelTool = (reason) => bridge.sendToolCancelled({ reason });
   const ready = new Promise((resolve) => {

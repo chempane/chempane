@@ -91,3 +91,8 @@ def test_save_truncates_long_filename(tmp_path):
     assert p.exists()
     assert len(p.stem) <= 200
     assert p.name.endswith(".png")
+
+
+def test_export_with_existing_png_extension(tmp_path):
+    assert save_png_bytes(_png_b64(), "plot.PNG", tmp_path).name == "plot.png"
+    assert save_png_bytes(_png_b64(), "plot.png", tmp_path).name == "plot-2.png"

@@ -18,7 +18,7 @@
         "/docs/connectors/interactive\\.md$",
         "/docs/skills/",
         "/docs/cowork/guide/plugins\\.md$",
-        "/docs/claude-science-in-claude/(overview|core-concepts|connectors-and-skills|troubleshooting)\\.md$",
+        "/docs/claude-science-in-claude/",
         "/docs/claude-science/(connectors-and-skills|custom-connectors)\\.md$"
       ]
     },

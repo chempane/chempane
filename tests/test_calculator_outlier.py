@@ -71,3 +71,11 @@ def test_explanation_is_written_for_the_report():
     r = grubbs_test([99.8, 100.1, 99.9, 100.2, 108.5])
     assert "G" in r["explanation"]
     assert r["formula"] and r["substitution"]
+
+
+def test_three_replicates_use_the_unrounded_limit_and_keep_the_measurement():
+    result = grubbs_test([1, 1, 2])
+    assert result["is_outlier"]
+    assert result["g_critical"] == pytest.approx(1.15430485134)
+    assert "Exclude it" not in result["explanation"]
+    assert "review" in result["explanation"].lower()

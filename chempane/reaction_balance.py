@@ -354,6 +354,12 @@ def check_balance(
         summary = plain_diff = "; ".join(pieces)
 
     coeffs, reason = suggest_coefficients(left, right)
+    # Beim Acetylieren kann ein fehlendes Nebenprodukt formal wegbilanziert
+    # werden. Nur die Differenz benennen, keine Struktur aus der Formel raten.
+    if (coeffs and not right_more and not charge_diff and left_more == {"C": 2, "H": 4, "O": 2}
+            and "C2H4O2" not in formulas[len(left):]
+            and any(m.HasSubstructMatch(Chem.MolFromSmarts("CC(=O)OC(=O)")) for m in left_mols)):
+        coeffs, reason = None, "check for a missing coproduct with formula C2H4O2"
     if coeffs:
         suggested = _equation(coeffs, displays, len(left), arrow)
         plain_eq = _equation(coeffs, formulas, len(left), arrow)

@@ -24,6 +24,8 @@ def _safe_stem(name: str) -> str:
     name = (name or "").strip()
     # Drop any directory components to prevent path traversal.
     name = name.replace("\\", "/").split("/")[-1]
+    if name.lower().endswith(".png"):
+        name = name[:-4]
     stem = _UNSAFE_CHARS.sub("_", name).strip("._")
     # Cap length so long IUPAC names don't trigger OSError (filesystem limit ~255).
     return (stem or "molekuel")[:200]

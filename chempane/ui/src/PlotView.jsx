@@ -40,7 +40,13 @@ export function splitNotes(notes) {
 }
 
 export default function PlotView({ data }) {
-  const { flush } = useModelContextReport(genericContext("plot", data), data.name || "plot");
+  const [selection, setSelection] = useState(null);
+  const mark = React.useCallback(text => setSelection(text ? { data, text } : null), [data]);
+  const point = selection?.data === data ? selection.text : "";
+  const context = genericContext("plot", data) + (point ? "\nSelected reading: " + point : "");
+  const { flush } = useModelContextReport(context, data.name || "plot");
+  const actions = plotFollowUps(data) || [];
+  if (point) actions.unshift({ id: "reading", label: "Explain this point", text: "Explain this reading on the current plot: " + point });
   const [expandedFor, setExpandedFor] = useState(null);
   const expanded = expandedFor === data;
   const canExpand = useCanExpand();
@@ -70,7 +76,8 @@ export default function PlotView({ data }) {
     <Panel kind="plot" fill className={fold && expanded ? "plot-panel values-open" : "plot-panel"}
       style={{ "--plot-notes": lines }}>
       <PanelHead title={data.name} subtitle={data.subtitle} expand={canExpand ? <ExpandButton /> : null} />
-      <PlotFigure svg={data.svg} />
+      <PlotFigure svg={data.svg} onMark={mark} />
+      {point && <output className="plot-selection" aria-label="Selected point">{point}</output>}
       {fold ? (
         <div className="plot-values">
           <Button className="plot-toggle" icon={expanded ? "chevron-down" : "chevron-right"}
@@ -80,7 +87,7 @@ export default function PlotView({ data }) {
           {expanded && <div className="plot-values-list">{notes}</div>}
         </div>
       ) : notes}
-      <ContinueRow actions={plotFollowUps(data)} flush={flush} />
+      <ContinueRow actions={actions} flush={flush} />
       <PanelFoot files={fileEntries(data.files)}>
         <ExportPngButton svg={data.svg} filename={data.name || "plot"} size="sm"
           allowServerSave={canUseTool(data, "save_png")} />
