@@ -82,7 +82,18 @@ def build_pk_figure(
     if n > 1:
         einzel = pk.concentration_profile(dose, f, vd, ke, ka, zeiten)
         ax.plot(zeiten, einzel, color=SINGLE, linewidth=1.3, linestyle="--", label="single dose")
+    # Auch oral beginnt an jeder Gabe ein neuer Anstieg. Die Einzelkurve behält ihr Raster.
+    gaben = {k * tau for k in range(1, n)} if tau else set()
+    zeiten = sorted(set(zeiten) | gaben)
     gesamt = pk.concentration_profile(dose, f, vd, ke, ka, zeiten, tau=tau, n_doses=n)
+    if gaben and ka is None:
+        # Am Bolus zuerst die bisherigen Gaben, dann dieselbe Zeit inklusive neuer Gabe.
+        punkte = []
+        for t, wert in zip(zeiten, gesamt):
+            if t in gaben:
+                punkte.append((t, wert - dose / vd))
+            punkte.append((t, wert))
+        zeiten, gesamt = zip(*punkte)
     ax.plot(zeiten, gesamt, color=farbe, linewidth=2.2, label=f"{weg}, every {tau:g} h" if n > 1 else weg)
 
     if tau:

@@ -91,3 +91,41 @@ test("Kurz vor dem Äquivalenzpunkt steht beim pH das richtige Volumen", () => {
 test("Subpixel-Versatz am Pufferpunkt bleibt unsichtbar", () => {
   assert.equal(readoutText(LINEAR, 12.4999), "12.5 mL · pH 4.76");
 });
+
+test("Am Bolussprung zählt die neue Gabe, auch am Kurvenende", () => {
+  const curve = { x: [0, 8, 8, 16, 16], y: [10, 4.49, 14.49, 6.51, 16.51] };
+  assert.equal(valueAt(curve, 8), 14.49);
+  assert.equal(valueAt(curve, 16), 16.51);
+  assert.ok(Math.abs(valueAt(curve, 8 - 1e-8) - 4.49) < 1e-7);
+});
+
+test("Kleine Volumina haben mindestens 100 Schritte", () => {
+  const end = 0.0015;
+  const data = { ...LINEAR, x: { ...LINEAR.x, lim: [0, end] },
+    series: [{ x: [0, end], y: [3.91, 10.7] }] };
+  const rows = Array.from({ length: 615 }, (_, i) => readoutText(data, end * i / 614));
+  assert.ok(new Set(rows).size >= 101);
+  assert.equal(rows.at(-1), "0.0015 mL · pH 10.70");
+});
+
+test("Dezimalraster endet am letzten vollständigen Schritt", () => {
+  for (const [end, step, last] of [
+    [0.3, 0.002, 0.3], [0.15000000000000002, 0.001, 0.15],
+    [0.5, 0.005, 0.5], [0.99, 0.005, 0.99], [0.729, 0.005, 0.725],
+    [1, 0.01, 1],
+  ]) {
+    const data = { ...LINEAR, x: { ...LINEAR.x, lim: [0, end] },
+      series: [{ x: [0, end], y: [3, 11] }] };
+    assert.equal(readoutText(data, step * 0.8).split(" ")[0], String(step));
+    assert.equal(readoutText(data, end).split(" ")[0], String(last));
+  }
+});
+
+test("Die SVG-Position der Gabe fällt beim Rückrechnen nicht vor den Sprung", () => {
+  const curve = { x: [0, 40, 40, 48], y: [10, 8, 18, 8] };
+  const pk = { box: [59.44, 51.24, 708.12, 420.88], x: { lim: [0, 48] },
+    y: { lim: [0, 20] }, series: [curve] };
+  const vx = viewPoint(pk, 40, 18).x;
+  assert.equal(valueAt(curve, dataX(pk, vx), pk), 18);
+  assert.ok(valueAt(curve, dataX(pk, vx - 1e-8), pk) < 9);
+});

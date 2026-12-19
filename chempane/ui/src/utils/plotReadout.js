@@ -33,6 +33,13 @@ function fraction(axis, value) {
 export function dataX(readout, viewX) {
   const [x0, , x1] = readout.box;
   if (!(viewX >= x0 && viewX <= x1)) return null;
+  // Beim Rückrechnen kann aus 40 h ein Wert knapp davor werden. Nur exakt auf
+  // der gezeichneten Senkrechten den ursprünglichen Zeitpunkt übernehmen.
+  for (const { x: xs } of readout.series) {
+    for (let i = 1; i < xs.length; i += 1) {
+      if (xs[i] === xs[i - 1] && viewX === x0 + fraction(readout.x, xs[i]) * (x1 - x0)) return xs[i];
+    }
+  }
   const f = (viewX - x0) / (x1 - x0), [a, b] = readout.x.lim;
   return readout.x.log ? 10 ** (Math.log10(a) + f * (Math.log10(b) - Math.log10(a))) : a + f * (b - a);
 }
@@ -52,7 +59,12 @@ export function valueAt(series, x, readout) {
   for (let i = 0; i + 1 < xs.length; i += 1) {
     const lo = Math.min(xs[i], xs[i + 1]), hi = Math.max(xs[i], xs[i + 1]);
     if (x < lo || x > hi) continue;
-    if (xs[i] === xs[i + 1]) return ys[i];
+    // Am Sprung gilt der letzte Wert an diesem x (nach der Gabe).
+    if (x === xs[i + 1]) {
+      let last = i + 1;
+      while (xs[last + 1] === x) last += 1;
+      return ys[last];
+    }
     const f = (tx(x) - tx(xs[i])) / (tx(xs[i + 1]) - tx(xs[i]));
     return back(ty(ys[i]) + f * (ty(ys[i + 1]) - ty(ys[i])));
   }
@@ -83,6 +95,18 @@ const withUnit = (value, unit) => (unit === "%" || !unit ? `${value}${unit && " 
 function sampleX(readout, x) {
   if (readout.y.label !== "pH" || splitLabel(readout.x.label).unit !== "mL") return x;
   const last = readout.series[0].x.at(-1);
+  const [a, b] = readout.x.lim;
+  const span = Math.abs(b - a);
+  if (span < 1) {
+    if (span === 0) return last;
+    // Wie small_volume_grid: erst ganze Schritte zählen, dann in mL umrechnen.
+    let scale = 1000;
+    while (100 / scale > span) scale *= 10;
+    const step = [5, 2, 1].find(n => 100 * n / scale <= span);
+    const index = Math.round(Math.min(x, last) * scale / step);
+    const snapped = index * step / scale;
+    return snapped > last ? (index - 1) * step / scale : snapped;
+  }
   const rounded = Number(x.toFixed(2));
   return rounded > last ? Math.floor(last * 100) / 100 : rounded;
 }

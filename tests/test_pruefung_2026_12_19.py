@@ -586,3 +586,96 @@ def test_pixelraster_gegen_ladungsbilanz(hosted, pkas):
         shown = round(_wert(curve, v), 2)
         exact = exact_ph(pkas, 2.5 / (25 + v), 0.1 * v / (25 + v))
         assert abs(shown - exact) < 0.01, (pixel, v, shown, exact)
+
+
+def _panelwerte(data, xs, *, text=False):
+    """Echte Panelrechnung auf den ausgelieferten Stützpunkten."""
+    import json
+    import subprocess
+
+    script = """
+        import { valueAt, readoutText } from './chempane/ui/src/utils/plotReadout.js';
+        import { readFileSync } from 'node:fs';
+        const [d, xs, text] = JSON.parse(readFileSync(0, 'utf8'));
+        console.log(JSON.stringify(xs.map(x => text ? readoutText(d, x) : valueAt(d.series.at(-1), x, d))));
+    """
+    return json.loads(subprocess.check_output(
+        ["node", "--input-type=module", "-e", script], text=True, input=json.dumps([data, xs, text])
+    ))
+
+
+@pytest.mark.parametrize("tau,ka", [(8, None), (6, None), (8, 1.2)])
+def test_pk_pixelspalten(tau, ka):
+    from chempane import pk, pk_plots, plot_readout
+
+    fig = pk_plots.build_pk_figure(100, 10, 0.1, tau=tau, ka=ka)
+    data = _readout(plot_readout.embed("<svg></svg>", fig))
+    n, end = pk_plots.pk_plan(0.1, tau, ka)
+    doses = [k * tau for k in range(1, n)]
+    xs = [i * end / 614 for i in range(615)] + doses + [x - 1e-8 for x in doses]
+    expected = pk.concentration_profile(100, 1, 10, 0.1, ka, xs, tau, n)
+    error = max(abs(a - b) for a, b in zip(_panelwerte(data, xs), expected)) / data["y"]["lim"][1]
+    print(tau, ka, error)
+    assert error <= 0.005
+    for x in doses:
+        for grid in (list(fig.axes[0].lines[1].get_xdata()), data["series"][1]["x"]):
+            assert grid.count(x) == (2 if ka is None else 1)
+
+
+@pytest.mark.parametrize("kind,positions,width", [
+    ("nmr_1h", [10.125, 11.235], None), ("nmr_1h", [10.125, 11.235], 0.01),
+    ("nmr_13c", [128.45, 170.25], None), ("ir", [1750, 2950], None),
+    ("nir", [5100, 7300], None), ("raman", [750, 1550], None), ("uv_vis", [280, 450], None),
+])
+def test_spektrum_pixelspalten(kind, positions, width):
+    import numpy as np
+
+    from chempane import plot_readout, spectrum
+
+    peaks = [dict(position=x, intensity=1, **({"width": width} if width else {})) for x in positions]
+    fig = spectrum._build_figure(kind, peaks, "", (10, 6.5))
+    ax = fig.axes[0]
+    line = ax.get_lines()[0]
+    xs = list(np.linspace(*ax.get_xlim(), 615)) + positions
+    expected = np.interp(xs, line.get_xdata(), line.get_ydata())
+    actual = _panelwerte(plot_readout.readout(fig), xs)
+    error = max(abs(expected - actual)) / abs(np.ptp(ax.get_ylim()))
+    print(kind, width, error)
+    assert error <= 0.002
+    for peak in peaks:
+        single = spectrum._build_figure(kind, [peak], "", (10, 6.5))
+        ys = single.axes[0].lines[0].get_ydata()
+        apex = min(ys) if kind == "ir" else max(ys)
+        assert _wert(plot_readout.readout(single)["series"][0], peak["position"]) == pytest.approx(apex, rel=0.005)
+
+
+@pytest.mark.parametrize("acid,volume,titrant,scale,step", [
+    (0.001, 1, 1, 100000, 1),
+    (0.01, 1, 0.03, 1000, 5),
+    (0.1, 0.66, 0.1, 1000, 5),
+    (0.1, 1, 1, 1000, 1),
+    (0.0987, 0.5, 0.1021, 1000, 5),
+])
+def test_kleines_titrationsvolumen(hosted, acid, volume, titrant, scale, step):
+    from chempane.ph_plots import exact_ph
+
+    data = _readout(_data(hosted, "generate_titration_curve", substance="Acetic acid",
+                          pka_values=[4.76], c_acid=acid, v_acid_ml=volume, c_titrant=titrant)["svg"])
+    end = data["x"]["lim"][1]
+    rows = _panelwerte(data, [end * i / 614 for i in range(615)], text=True)
+    grid = [i * step / scale for i in range(251) if i * step / scale <= end]
+    assert len(set(rows)) >= 101
+    errors = []
+    for row in rows:
+        assert re.fullmatch(r"\d+(\.\d+)? mL · pH -?\d+\.\d\d", row)
+        label, ph = row.split(" mL · pH ")
+        assert len(label) <= 8, row
+        assert len(label.partition(".")[2]) <= len(str(scale)) - 1
+        v = float(label)
+        total = volume + v
+        errors.append(abs(float(ph) - exact_ph([4.76], acid * volume / total, titrant * v / total)))
+    assert sorted({float(row.split()[0]) for row in rows}) == grid
+    assert set(grid) <= set(data["series"][0]["x"])
+    assert float(rows[-1].split()[0]) == grid[-1]
+    print(end, len(set(rows)), max(len(row.split()[0]) for row in rows), max(errors))
+    assert max(errors) <= 0.005

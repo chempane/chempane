@@ -34,7 +34,8 @@ evaluates assays down to the original sample, and every tool refuses NaN and inf
   a dot, and the values stand above the plot (`12.5 mL · pH 4.76`). Titration curves, species
   distributions, continuous spectra, concentration-time and dose-response curves carry their
   curves as numbers inside the SVG (`<desc id="chempane-readout">`); the model reads those
-  points too. Titration readouts use 0.01 mL steps and show pH to two decimal places.
+  points too. Titration readouts show pH to two decimal places and use 0.01 mL steps
+  for spans of at least 1 mL, or at least 100 decimal steps for smaller spans.
 
 ### Changed
 
@@ -45,8 +46,10 @@ evaluates assays down to the original sample, and every tool refuses NaN and inf
   full width and loses the fine log grid lines. Its curves stay solid, with and without a
   competitive antagonist; only the guides are dashed or dotted.
   Titles are left-aligned except for the centred TLC plate title.
-- Diagrams in a tool result are about 29 % smaller (measured over seven diagram types:
-  130,449 → 92,338 characters, curve values for the hover readout included). The SVG in the
+- Concentration-time curves for repeated i.v. bolus doses draw each dose as a vertical step,
+  so the curve reaches the calculated trough and peak at the dosing time.
+- Diagrams in a tool result are about 25 % smaller (measured over seven diagram types:
+  130,449 → 97,399 characters, curve values for the hover readout included). The SVG in the
   result loses matplotlib's metadata block and excess decimals; files written to the output
   folder keep matplotlib's own formatting. Repeated calls can still produce different SVG element IDs.
 - Argument errors longer than 4,000 characters are cut to the first five problems and the

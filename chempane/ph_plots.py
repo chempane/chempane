@@ -78,6 +78,9 @@ def titration_curve(
     v_max = eq_volumes[-1] * 1.5
 
     volumes = [v_max * i / (CURVE_POINTS - 1) for i in range(CURVE_POINTS)]
+    if v_max < 1:
+        # Auch den letzten erreichbaren Dezimalschritt vor dem Achsenende berechnen.
+        volumes.extend(plot_readout.small_volume_grid(v_max))
     # Der Sprung kann viel schmaler sein als ein Rasterschritt. Auf beiden Seiten
     # jedes Äquivalenzpunkts bis dicht an den exakten Punkt herantasten.
     step = v_max / (CURVE_POINTS - 1)
