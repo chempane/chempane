@@ -679,3 +679,21 @@ def test_kleines_titrationsvolumen(hosted, acid, volume, titrant, scale, step):
     assert float(rows[-1].split()[0]) == grid[-1]
     print(end, len(set(rows)), max(len(row.split()[0]) for row in rows), max(errors))
     assert max(errors) <= 0.005
+
+
+@pytest.mark.parametrize("pkas,c,volume", [
+    ([-7], 0.1, 10), ([-7], 1, 10), ([-7], 5, 10), ([-7], 1, 0.5),
+    ([4.76], 0.1, 25), ([2.15, 7.2, 12.35], 0.1, 25),
+])
+def test_panel_am_aequivalenzpunkt(hosted, pkas, c, volume):
+    from chempane.ph_plots import exact_ph
+
+    data = _readout(_data(hosted, "generate_titration_curve", substance="X",
+                          pka_values=pkas, c_acid=c, v_acid_ml=volume, c_titrant=c)["svg"])
+    volumes = [i * volume for i in range(1, len(pkas) + 1)]
+    for v, row in zip(volumes, _panelwerte(data, volumes, text=True), strict=True):
+        total = volume + v
+        ph = exact_ph(pkas, c * volume / total, c * v / total)
+        assert row == f"{v:g} mL · pH {ph:.2f}"
+    xs = data["series"][0]["x"]
+    assert len(xs) == len(set(xs))

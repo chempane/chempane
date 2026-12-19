@@ -49,7 +49,7 @@ evaluates assays down to the original sample, and every tool refuses NaN and inf
 - Concentration-time curves for repeated i.v. bolus doses draw each dose as a vertical step,
   so the curve reaches the calculated trough and peak at the dosing time.
 - Diagrams in a tool result are about 25 % smaller (measured over seven diagram types:
-  130,449 → 97,399 characters, curve values for the hover readout included). The SVG in the
+  130,449 → 98,378 characters, curve values for the hover readout included). The SVG in the
   result loses matplotlib's metadata block and excess decimals; files written to the output
   folder keep matplotlib's own formatting. Repeated calls can still produce different SVG element IDs.
 - Argument errors longer than 4,000 characters are cut to the first five problems and the

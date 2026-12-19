@@ -122,15 +122,21 @@ def readout(fig) -> dict | None:
         for i in range(1, len(pairs)):
             if pairs[i][0] == pairs[i - 1][0]:
                 fixed.update((i - 1, i))
-        if titration and span < 1:
-            grid = set(small_volume_grid(span))
+        if titration:
+            # Die senkrechten Hilfslinien markieren die Äquivalenzvolumina.
+            # Interpolation kann dort die letzte angezeigte pH-Stelle ändern.
+            grid = {x[0] for guide in ax.get_lines()
+                    if len(x := guide.get_xdata()) == 2 and x[0] == x[1]}
+            if span < 1:
+                grid.update(small_volume_grid(span))
             fixed.update(i for i, (x, _) in enumerate(pairs) if x in grid)
         kept = _simplify(scaled, TOLERANCE / 2 if titration else TOLERANCE, fixed)
         label = str(line.get_label())
         series.append({
             "name": "" if label.startswith("_") else label,
             "color": to_hex(line.get_color()),
-            "x": [pairs[i][0] if i in fixed else rounded_x(pairs[i][0]) for i in kept],
+            # Im pH-Sprung liegen verschiedene Volumina dichter als das Rundungsraster.
+            "x": [pairs[i][0] if titration or i in fixed else rounded_x(pairs[i][0]) for i in kept],
             "y": [round(pairs[i][1], 6 if span < 1 else 4) if titration else _round(pairs[i][1]) for i in kept],
         })
     if not series:
