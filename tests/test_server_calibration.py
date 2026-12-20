@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from chempane.image_export import PNG_MAGIC
-from chempane.payloads import PlotPayload
+from chempane.payloads import PlotPayload, StandardAddition
 from chempane.server import generate_calibration_curve
 
 STANDARDS = [0.1, 0.2, 0.4, 0.6, 0.8]
@@ -25,6 +25,16 @@ def test_writes_png_and_svg(_isolate):
     assert png.read_bytes()[: len(PNG_MAGIC)] == PNG_MAGIC
     assert png.parent == _isolate / "diagramme"
     assert "<svg" in Path(p.files["svg"]).read_text()
+
+
+@pytest.mark.parametrize("options", [
+    {},
+    {"through_origin": True},
+    {"standard_addition": StandardAddition(unit="mg/L", aliquot_ml=5, final_ml=25)},
+])
+def test_calibration_marker_for_panel(options):
+    p = generate_calibration_curve([0, 2, 4], [6, 10, 14], **options)
+    assert p.svg.count('id="chempane-calibration"') == 1
 
 
 def test_returns_a_plot_payload_with_the_equation():

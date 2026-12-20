@@ -30,7 +30,8 @@ export function splitNotes(notes) {
   const sentences = [];
   for (const note of notes || []) {
     const pieces = String(note ?? "").split(" · ").map((p) => FACT.exec(p.trim()));
-    if (pieces.length > 0 && pieces.every(Boolean)) {
+    // Ein Satz nach dem Wert gehört zum Hinweis. Dezimalpunkte bleiben erlaubt.
+    if (pieces.every(match => match && !/[.!?]\s+\S/.test(match[2]))) {
       for (const [, label, value] of pieces) facts.push({ label, value: noteParts(value), key: `${facts.length}:${label}` });
     } else {
       sentences.push(note);
@@ -60,9 +61,10 @@ export default function PlotView({ data }) {
   }
 
   const { facts, sentences } = splitNotes(data.notes);
-  // Nur lange Kurvenkommentare einklappen. Das Energieprofil hat keine Wertanzeige,
-  // PK und Dosis-Wirkung behalten ihre kurze Faktenzeile.
-  const fold = sentences.length >= 3 && data.svg.includes(`id="${READOUT_ID}"`);
+  // Die Kalibriergerade hat Messpunkte statt einer kontinuierlichen Wertanzeige.
+  const fold = sentences.length >= 3 && (
+    data.svg.includes(`id="${READOUT_ID}"`) || data.svg.includes('id="chempane-calibration"')
+  );
   const show = !fold || expanded;
   // b-graphics.css berücksichtigt die Zeilenzahl nur, wenn die Werte unter der Figur stehen.
   const lines = show ? (facts.length ? 1 : 0) + sentences.length : 0;

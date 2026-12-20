@@ -175,6 +175,13 @@ try {
   check(methods.size > 0, `HTTP: ${methods.size} Labormethoden geprüft`);
 
   // Messreihe → Originalprobe mit Zahlen im sichtbaren Panel.
+  async function showCalibrationValues(frame) {
+    const toggle = frame.getByRole("button", { name: /^Key values \(\d+\)$/ });
+    check(await toggle.getAttribute("aria-expanded") === "false", "Kalibrierwerte starten eingeklappt");
+    await toggle.click();
+    check(await toggle.getAttribute("aria-expanded") === "true", "Klick öffnet die Kalibrierwerte");
+  }
+
   const assayArgs = {
     concentrations: [2, 4, 6, 8, 10], signals: [0.102, 0.198, 0.303, 0.401, 0.498],
     assay: { unit: "mg/L", samples: [
@@ -185,6 +192,7 @@ try {
   check(!assayResult.isError, "Gehalt aus Kalibrierung über Streamable HTTP");
   const { frame: assayFrame } = await openPanel(assayArgs, assayResult);
   await assayFrame.waitForSelector(".plot-panel svg");
+  await showCalibrationValues(assayFrame);
   for (const value of ["70.0369 mg/L", "7.00369 mg", "2.80147 %"]) {
     check(await assayFrame.getByText(value, { exact: true }).isVisible(), "Kalibrierung zeigt " + value);
   }
@@ -202,6 +210,7 @@ try {
   const { frame: diagnosticFrame } = await openPanel(diagnosticArgs, diagnosticResult);
   await diagnosticFrame.waitForSelector(".plot-panel svg");
   check(await diagnosticFrame.getByText("Residuals", { exact: true }).isVisible(), "Residuen im Diagramm");
+  await showCalibrationValues(diagnosticFrame);
   for (const value of ["95% CI", "2.75373", "2.84922", "100.053 %"]) {
     check(await diagnosticFrame.getByText(value).isVisible(), "Kalibrierdiagnostik zeigt " + value);
   }
@@ -217,6 +226,7 @@ try {
     check(!result.isError, "Kalibrierverfahren über HTTP");
     const { frame } = await openPanel(args, result);
     await frame.waitForSelector(".plot-panel svg");
+    await showCalibrationValues(frame);
     check(await frame.getByText(expected).first().isVisible(), "Kalibrierverfahren zeigt " + expected);
   }
 

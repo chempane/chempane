@@ -54,7 +54,8 @@ def build_figure(
     pad = span * 0.05 if span else 1.0
     line_x = [regression["x_min"] - pad, regression["x_max"] + pad]
     line_y = [regression["slope"] * xi + regression["intercept"] for xi in line_x]
-    ax.plot(line_x, line_y, color=LINE_COLOR, linewidth=1.4, zorder=1)
+    # Stabile SVG-Kennung für die Kennwerte im Panel, auch bei Standardaddition.
+    ax.plot(line_x, line_y, color=LINE_COLOR, linewidth=1.4, zorder=1, gid="chempane-calibration")
 
     addition = regression.get("addition_intercept")
     if addition is not None:

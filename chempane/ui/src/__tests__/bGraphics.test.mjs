@@ -10,7 +10,7 @@ import React from "react";
 
 import { AppContext } from "../AppContext";
 import MechanismView from "../MechanismView";
-import PlotView from "../PlotView";
+import PlotView, { splitNotes } from "../PlotView";
 import ReactionView from "../ReactionView";
 import ScopeView from "../ScopeView";
 import SpectrumView from "../SpectrumView";
@@ -60,6 +60,25 @@ for (const [label, kind, make, variant] of VIEWS) {
     unmount();
   });
 }
+
+test("Nur die Kalibriergerade klappt drei Hinweise auch ohne Wertanzeige ein", () => {
+  const notes = ["Sample A", "Sample B", "Sample C"];
+  for (const marked of [false, true]) {
+    const svg = marked ? MPL.replace("</svg>", '<g id="chempane-calibration"/></svg>') : MPL;
+    const { container, unmount } = render(h(PlotView, { data: { type: "plot", name: "x", svg, notes } }));
+    try {
+      assert.equal(container.querySelector(".plot-toggle")?.textContent, marked ? "Key values (3)" : undefined);
+      assert.equal(container.querySelectorAll(".plot-note").length, marked ? 0 : 3);
+    } finally { unmount(); }
+  }
+});
+
+test("Ein R² mit anschließendem Warnsatz bleibt als ganzer Hinweis lesbar", () => {
+  const warning = "R² = 0.81108. Check the residuals and the fit against your method criteria before using the line for quantitation.";
+  const { facts, sentences } = splitNotes([warning, "t½ = 6 h · CL = 4.62 L/h"]);
+  assert.deepEqual(sentences, [warning]);
+  assert.deepEqual(facts.map(({ label, value }) => [label, value.join("")]), [["t½", "6 h"], ["CL", "4.62 L/h"]]);
+});
 
 test("Plot: Notizen mit „Name = Wert“ werden Kernwerte, der Rest ein Hinweis; Fettdruck bleibt", () => {
   const data = { type: "plot", name: "PK", svg: MPL, files: {},

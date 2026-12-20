@@ -677,17 +677,21 @@ try {
           .map(([tag, name, input]) => [tag, name, input, tag === "titration" ? 3 : 5]),
         ["phosphoric", "generate_titration_curve", phosphoric, 8],
       ];
-      for (const [tag, name, input, count] of cases) {
-        const sizes = [[1000, "light"], [640, "light"], [320, "light"]];
-        if (tag === "phosphoric") sizes.push([1000, "dark"]);
+      const checkValues = async ([tag, name, input, count], sizes, server = client) => {
         for (const [w, scheme] of sizes) {
           const [page, f] = await open(name, input, w === 320 ? full(w, 700) : chat(w),
-            { colorScheme: scheme, viewport: { width: w, height: w === 320 ? 700 : 1300 } });
+            { server, colorScheme: scheme, viewport: { width: w, height: w === 320 ? 700 : 1300 } });
           await f.locator(".plot-svg svg").waitFor();
           if (w !== 320) await fitChat(page);
           const collapsed = await plotFigure(f);
           const toggle = f.getByRole("button", { name: "Key values (" + count + ")", exact: true });
           const notes = f.locator(".plot-note:visible");
+          if (tag === "bradford") {
+            await page.screenshot({ path: join(layoutShots, `e1-bradford-closed-${w}-${scheme}.png`),
+              clip: { x: 0, y: 0, width: w, height: collapsed.ih } });
+            check(await toggle.count() === 1 && collapsed.w >= 560 && collapsed.h >= 364,
+              `E1 Bradford ${w}: Key values (${count}), Figur ${collapsed.w}×${collapsed.h}`);
+          }
           const closed = async () => await toggle.getAttribute("aria-expanded") === "false" && await notes.count() === 0;
           check(await closed(), "E1 " + tag + " " + w + ": Werte zunächst eingeklappt");
           if (w === 1000 && name === "generate_titration_curve") {
@@ -721,6 +725,13 @@ try {
           if (w !== 320) await fitChat(page);
           await page.waitForTimeout(300);
           const p = await plotFigure(f);
+          if (tag === "bradford") {
+            check(await f.locator(".plot-values").evaluate(el => {
+              const svg = document.querySelector(".plot-svg svg").getBoundingClientRect();
+              const box = el.getBoundingClientRect();
+              return box.left >= svg.right && box.top < svg.bottom && box.bottom > svg.top;
+            }), `E1 Bradford ${w}: Werte rechts neben der Figur`);
+          }
           const visible = await notes.evaluateAll((els) => {
             const svg = document.querySelector(".plot-svg svg").getBoundingClientRect();
             return els.every((el) => {
@@ -749,6 +760,11 @@ try {
             "E1 " + tag + " " + w + ": Klick öffnet");
           await page.close();
         }
+      };
+      for (const example of cases) {
+        const sizes = [[1000, "light"], [640, "light"], [320, "light"]];
+        if (example[0] === "phosphoric") sizes.push([1000, "dark"]);
+        await checkValues(example, sizes);
       }
       // Energieprofil (11.12.2026): seine Notizzeilen machen die Figur flacher (PlotView
       // --plot-notes) — die PLOTS-Regel „Figur ≥ 60 % der Kartenbreite“ gilt für Figuren ohne
@@ -787,6 +803,10 @@ try {
       try {
         await pharma.connect(new StdioClientTransport({ command: serverBin, cwd: repo,
           env: { ...process.env, HOME: wegwerfHome, CHEMPANE_PROFILE: "pharma" } }));
+        await checkValues(["bradford", "generate_calibration_curve", {
+          concentrations: [0.125, 0.25, 0.5, 0.75, 1], signals: [0.155, 0.21, 0.435, 0.66, 0.55],
+          unknown_signals: [0.179, 1.147], substance: "BSA (Bradford)", x_label: "Concentration (mg/mL)",
+        }, 6], [[1000, "dark"], [1500, "dark"]], pharma);
         for (const [tag, name, input, server] of [
           ["species5", "generate_species_distribution", { substance: "H5A", pka_values: [2, 4, 6, 8, 10] }, client],
           ["calibration", "generate_calibration_curve", { concentrations: [1, 2, 4, 6, 8],

@@ -17,6 +17,8 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Calibration curves keep their size when there are many notes. Open **Key values**
+  to see the results beside the plot in wide chats. Fit warnings stay together as text.
 - Use the same unrounded Grubbs threshold for content and laboratory calculations.
   Flag a suspect value for review without removing it.
 - Distinguish an explicit pKb of zero from a missing constant in both server profiles.

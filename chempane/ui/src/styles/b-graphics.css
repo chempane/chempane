@@ -121,7 +121,12 @@
   }
   :root:not([data-host-height]) .plot-values-list { columns: auto; }
   :root:not([data-host-height]) .plot-values-list .plot-note { font-size: var(--text-body); line-height: var(--lh-body); }
-  :root:not([data-host-height]) .plot-values-list .plot-note + .plot-note { margin-top: var(--space-3); }
+  :root:not([data-host-height]) .plot-values-list .plot-note + .plot-note { margin-top: var(--note-gap, var(--space-3)); }
+  /* Mehrzeilige Proben und Warnungen brauchen mehr Platz als einzelne pH-Werte. */
+  :root:not([data-host-height]) .values-open:has(#chempane-calibration) .plot-values-list {
+    --note-gap: var(--space-2);
+    margin-bottom: var(--note-gap);
+  }
 }
 
 /* --- Scope (§5.10): Papierbühne ---------------------------------------------------------------------- */
