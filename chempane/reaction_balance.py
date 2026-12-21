@@ -282,6 +282,16 @@ def atom_economy(
     return percent, note
 
 
+# Acetylreste in Estern und Amiden zählen. Die Brücke im Anhydrid
+# zählt nicht als Ester, eine freie Säure ebenfalls nicht.
+_ACETYL = Chem.MolFromSmarts("[CH3]C(=O)[$([OX2][#6;!$(C=O)]),$([NX3])]")
+_ANHYDRIDE = Chem.MolFromSmarts("[CH3]C(=O)OC(=O)")
+
+
+def _acetyl_count(mols: list[Chem.Mol], factors: list[int]) -> int:
+    return sum(len(m.GetSubstructMatches(_ACETYL)) * n for m, n in zip(mols, factors))
+
+
 def check_balance(
     left_mols: list[Chem.Mol],
     right_mols: list[Chem.Mol],
@@ -358,7 +368,8 @@ def check_balance(
     # werden. Nur die Differenz benennen, keine Struktur aus der Formel raten.
     if (coeffs and not right_more and not charge_diff and left_more == {"C": 2, "H": 4, "O": 2}
             and "C2H4O2" not in formulas[len(left):]
-            and any(m.HasSubstructMatch(Chem.MolFromSmarts("CC(=O)OC(=O)")) for m in left_mols)):
+            and any(m.HasSubstructMatch(_ANHYDRIDE) for m in left_mols)
+            and _acetyl_count(right_mols, factors[len(left):]) > _acetyl_count(left_mols, factors)):
         coeffs, reason = None, "check for a missing coproduct with formula C2H4O2"
     if coeffs:
         suggested = _equation(coeffs, displays, len(left), arrow)

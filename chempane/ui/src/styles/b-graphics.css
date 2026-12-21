@@ -104,7 +104,7 @@
 /* Ab zwei lesbaren Spalten teilen sich die Werte die Höhe unter der Kurve. */
 @media (min-width: 620px) {
   .plot-values-list { columns: 2; column-gap: var(--space-4); }
-  .values-open > .stage.plot-svg > svg { max-height: calc(var(--plot-max-h) - var(--plot-notes) * 8px); }
+  .values-open > .stage.plot-svg > svg { max-height: max(240px, calc(var(--plot-max-h) - var(--plot-notes) * 8px)); }
 }
 /* Im breiten Chat passen Kurve und Werte nebeneinander. Kopf und Fuß behalten die volle Breite. */
 @media (min-width: 940px) {

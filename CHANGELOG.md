@@ -9,24 +9,34 @@ this project uses [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Compare sample variances and calculate purity by mass balance using [two new laboratory methods](docs/lab-precision.md).
-
 - Mark a reading on an interactive curve with a click, tap or arrow key.
-  Supported hosts let you ask about the selected point or let Claude move the marker.
+  Arrow keys move from the visible marker. Click the marker again to clear it.
+  Supported hosts let you ask about the selected point or let Claude move the
+  marker, including to a titration volume between two pointer positions.
 - Estimate a titration endpoint from a second-derivative zero crossing with
   `calculate_lab`. See [the worked example](docs/lab-series.md).
+  All three new methods are available on the local and hosted servers.
 
 ### Fixed
 
 - On repeated oral dosing curves, the pointer snaps to the dosing time within
   three CSS pixels. Both markers and the readout use the calculated concentrations
-  at that time. The seven example diagrams now total 98,572 characters in tool results.
+  at that time, including when selected by keyboard or chat.
+- Across seven diagram types, the example SVGs in tool results total 98,572 characters.
 - Calibration curves keep their size when there are many notes. Open **Key values**
   to see the results beside the plot in wide chats. Fit warnings stay together as text.
 - Use the same unrounded Grubbs threshold for content and laboratory calculations.
-  Flag a suspect value for review without removing it.
-- Distinguish an explicit pKb of zero from a missing constant in both server profiles.
-- Preserve small masses in weighing results and avoid doubling a PNG filename extension.
-- Flag a possible missing coproduct in incomplete acetylation schemes before suggesting coefficients.
+  Flag a suspect value for review without removing it. Content results show
+  G and G_crit with up to six significant digits.
+- Show intersection and Gran endpoints with up to nine significant digits.
+- Distinguish an explicit pKb of zero from a missing constant on the local and hosted servers.
+- Show masses of 0.01 g or more with four decimal places in weighing results.
+  Smaller masses retain up to four significant digits.
+- Avoid doubling a PNG filename extension.
+- For an acetylation with an anhydride drawn without its C₂H₄O₂ coproduct,
+  no longer suggest coefficients that only balance formally (salicylic acid
+  to aspirin as 11 : 1 → 9). The note points to the missing coproduct instead,
+  and no atom economy is reported.
 
 ## [0.14.0] — 2026-12-19
 

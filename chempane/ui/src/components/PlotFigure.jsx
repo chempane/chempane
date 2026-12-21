@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import { Stage } from "./Panel";
 import { useAppBridge } from "../AppContext";
-import { drawReadout, parseReadout, offerPlot, viewPoint, valueAt } from "../utils/plotReadout.js";
+import { drawPoint, parseReadout, offerPlot, readoutPoint } from "../utils/plotReadout.js";
 import { clientToViewBox, getSvgTransform } from "../utils/svgCoords.js";
 import { naturalHeight, naturalWidth } from "../utils/svgSize";
 
@@ -36,27 +36,28 @@ function useReadout(ref, svg, onMark) {
     stage.title = hint;
     stage.setAttribute("role", "group");
     stage.setAttribute("aria-label", hint);
-    const pin = (x, scale) => {
-      const text = drawReadout(svgEl, readout, x, scale);
-      pinned = text ? x : null;
+    const pin = (point) => {
+      const text = drawPoint(svgEl, readout, point);
+      pinned = point?.guide ?? null;
       stage.setAttribute("aria-label", text ? text + ". " + hint : hint);
       onMark?.(text);
       return text;
     };
     const release = offerPlot(app, (x) => {
-      const pos = viewPoint(readout, x, readout.y.lim[0]).x;
-      if (!(pos >= left && pos <= right) || !readout.series.some(s => valueAt(s, x, readout) !== null)) return "";
-      return pin(pos);
+      const point = readoutPoint(readout, { requestedX: x });
+      if (!point || !(point.guide >= left && point.guide <= right)) return "";
+      return pin(point);
     });
     const move = (event) => {
       if (pinned !== null && event.type !== "click") return;
       const t = getSvgTransform(ref);
       if (!t) return;
       const x = clientToViewBox(t, event.clientX, event.clientY).x;
-      if (event.type === "click") pin(pinned !== null && Math.abs(pinned - x) < 2 ? null : x, t.scale);
-      else drawReadout(svgEl, readout, x, t.scale);
+      const point = readoutPoint(readout, { viewX: x, cssScale: t.scale });
+      if (event.type === "click") pin(point && pinned !== null && Math.abs(pinned - point.guide) < 2 ? null : point);
+      else drawPoint(svgEl, readout, point);
     };
-    const leave = () => { if (pinned === null) drawReadout(svgEl, readout, null); };
+    const leave = () => { if (pinned === null) drawPoint(svgEl, readout, null); };
     const key = (e) => {
       const step = (right - left) / (e.shiftKey ? 10 : 100);
       const x = pinned ?? (left + right) / 2;
@@ -64,7 +65,7 @@ function useReadout(ref, svg, onMark) {
       if (!Object.hasOwn(targets, e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
       e.preventDefault();
       e.stopPropagation();
-      pin(e.key === "Escape" ? null : Math.max(left, Math.min(right, targets[e.key])));
+      pin(e.key === "Escape" ? null : readoutPoint(readout, { viewX: Math.max(left, Math.min(right, targets[e.key])) }));
     };
     const listeners = { pointermove: move, pointerdown: move, click: move, pointerleave: leave, keydown: key };
     for (const [type, fn] of Object.entries(listeners)) stage.addEventListener(type, fn);

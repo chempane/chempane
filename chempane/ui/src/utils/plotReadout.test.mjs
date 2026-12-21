@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { dataX, formatValue, readoutText, splitLabel, valueAt, viewPoint } from "./plotReadout.js";
+import { dataX, formatValue, readoutPoint, readoutText, splitLabel, valueAt, viewPoint } from "./plotReadout.js";
 
 const LINEAR = {
   box: [50, 30, 710, 420],
@@ -128,4 +128,185 @@ test("Die SVG-Position der Gabe fällt beim Rückrechnen nicht vor den Sprung", 
   const vx = viewPoint(pk, 40, 18).x;
   assert.equal(valueAt(curve, dataX(pk, vx), pk), 18);
   assert.ok(valueAt(curve, dataX(pk, vx - 1e-8), pk) < 9);
+});
+
+const oralPK = {
+  box: [50.08, 51.24, 701.64, 420.88],
+  x: { lim: [0, 40], label: "Time [h]" }, y: { lim: [0, 10], label: "C [mg/L]" },
+  series: [
+    { name: "single", x: [0, 32, 40], y: [0, 0.127, 0] },
+    { name: "oral", x: [0, 32, 40], y: [0, 5.03, 0] },
+  ],
+  doses: [[8, 3.40925, 3.40925], [16, 1.12486, 4.53412], [24, 0.37107, 4.90518], [32, 0.12241, 5.02759]],
+};
+
+test("Chat und Wertezeile unterscheiden Nachbarzeiten von exakten Gabezeiten", () => {
+  for (const requestedX of [16, 16.002, 16.04, 15.96, 16.0000004, 15.9999996, 8.004, 24.001, 32.03]) {
+    const point = readoutPoint(oralPK, { requestedX });
+    assert.equal(point.x, requestedX);
+    assert.equal(point.text.split(" · ")[0], `${requestedX} h`, `Chat ${requestedX}`);
+    assert.equal(readoutText(oralPK, requestedX), point.text);
+    if (requestedX === 16) assert.equal(point.text, "16 h · single: 1.12 mg/L · oral: 4.53 mg/L");
+  }
+});
+
+test("Gabezeiten bleiben nach vielen Pfeiltasten von beiden Achsenrändern aus exakt", () => {
+  const pk = oralPK;
+  const [left, , right] = pk.box;
+  const starts = { Home: left, Mitte: (left + right) / 2, End: right };
+  const expected = new Map();
+  for (const [t, single, total] of pk.doses) {
+    const viewX = viewPoint(pk, t, 0).x + 2;
+    starts[`Klick ${t} h`] = readoutPoint(pk, { viewX, cssScale: 1 }).guide;
+    expected.set(`${t} h`, `${t} h · single: ${formatValue(single)} mg/L · oral: ${formatValue(total)} mg/L`);
+  }
+  for (const t of [9.575050647676355, 12.002, 19.96, 28.03]) {
+    const viewX = viewPoint(pk, t, 0).x;
+    const click = readoutPoint(pk, { viewX, cssScale: 1 });
+    starts[`Klick ${formatValue(t)} h`] = click.guide;
+  }
+  for (const [name, start] of Object.entries(starts)) {
+    for (const steps of [100, 10]) {
+      for (const dir of [-1, 1]) {
+        let pinned = start;
+        for (let i = 1; i <= steps; i++) {
+          const viewX = Math.max(left, Math.min(right, pinned + dir * (right - left) / steps));
+          const point = readoutPoint(pk, { viewX });
+          const head = point.text.split(" · ")[0];
+          if (expected.has(head)) {
+            const path = `${name}, ${i}× ${steps === 10 ? "Shift+" : ""}${dir < 0 ? "←" : "→"}`;
+            assert.equal(point.text, expected.get(head), path);
+            assert.equal(point.x, parseFloat(head), path);
+          }
+          pinned = point.guide;
+          if (pinned === left || pinned === right) break;
+        }
+      }
+    }
+  }
+});
+
+// Zeiten wie auf dem Server durch Multiplikation bilden. Die synthetische
+// Interpolation unterscheidet sich absichtlich von den berechneten Talwerten.
+function repeatedPK(tau, count) {
+  const end = count * tau;
+  return {
+    ...oralPK, box: [50.08, 51.24, 708.12, 420.88],
+    x: { lim: [0, end], label: "Time [h]" },
+    series: [
+      { name: "single", x: [0, end], y: [1.41, 1.41] },
+      { name: "oral", x: [0, end], y: [9.42, 9.42] },
+    ],
+    doses: Array.from({ length: count - 1 }, (_, i) =>
+      [(i + 1) * tau, i === 2 ? 1.404202215 : 1 / (i + 1), i === 2 ? 9.416961699 : i + 1]),
+  };
+}
+
+const fractionalPK = repeatedPK(4.8, 7);
+const thirdDose = "14.4 h · single: 1.4 mg/L · oral: 9.42 mg/L";
+
+test("Zeiger zeigt die dritte Gabe von 4.8 h ohne Gleitkomma-Rest", () => {
+  const viewX = viewPoint(fractionalPK, 3 * 4.8, 0).x;
+  assert.equal(readoutPoint(fractionalPK, { viewX, cssScale: 1 }).text, thirdDose);
+});
+
+test("Chat mit der angezeigten Zeit 14.4 liest die berechnete dritte Gabe", () => {
+  const point = readoutPoint(fractionalPK, { requestedX: 14.4 });
+  assert.equal(point.text, thirdDose);
+  assert.equal(point.x, 3 * 4.8);
+});
+
+for (const [tau, count] of [[4.8, 7], [0.7, 37], [6.25, 5], [1.23456789, 12]]) {
+  const pk = repeatedPK(tau, count);
+  const rows = new Map(pk.doses.map(([t, single, total]) => {
+    const head = Number(t.toPrecision(6)) + " h";
+    return [head, { x: t, text: `${head} · single: ${formatValue(single)} mg/L · oral: ${formatValue(total)} mg/L` }];
+  }));
+  function checkHead(point) {
+    const dose = rows.get(point.text.split(" · ")[0]);
+    if (dose) {
+      assert.equal(point.x, dose.x);
+      assert.equal(point.text, dose.text);
+    }
+  }
+
+  test(`Intervall ${tau} h: Gabezeit und angezeigte Zahl liefern dieselbe Zeile, Nachbarn bleiben unterscheidbar`, () => {
+    for (const [head, { x, text }] of rows) {
+      const viewX = viewPoint(pk, x, 0).x;
+      for (const args of [{ viewX }, { viewX, cssScale: 1 }, { requestedX: x }, { requestedX: parseFloat(head) }]) {
+        const point = readoutPoint(pk, args);
+        assert.equal(point.text, text);
+        assert.equal(point.x, x);
+      }
+      for (const time of [x, parseFloat(head)]) assert.equal(readoutText(pk, time), text);
+      for (const offset of [-0.002, -4e-7, 4e-7, 0.002]) {
+        const requestedX = x + offset;
+        const point = readoutPoint(pk, { requestedX });
+        checkHead(point);
+        assert.equal(point.x, requestedX);
+        assert.equal(readoutText(pk, requestedX), point.text);
+      }
+    }
+  });
+
+  test(`Intervall ${tau} h: Tastatur nach Klicks neben einer Gabezeit`, () => {
+    const [left, , right] = pk.box;
+    const middle = pk.doses[Math.floor(pk.doses.length / 2)][0];
+    for (const offset of [26.5, -12, 0, 3.1, -33.5]) {
+      const viewX = viewPoint(pk, middle, 0).x + offset;
+      const click = readoutPoint(pk, { viewX, cssScale: 1 });
+      checkHead(click);
+      for (const steps of [100, 10]) for (const dir of [-1, 1]) {
+        let pinned = click.guide;
+        for (let i = 0; i < steps; i++) {
+          const next = pinned + dir * (right - left) / steps;
+          if (next < left || next > right) break;
+          const point = readoutPoint(pk, { viewX: next });
+          checkHead(point);
+          pinned = point.guide;
+        }
+      }
+    }
+  });
+}
+
+test("Intervall 0.7 h: Zeiger und Pfeiltasten zeigen höchstens sieben gültige Stellen", () => {
+  const pk = repeatedPK(0.7, 37);
+  // Ausschnitt der echten Kurven um 20.3 h, restliche Stützpunkte vereinfacht.
+  pk.series = [
+    { name: "single dose", x: [0, 17.785965, 21.485965, 25.9], y: [0, 0.8782, 0.5258, 0] },
+    { name: "oral, every 0.7 h", x: [0, 20.3, 20.382456, 25.9], y: [0, 87.5, 88.02, 0] },
+  ];
+  pk.doses[28] = [29 * 0.7, 0.6197468937671654, 87.50356757474289];
+  const [left, , right] = pk.box;
+  const check = point => {
+    const time = parseFloat(point.text);
+    assert.equal(time, Number(time.toPrecision(7)), point.text);
+    const dose = pk.doses.find(([t]) => Number(t.toPrecision(6)) === time);
+    if (dose) {
+      assert.equal(point.x, dose[0]);
+      assert.equal(point.text, readoutText(pk, dose[0]));
+    }
+  };
+  for (const offset of [26.5, -26.5, 0, 4.1, -8.7]) {
+    const viewX = viewPoint(pk, 19 * 0.7, 0).x + offset;
+    const click = readoutPoint(pk, { viewX, cssScale: 1 });
+    check(click);
+    for (const steps of [100, 10]) for (const dir of [1, -1]) {
+      let pinned = click.guide;
+      for (let i = 0; i < steps; i++) {
+        const next = pinned + dir * (right - left) / steps;
+        if (next < left || next > right) break;
+        const point = readoutPoint(pk, { viewX: next });
+        check(point);
+        pinned = point.guide;
+      }
+    }
+  }
+  // Unterhalb der Auflösung von sieben Stellen, aber außerhalb der Tastaturtoleranz.
+  for (const delta of [-4e-7, 4e-7]) {
+    const viewX = viewPoint(pk, 20.3 + delta, 0).x;
+    check(readoutPoint(pk, { viewX }));
+    check(readoutPoint(pk, { viewX, cssScale: 1e6 }));
+  }
 });

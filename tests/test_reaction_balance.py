@@ -181,3 +181,11 @@ def test_acetylation_missing_coproduct_is_not_a_yield_claim():
     assert "C2H4O2" in partial.note
     assert check_balance(left, _mols(aspirin, "CC(=O)O")).atomEconomy == 75
     assert check_balance(_mols("[H][H]", "ClCl"), _mols("Cl")).suggestedCoefficients == [1, 1, 2]
+
+
+def test_anhydride_combustion_is_not_acetylation():
+    result = check_balance(
+        _mols("CC(=O)OC(C)=O", "O=O"), _mols("O=C=O", "O"), coefficients=[1, 2, 2, 1]
+    )
+    assert result.suggestedCoefficients == [1, 4, 4, 3]
+    assert "coproduct" not in result.note

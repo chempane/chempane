@@ -225,8 +225,13 @@ check them before they go into a report.
 
 Hovering over a titration curve, species distribution, continuous spectrum,
 concentration–time or dose–response curve shows the values at the pointer.
-Titration curves and species distributions also list their key numbers under
-**Key values** below the plot.
+Click or tap to hold a reading. On repeated oral dosing curves the pointer
+snaps to a dosing time within three CSS pixels. With the chart focused,
+use the left and right arrows to move, Shift for larger steps, Home and End
+for the edges and Escape to clear the marker. In compatible hosts, choose
+**Explain this point** or ask Claude to [mark a value](lab-graphics.md#reading-a-curve-together).
+Titration curves, species distributions and calibration curves group longer
+lists of results under **Key values**.
 
 **Spectra.** `generate_spectrum` draws IR, NIR, Raman, UV/Vis, fluorescence,
 ORD, CD, ¹H/¹³C NMR and mass spectra with the axis conventions of each type
@@ -375,6 +380,7 @@ The calculator uses the model you choose. It cannot verify experimental conditio
 | HPLC and GC traces, peak areas and widths | [Chromatography](lab-chromatography.md) |
 | Extraction, gas volume, temperature and density | [Physical measurements](lab-physical.md) |
 | Titration endpoints, reaction rates and activation energy | [Series](lab-series.md) |
+| Variance comparison (`f_test`) and purity (`mass_balance_purity`) | [Precision and mass balance](lab-precision.md) |
 | Replicates, t-tests, outliers, control limits and uncertainty | [Statistics](lab-quality.md) |
 
 Use `calculate_content` for a monograph factor or specific absorbance.

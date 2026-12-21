@@ -147,8 +147,72 @@ test("Orale Gabe: nur der Zeiger rastet ein, die Interpolation daneben bleibt er
       const x = 240 + 3.01 / scale;
       assert.equal(drawReadout(svgEl, data, x, scale), drawReadout(svgEl, data, x));
     }
-    assert.equal(drawReadout(svgEl, data, 240.3), "16 h · single: 1.8 mg/L · oral: 4.62 mg/L");
+    assert.equal(drawReadout(svgEl, data, 240.3), "16.02 h · single: 1.8 mg/L · oral: 4.62 mg/L");
     // Bei starker Vergrößerung rundet die Zeit auch jenseits der drei Pixel auf 16 h.
     assert.equal(drawReadout(svgEl, data, 240.3, 12), "16.02 h · single: 1.8 mg/L · oral: 4.62 mg/L");
+  } finally { unmount(); }
+});
+
+test("Chat markiert das genaue Äquivalenzvolumen zwischen zwei Rasterwerten", async () => {
+  const { AppContext } = await import("../AppContext.js");
+  const { installPlotTools } = await import("../utils/plotReadout.js");
+  const app = { sendToolListChanged: async () => {} };
+  installPlotTools(app);
+  const curve = {
+    box: [0, 0, 500, 140],
+    x: { lim: [0, 50], label: "Volume [mL]" }, y: { lim: [0, 14], label: "pH" },
+    series: [{ x: [25, 25.004, 25.01], y: [8.43, 8.73, 9.1] }],
+  };
+  const data = { type: "plot", name: "Acid", svg: svgWith(desc(curve)) };
+  const view = render(React.createElement(AppContext.Provider, { value: app }, React.createElement(PlotView, { data })));
+  try {
+    await React.act(async () => {
+      const result = await app.oncalltool({ name: "mark_plot_value", arguments: { x: 25.004 } });
+      assert.equal(result.content[0].text, "25.004 mL · pH 8.73");
+    });
+    const layer = view.container.querySelector("#" + LAYER_ID);
+    assert.ok(Math.abs(Number(layer.querySelector("line").getAttribute("x1")) - 250.04) < 1e-9);
+    assert.equal(layer.querySelector("circle").getAttribute("cx"), "250.04");
+    assert.equal(layer.querySelector("circle").getAttribute("cy"), "52.70");
+  } finally { view.unmount(); }
+});
+
+const oral = {
+  box: [0, 0, 600, 300],
+  x: { lim: [0, 40], label: "Time [h]" }, y: { lim: [0, 10], label: "C [mg/L]" },
+  series: [{ name: "single", x: [0, 40], y: [3, 0] }, { name: "oral", x: [0, 40], y: [0, 6] }],
+  doses: [[16, 1.12486, 4.53412], [24, 0.371, 4.9051], [32, 0.122, 5.03]],
+};
+
+test("Eingerastetes Lot ist Klickziel und Ausgangspunkt der Pfeiltasten", async () => {
+  const { stage, svgEl, unmount } = mount(svgWith(desc(oral)));
+  try {
+    Object.defineProperty(svgEl, "viewBox", { value: { baseVal: { x: 0, y: 0, width: 720, height: 468 } } });
+    svgEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360, height: 234 });
+    const press = clientX => React.act(async () => {
+      stage.dispatchEvent(new window.MouseEvent("click", { clientX, bubbles: true }));
+    });
+    const line = () => svgEl.querySelector("#" + LAYER_ID + " line");
+    await press(122);
+    assert.equal(line().getAttribute("x1"), "240");
+    await press(120);
+    assert.equal(line(), null);
+    await press(122);
+    await React.act(async () => {
+      stage.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    });
+    assert.ok(Math.abs(Number(line().getAttribute("x1")) - 246) < 1e-9);
+  } finally { unmount(); }
+});
+
+test("Auch ohne Zeiger gelten an Gabezeiten beide berechneten Konzentrationen", async () => {
+  const { readoutText } = await import("../utils/plotReadout.js");
+  const { svgEl, unmount } = mount(svgWith(desc(oral)));
+  try {
+    for (const [t, single, total] of [[16, 1.12, 4.53], [24, 0.371, 4.91], [32, 0.122, 5.03]]) {
+      const text = `${t} h · single: ${single} mg/L · oral: ${total} mg/L`;
+      assert.equal(readoutText(oral, t), text);
+      assert.equal(drawReadout(svgEl, oral, t * 15), text);
+    }
   } finally { unmount(); }
 });

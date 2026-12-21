@@ -807,6 +807,20 @@ try {
           concentrations: [0.125, 0.25, 0.5, 0.75, 1], signals: [0.155, 0.21, 0.435, 0.66, 0.55],
           unknown_signals: [0.179, 1.147], substance: "BSA (Bradford)", x_label: "Concentration (mg/mL)",
         }, 6], [[1000, "dark"], [1500, "dark"]], pharma);
+        {
+          const [page, f] = await open("generate_calibration_curve", {
+            concentrations: [0, 1, 2, 3], signals: [0, 1, 2, 3],
+            assay: { unit: "mg/L", samples: Array.from({ length: 20 }, (_, i) =>
+              ({ readings: [1 + i / 20], stock_ml: 100, sample_mg: 250 })) },
+          }, chat(640), { server: pharma, viewport: { width: 640, height: 1300 } });
+          await f.getByRole("button", { name: /Key values/ }).click();
+          await f.locator(".plot-note:visible").first().waitFor();
+          await fitChat(page);
+          const height = await f.locator(".plot-svg svg").evaluate(el => el.getBoundingClientRect().height);
+          const count = await f.locator(".plot-note:visible").count();
+          check(count >= 60 && height >= 240, `Kalibrierung 640: ${count} Hinweise, Figur ${height} px ≥ 240`);
+          await page.close();
+        }
         // C2: im echten iframe jede CSS-Pixelspalte prüfen, auch bei eingepasstem SVG.
         for (const width of [615, 1000]) {
           const [page, f] = await open("generate_pk_curve", {

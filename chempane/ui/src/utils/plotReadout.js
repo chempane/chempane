@@ -113,13 +113,38 @@ function sampleX(readout, x) {
 
 /** Die Zeile über der Achse: "12.5 mL · pH 4.76" oder "9 h · single dose: 3.2 mg/L · …". */
 export function readoutText(readout, rawX) {
-  return textAt(readout, sampleX(readout, rawX));
+  return readingAt(readout, sampleX(readout, rawX)).text;
 }
 
-function textAt(readout, x, values = readout.series.map(s => valueAt(s, x, readout)), time) {
+// Die Zahl im Kopf ist auch eine gültige Eingabe für dieselbe Gabe.
+// Beispiel: Der Server liefert 3 × 4.8 als 14.399999999999999, der Chat 14.4.
+const doseLabel = t => Number(t.toPrecision(6));
+
+function readingAt(readout, sampledX, fromView = false) {
+  // Aus SVG-Koordinaten höchstens sieben Stellen anzeigen. Ist selbst
+  // diese Zahl eine Gabezeit, gehören auch Lot und Werte zu dieser Gabe.
+  const limit = fromView && readout.doses ? Number(sampledX.toPrecision(7)) : sampledX;
+  const dose = readout.doses?.find(([t]) => t === sampledX || doseLabel(t) === limit);
+  const x = dose ? dose[0] : sampledX;
+  const values = dose ? dose.slice(1) : readout.series.map(s => valueAt(s, x, readout));
+  const label = dose ? String(doseLabel(x)) : axisText(readout, x, limit);
+  return { x, values, text: textAt(readout, x, values, label) };
+}
+
+// Erst bei einer Kollision mit einer Gabezeit genauer beschriften.
+// Nur ausdrücklich angeforderte Zahlen behalten dabei alle Stellen.
+function axisText(readout, x, limit) {
+  const short = formatValue(x);
+  const reserved = n => readout.doses?.some(([t]) => doseLabel(t) === n);
+  if (!reserved(Number(short))) return short;
+  const precise = doseLabel(x);
+  return String(reserved(precise) ? limit : precise);
+}
+
+function textAt(readout, x, values, label) {
   const xAxis = splitLabel(readout.x.label), yAxis = splitLabel(readout.y.label);
   const xText = xAxis.name === "pH" ? x.toFixed(2)
-    : xAxis.unit === "mL" && yAxis.name === "pH" ? String(x) : time ?? formatValue(x);
+    : xAxis.unit === "mL" && yAxis.name === "pH" ? String(x) : label;
   const head = xAxis.unit ? withUnit(xText, xAxis.unit) : `${xAxis.name} ${xText}`.trim();
   const parts = [];
   for (const [i, series] of readout.series.entries()) {
@@ -144,9 +169,31 @@ function nearestDose(readout, viewX, cssScale) {
   return nearest;
 }
 
+// Alle Eingabewege verwenden denselben Punkt für Lot, Markierung und Werte.
+// Der Chat liefert den Datenwert direkt, ohne Umweg über SVG und Zeigerraster.
+export function readoutPoint(readout, { viewX, cssScale, requestedX }) {
+  const rawX = requestedX ?? (viewX == null ? null : dataX(readout, viewX));
+  if (rawX === null) return null;
+  const dose = cssScale && nearestDose(readout, viewX, cssScale);
+  // Viele Tastenschritte summieren Rundungsfehler über die ganze Achse.
+  // Ein Milliardstel der Spanne bleibt weit unter dem kleinsten Schritt (1 %).
+  const tolerance = Math.abs(readout.x.lim[1] - readout.x.lim[0]) * 1e-9;
+  const keyTime = requestedX == null && !cssScale ? readout.doses?.find(([t]) =>
+    Math.abs(t - rawX) <= tolerance)?.[0] : undefined;
+  const sampledX = requestedX ?? dose?.[0] ?? keyTime ?? sampleX(readout, rawX);
+  const point = readingAt(readout, sampledX, requestedX == null);
+  if (!point.text) return null;
+  const guide = viewPoint(readout, point.x, readout.y.lim[0]).x;
+  return { ...point, guide };
+}
+
 /** Zeichnet Lot, Punkte und Wertezeile für die SVG-Koordinate viewX — oder räumt ab, wenn der
  *  Zeiger außerhalb der Achsenfläche steht. Gibt die Wertezeile zurück ("" = nichts gezeigt). */
 export function drawReadout(svgEl, readout, viewX, cssScale) {
+  return drawPoint(svgEl, readout, readoutPoint(readout, { viewX, cssScale }));
+}
+
+export function drawPoint(svgEl, readout, point) {
   const doc = svgEl.ownerDocument;
   let layer = svgEl.querySelector(`#${LAYER_ID}`);
   if (!layer) {
@@ -156,26 +203,15 @@ export function drawReadout(svgEl, readout, viewX, cssScale) {
     svgEl.appendChild(layer);
   }
   while (layer.firstChild) layer.removeChild(layer.firstChild);
-  const rawX = viewX == null ? null : dataX(readout, viewX);
-  if (rawX === null) return "";
-  // Nur Zeigerereignisse liefern den CSS-Maßstab. Chat und Tastatur wählen ihr x selbst.
-  const dose = cssScale && nearestDose(readout, viewX, cssScale);
-  const x = dose ? dose[0] : sampleX(readout, rawX);
-  const values = dose ? dose.slice(1) : readout.series.map(s => valueAt(s, x, readout));
-  // Bei starker Vergrößerung kann ein anderer Zeitpunkt auf dieselbe Gabezeit
-  // runden. Außerhalb des Fangbereichs nur die Zeit genauer beschriften.
-  const ambiguous = cssScale && !dose && readout.doses?.some(([t]) => formatValue(t) === formatValue(x));
-  const text = textAt(readout, x, values, ambiguous ? String(Number(x.toPrecision(6))) : undefined);
-  if (!text) return "";
-
+  if (!point) return "";
+  const { x, guide, values, text } = point;
   const add = (tag, attrs, content) => {
     const el = doc.createElementNS(SVG_NS, tag);
     for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, String(value));
     if (content) el.textContent = content;
     layer.appendChild(el);
   };
-  const [x0, y0, x1, y1] = readout.box;
-  const guide = x0 + fraction(readout.x, x) * (x1 - x0);
+  const [, y0, x1, y1] = readout.box;
   add("line", { x1: guide, x2: guide, y1: y0, y2: y1, stroke: "#555555", "stroke-width": 0.8, "stroke-dasharray": "3 3" });
   for (const [i, series] of readout.series.entries()) {
     const y = values[i];
