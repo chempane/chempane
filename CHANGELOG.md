@@ -6,6 +6,12 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.15.0] — 2026-12-21
+
+Readings you can hold and discuss: mark a value on a curve with a click, tap or arrow key, or let Claude
+mark it, with the calculated concentrations at each dosing time of a repeated oral dose. `calculate_lab` adds
+variance comparison, purity by mass balance and a second-derivative titration endpoint.
+
 ### Added
 
 - Compare sample variances and calculate purity by mass balance using [two new laboratory methods](docs/lab-precision.md).
@@ -33,7 +39,7 @@ this project uses [Semantic Versioning](https://semver.org/).
 - Show masses of 0.01 g or more with four decimal places in weighing results.
   Smaller masses retain up to four significant digits.
 - Avoid doubling a PNG filename extension.
-- For an acetylation with an anhydride drawn without its C₂H₄O₂ coproduct,
+- For an O- or N-acetylation with an anhydride drawn without its C₂H₄O₂ coproduct,
   no longer suggest coefficients that only balance formally (salicylic acid
   to aspirin as 11 : 1 → 9). The note points to the missing coproduct instead,
   and no atom economy is reported.
