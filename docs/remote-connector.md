@@ -47,7 +47,7 @@ The other tools work from what you give them:
 | Draw | Draw a structure · Draw a reaction scheme |
 | Lab graphics | Draw an energy profile · Plot a titration curve · Plot a species distribution · Draw a spectrum · Draw a TLC plate · Plot a calibration curve · Plot a concentration-time curve · Plot a dose-response curve |
 | Look up | Predict IR bands and NMR signals |
-| Calculate | Calculate a pH · Calculate a solution · Calculate a content · Calculate pharmacokinetics · Analyze quantitative lab measurements (57 methods) |
+| Calculate | Calculate a pH · Calculate a solution · Calculate a content · Calculate pharmacokinetics · Analyze quantitative lab measurements (60 methods) |
 
 Figures appear as a panel in the conversation; predictions and calculations come back as text with
 every step.
