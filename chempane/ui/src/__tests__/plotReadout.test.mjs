@@ -123,3 +123,32 @@ test("Claude kann nur die offene Kurve markieren, Escape löst den Punkt", async
   assert.ok((await mark(7)).isError);
   assert.deepEqual((await app.onlisttools()).tools, []);
 });
+
+test("Orale Gabe: nur der Zeiger rastet ein, die Interpolation daneben bleibt erhalten", () => {
+  const data = {
+    box: [0, 0, 600, 300],
+    x: { lim: [0, 40], label: "Time t [h]" },
+    y: { lim: [0, 10], label: "Plasma concentration C [mg/L]" },
+    series: [
+      { name: "single", x: [0, 40], y: [3, 0] },
+      { name: "oral", x: [0, 16, 17, 40], y: [0, 4.534, 9, 0] },
+    ],
+    doses: [[16, 1.12486, 4.53412]],
+  };
+  const { svgEl, unmount } = mount(svgWith(desc(data)));
+  try {
+    for (const scale of [0.5, 2]) {
+      for (const dx of [-2.99, 0, 2.99]) {
+        assert.equal(drawReadout(svgEl, data, 240 + dx / scale, scale), "16 h · single: 1.12 mg/L · oral: 4.53 mg/L");
+        const layer = svgEl.querySelector("#" + LAYER_ID);
+        assert.equal(layer.querySelector("line").getAttribute("x1"), "240");
+        assert.deepEqual([...layer.querySelectorAll("circle")].map(p => p.getAttribute("cy")), ["266.25", "163.98"]);
+      }
+      const x = 240 + 3.01 / scale;
+      assert.equal(drawReadout(svgEl, data, x, scale), drawReadout(svgEl, data, x));
+    }
+    assert.equal(drawReadout(svgEl, data, 240.3), "16 h · single: 1.8 mg/L · oral: 4.62 mg/L");
+    // Bei starker Vergrößerung rundet die Zeit auch jenseits der drei Pixel auf 16 h.
+    assert.equal(drawReadout(svgEl, data, 240.3, 12), "16.02 h · single: 1.8 mg/L · oral: 4.62 mg/L");
+  } finally { unmount(); }
+});

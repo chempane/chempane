@@ -163,3 +163,10 @@ def embed(svg: str, fig) -> str:
         return svg
     text = escape(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
     return f'{svg[:end + 1]}<desc id="{DESC_ID}">{text}</desc>{svg[end + 1:]}'
+
+
+def with_doses(svg: str, rows: list[tuple[float, float, float]]) -> str:
+    """Nur fürs Panel: [Gabezeit, Einzelkurve, Mehrfachkurve] vor die unveränderten Reihen setzen."""
+    start = f'<desc id="{DESC_ID}">{{'
+    values = json.dumps(rows, separators=(",", ":"), allow_nan=False)
+    return svg.replace(start, f'{start}"doses":{values},', 1)

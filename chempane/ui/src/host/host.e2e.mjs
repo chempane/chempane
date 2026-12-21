@@ -807,6 +807,52 @@ try {
           concentrations: [0.125, 0.25, 0.5, 0.75, 1], signals: [0.155, 0.21, 0.435, 0.66, 0.55],
           unknown_signals: [0.179, 1.147], substance: "BSA (Bradford)", x_label: "Concentration (mg/mL)",
         }, 6], [[1000, "dark"], [1500, "dark"]], pharma);
+        // C2: im echten iframe jede CSS-Pixelspalte prüfen, auch bei eingepasstem SVG.
+        for (const width of [615, 1000]) {
+          const [page, f] = await open("generate_pk_curve", {
+            dose_mg: 400, bioavailability: 0.8, vd_l: 35, half_life_h: 5,
+            ka_per_h: 1.2, tau_h: 8, mec_mg_per_l: 5, mtc_mg_per_l: 15,
+          }, chat(width), { colorScheme: "dark", server: pharma });
+          const svg = f.locator(".plot-svg[data-readout] svg");
+          await svg.waitFor();
+          await fitChat(page);
+          const result = await svg.evaluate(el => {
+            const { box: [left, top, right] } = JSON.parse(el.querySelector("#chempane-readout").textContent);
+            const matrix = el.getScreenCTM();
+            const doses = [[8, "3.41", "3.41"], [16, "1.12", "4.53"], [24, "0.371", "4.91"], [32, "0.122", "5.03"]];
+            const errors = [];
+            const at = h => left + (right - left) * h / 40;
+            const px = h => matrix.e + matrix.a * at(h);
+            const probe = clientX => {
+              el.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX, clientY: matrix.f + matrix.d * top }));
+              const layer = el.querySelector("#chempane-readout-layer");
+              const row = layer?.textContent || "";
+              for (const [h, single, total] of doses) {
+                const near = Math.abs(clientX - px(h)) < 3;
+                const named = row.startsWith(h + " h ·");
+                if (!near && !named) continue;
+                const dots = [...layer.querySelectorAll("circle")];
+                if (!near || row !== h + " h · single dose: " + single + " mg/L · oral, every 8 h: " + total + " mg/L"
+                    || Math.abs(Number(layer.querySelector("line").getAttribute("x1")) - at(h)) > 1e-6
+                    || dots.length !== 2 || dots.some(dot => Math.abs(+dot.getAttribute("cx") - at(h)) > 0.006)) {
+                  errors.push([clientX, h, row]);
+                }
+              }
+              return row;
+            };
+            for (let x = Math.ceil(px(0)); x <= px(40); x++) probe(x);
+            const rows = doses.map(([h]) => probe(px(h) + 2.99));
+            for (const [h] of doses) probe(px(h) - 2.99);
+            return { rows, errors: errors.slice(0, 3), offset: px(16) - el.getBoundingClientRect().left };
+          });
+          check(!result.errors.length, `E1 PK ${width} px: ${JSON.stringify(result)}`);
+          const rect = await svg.boundingBox();
+          await page.mouse.move(rect.x + result.offset + 1, rect.y + rect.height / 2);
+          const row = await f.locator("#chempane-readout-layer text").textContent();
+          check(row === result.rows[1], `E1 PK Maus ${width} px: ${row}`);
+          await page.locator("iframe").last().screenshot({ path: join(layoutShots, `e1-pk-16h-${width}.png`) });
+          await page.close();
+        }
         for (const [tag, name, input, server] of [
           ["species5", "generate_species_distribution", { substance: "H5A", pka_values: [2, 4, 6, 8, 10] }, client],
           ["calibration", "generate_calibration_curve", { concentrations: [1, 2, 4, 6, 8],

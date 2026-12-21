@@ -697,3 +697,20 @@ def test_panel_am_aequivalenzpunkt(hosted, pkas, c, volume):
         assert row == f"{v:g} mL · pH {ph:.2f}"
     xs = data["series"][0]["x"]
     assert len(xs) == len(set(xs))
+
+
+@pytest.mark.parametrize("srv", ["full", "hosted"])
+def test_pk_gabezeiten_im_panel(request, srv):
+    from pathlib import Path
+
+    data = _data(request.getfixturevalue(srv), "generate_pk_curve", dose_mg=400, bioavailability=0.8,
+                 vd_l=35, half_life_h=5, ka_per_h=1.2, tau_h=8, mec_mg_per_l=5, mtc_mg_per_l=15)
+    panel = _readout(data["svg"])
+    doses = panel.pop("doses")
+    for row, expected in zip(doses, [
+        (8, 3.40925, 3.40925), (16, 1.12486, 4.53412),
+        (24, 0.37107, 4.90518), (32, 0.12241, 5.02759),
+    ], strict=True):
+        assert row == pytest.approx(expected, abs=0.000005)
+    if srv == "full":
+        assert _readout(Path(data["files"]["svg"]).read_text()) == panel

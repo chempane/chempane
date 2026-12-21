@@ -1025,7 +1025,7 @@ def remote_generate_pk_curve(
         drug: Display name (max 120 chars).
     """
     drug = _check_text(drug, "drug")
-    payload, _ = _pk_figure(
+    payload, _, _ = _pk_figure(
         dose_mg, vd_l, ke_per_h, half_life_h, clearance_l_per_h, ka_per_h,
         bioavailability, tau_h, mec_mg_per_l, mtc_mg_per_l, drug,
     )

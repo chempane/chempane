@@ -2507,7 +2507,7 @@ def generate_pk_curve(
     """
     from chempane.pk_plots import render_pk_png
 
-    payload, kwargs = _pk_figure(
+    payload, kwargs, file_svg = _pk_figure(
         dose_mg, vd_l, ke_per_h, half_life_h, clearance_l_per_h, ka_per_h,
         bioavailability, tau_h, mec_mg_per_l, mtc_mg_per_l, drug,
     )
@@ -2521,15 +2521,15 @@ def generate_pk_curve(
     )
     payload.files = write_files(
         PLOT_DIR / f"pk-{stem}",
-        {"png": render_pk_png(**kwargs), "svg": payload.svg},
+        {"png": render_pk_png(**kwargs), "svg": file_svg},
     )
     return payload
 
 
 def _pk_figure(dose_mg, vd_l, ke_per_h, half_life_h, clearance_l_per_h, ka_per_h,
                bioavailability, tau_h, mec_mg_per_l, mtc_mg_per_l, drug):
-    """Konzentrations-Zeit-Kurve ohne Dateien: Payload und Zeichenargumente (geteilt mit chempane.remote)."""
-    from chempane import pk
+    """Panel, Zeichenargumente und unverändertes Datei-SVG (geteilt mit chempane.remote)."""
+    from chempane import pk, plot_readout
     from chempane.pk_plots import pk_plan, render_pk_svg
 
     _check_bioavailability(bioavailability)
@@ -2551,7 +2551,7 @@ def _pk_figure(dose_mg, vd_l, ke_per_h, half_life_h, clearance_l_per_h, ka_per_h
         dose=dose_mg, vd=vd, ke=ke, f=bioavailability, ka=ka_per_h, tau=tau_h,
         mec=mec_mg_per_l, mtc=mtc_mg_per_l, drug=drug,
     )
-    svg = render_pk_svg(**kwargs)
+    file_svg = svg = render_pk_svg(**kwargs)
     name = drug or "Pharmacokinetics"
     notes = [f"t½ = {_g3(t_half)} h · CL = {_g3(cl)} L/h · Vd = {_g3(vd)} L"]
     f_eff = bioavailability if ka_per_h else 1.0
@@ -2564,6 +2564,12 @@ def _pk_figure(dose_mg, vd_l, ke_per_h, half_life_h, clearance_l_per_h, ka_per_h
         notes.append(f"C0 = {_g3(dose_mg / vd)} mg/L · AUC = {_g3(pk.auc_inf(dose_mg, 1.0, cl))} mg·h/L")
     if tau_h:
         n, _ = pk_plan(ke, tau_h, ka_per_h)
+        if ka_per_h:
+            # Beide Kurven am selben Zeitpunkt auswerten, vor Ausdünnung und Rundung.
+            times = [i * tau_h for i in range(1, n)]
+            single = pk.concentration_profile(dose_mg, f_eff, vd, ke, ka_per_h, times)
+            total = pk.concentration_profile(dose_mg, f_eff, vd, ke, ka_per_h, times, tau_h, n)
+            svg = plot_readout.with_doses(file_svg, list(zip(times, single, total, strict=True)))
         notes.append(
             f"Css,av = {_g3(pk.css_avg(dose_mg, f_eff, cl, tau_h))} mg/L · accumulation "
             f"R = {_g3(pk.accumulation(ke, tau_h))} · 90 % of steady state after "
@@ -2575,7 +2581,7 @@ def _pk_figure(dose_mg, vd_l, ke_per_h, half_life_h, clearance_l_per_h, ka_per_h
         svg=svg,
         notes=notes,
     )
-    return payload, kwargs
+    return payload, kwargs, file_svg
 
 
 @_tool(structured_output=True, meta=_UI_META)

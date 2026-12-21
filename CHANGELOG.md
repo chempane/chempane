@@ -17,6 +17,9 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- On repeated oral dosing curves, the pointer snaps to the dosing time within
+  three CSS pixels. Both markers and the readout use the calculated concentrations
+  at that time. The seven example diagrams now total 98,572 characters in tool results.
 - Calibration curves keep their size when there are many notes. Open **Key values**
   to see the results beside the plot in wide chats. Fit warnings stay together as text.
 - Use the same unrounded Grubbs threshold for content and laboratory calculations.

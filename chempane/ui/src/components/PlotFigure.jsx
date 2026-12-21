@@ -36,8 +36,8 @@ function useReadout(ref, svg, onMark) {
     stage.title = hint;
     stage.setAttribute("role", "group");
     stage.setAttribute("aria-label", hint);
-    const pin = (x) => {
-      const text = drawReadout(svgEl, readout, x);
+    const pin = (x, scale) => {
+      const text = drawReadout(svgEl, readout, x, scale);
       pinned = text ? x : null;
       stage.setAttribute("aria-label", text ? text + ". " + hint : hint);
       onMark?.(text);
@@ -53,8 +53,8 @@ function useReadout(ref, svg, onMark) {
       const t = getSvgTransform(ref);
       if (!t) return;
       const x = clientToViewBox(t, event.clientX, event.clientY).x;
-      if (event.type === "click") pin(pinned !== null && Math.abs(pinned - x) < 2 ? null : x);
-      else drawReadout(svgEl, readout, x);
+      if (event.type === "click") pin(pinned !== null && Math.abs(pinned - x) < 2 ? null : x, t.scale);
+      else drawReadout(svgEl, readout, x, t.scale);
     };
     const leave = () => { if (pinned === null) drawReadout(svgEl, readout, null); };
     const key = (e) => {
