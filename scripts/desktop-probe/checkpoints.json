@@ -304,7 +304,8 @@
     "typ": "staticText",
     "eines": [
      "acetic acid",
-     "Essigsäure"
+     "Essigsäure",
+     "C₂H₄O₂"
     ]
    },
    {
@@ -312,7 +313,8 @@
     "typ": "staticText",
     "eines": [
      "ethyl acetate",
-     "Ethylacetat"
+     "Ethylacetat",
+     "C₄H₈O₂"
     ]
    },
    {
