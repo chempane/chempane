@@ -388,6 +388,8 @@ def test_crowded_band_labels_do_not_overlap(case):
                 {"position": 1200, "intensity": 0.7, "label": "C-O"}]),
         ("nmr_1h", [{"position": 7.26, "intensity": 1, "label": "ArH"},
                     {"position": 2.1, "intensity": 0.5, "label": "CH3"}]),
+        ("uv_vis", [{"position": 252, "intensity": 1, "width": 14, "label": "π→π*"},
+                    {"position": 333, "intensity": 0.08, "width": 20, "label": "n→π*"}]),
     ],
 )
 def test_uncrowded_spectrum_is_byte_identical_without_avoidance(spectrum_type, peaks, monkeypatch):
@@ -450,6 +452,57 @@ def test_close_ir_band_labels_keep_a_gap_and_stay_off_the_curve():
             if box.x0 - 2 <= x <= box.x1 + 2 and box.y0 - 2 <= y <= box.y1 + 2
         ]
         assert not inside, f"Kurve läuft durch das Etikett {box}: {inside[:3]}"
+
+
+# --- Kurve läuft durch ein einzelnes Etikett (W1, 22.12.2026) ----------------
+# „C=C arom.“ (1605) stand quer über der Wand der C=O-Bande (1715): verglichen
+# wurden nur die Textboxen untereinander, nie eine Box mit der Kurve. Gemessen
+# wird der Kurvenzug (verdichtet, nicht nur die Stützpunkte — eine steile Wand
+# hat oft keinen in der Box) gegen die Box, oben ohne 2 px Rand: ein Boden-Label wie
+# C=O stößt an die Spitze seiner eigenen Bande, ohne dass sie die Schrift trifft.
+STRUCK_BY_CURVE = {
+    "ir_acid_aryl_ether": ("ir", [
+        {"position": 3000, "intensity": 0.55, "width": 350, "label": "O–H (acid)"},
+        {"position": 1715, "intensity": 0.95, "width": 22, "label": "C=O"},
+        {"position": 1605, "intensity": 0.6, "width": 14, "label": "C=C arom."},
+        {"position": 1265, "intensity": 0.7, "width": 25, "label": "C–O (aryl ether)"},
+        {"position": 1030, "intensity": 0.45, "width": 20, "label": "C–O"},
+    ]),
+    "ir_only_one_label": ("ir", [
+        {"position": 1715, "intensity": 0.95, "width": 22},
+        {"position": 1605, "intensity": 0.6, "width": 14, "label": "C=C arom."},
+    ]),
+    "nmr_ethylbenzene": ("nmr_1h", [
+        {"position": 7.28, "intensity": 1, "label": "m-H"},
+        {"position": 7.18, "intensity": 0.95, "label": "o-H, p-H"},
+        {"position": 2.65, "intensity": 0.4, "label": "CH2"},
+    ]),
+    # Nur eine Wand der 75-ppm-Linie steht links in der Box.
+    "nmr_wall_at_the_edge": ("nmr_13c", [
+        {"position": 75, "intensity": 1, "width": 0.7, "label": "C–O"},
+        {"position": 61, "intensity": 0.44, "width": 0.7, "label": "OCH2 (61 ppm)"},
+    ]),
+    "uv_shoulder": ("uv_vis", [
+        {"position": 230, "intensity": 1, "width": 15, "label": "E band"},
+        {"position": 275, "intensity": 0.25, "width": 10, "label": "B band (shoulder)"},
+    ]),
+}
+
+
+@pytest.mark.parametrize("case", sorted(STRUCK_BY_CURVE))
+def test_curve_does_not_run_through_a_label(case):
+    import numpy as np
+
+    spectrum_type, peaks = STRUCK_BY_CURVE[case]
+    boxes, curve = _label_and_curve_boxes(spectrum_type, peaks)
+    steps = np.linspace(0, 1, 200)[:, None, None]
+    x, y = (curve[:-1] + steps * (curve[1:] - curve[:-1])).reshape(-1, 2).T
+    struck = [
+        b for b in boxes
+        if ((x > b.x0) & (x < b.x1) & (y > b.y0) & (y < b.y1 - 2)).any()
+    ]
+    assert not struck, f"Kurve läuft durch das Etikett: {struck}"
+    assert _label_overlaps(spectrum_type, peaks) == (0, True)
 
 
 # --- Formeln und Titel (Befunde 22.11.2026: Paracetamol-¹H-NMR, Chinin-Fluoreszenz) ---

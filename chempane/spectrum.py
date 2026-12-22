@@ -427,6 +427,9 @@ LABEL_ROW_LIFT = 22
 # Abstand der Reihe über dem höchsten Kurvenpunkt unter ihr (Desktop-Fall
 # 14.11.2026: die Reihe lag in der IR-Doppelbande, die Wände liefen durch die Schrift).
 LABEL_CURVE_GAP_PX = 12
+# So weit darf die Kurve von oben in die Textbox reichen, ohne die Schrift zu
+# treffen: ein Boden-Label (C=O bei 5 %) stößt an die Spitze seiner eigenen Bande.
+LABEL_RIM_PX = 2
 # Führungslinie: vom Etikett schräg bis LEADER_ARM_PX unter die Reihe (noch
 # über der Kurve, LEADER_ARM_PX < LABEL_CURVE_GAP_PX), dann senkrecht zum
 # Apex — senkrecht über einem Apex liegt nie Kurve, eine durchgehend schräge
@@ -444,6 +447,19 @@ def _text_box(ann, renderer):
     return Text.get_window_extent(ann, renderer)
 
 
+def _curve_hits(curve, box) -> bool:
+    """Läuft der Kurvenzug durch die Textbox (oben ohne LABEL_RIM_PX Rand)?
+
+    Geprüft werden die Strecken, nicht die Stützpunkte: eine steile Bandenwand
+    hat oft keinen Stützpunkt innerhalb der Schrift.
+    """
+    from matplotlib.path import Path
+    from matplotlib.transforms import Bbox
+
+    inner = Bbox.from_extents(box.x0, box.y0, box.x1, box.y1 - LABEL_RIM_PX)
+    return Path(curve).intersects_bbox(inner, filled=False)
+
+
 def _spread_overlapping_labels(fig: Figure, ax, placed: list) -> None:
     """Labels, die sich wirklich überschneiden, als Reihe mit Führungslinien (E17).
 
@@ -453,10 +469,12 @@ def _spread_overlapping_labels(fig: Figure, ax, placed: list) -> None:
     nebeneinander (Reihenfolge wie die Banden) in einer Reihe, die um
     LABEL_ROW_LIFT über dem Apex steht und zugleich über jedem Kurvenpunkt
     unter ihr — bei einer IR-Doppelbande also über der Grundlinie statt
-    zwischen den Wänden —, jedes mit einer dünnen Linie zu seinem Apex. Ohne
+    zwischen den Wänden —, jedes mit einer dünnen Linie zu seinem Apex. Ein
+    Label, durch das die Kurve läuft (C=C 1605 in der Wand der C=O-Bande 1715),
+    wird genauso behandelt, notfalls als Reihe aus einem Label. Ohne
     Überschneidung passiert nichts: das Bild bleibt byteweise gleich.
     """
-    if len(placed) < 2:
+    if not placed:
         return
     renderer = fig._get_renderer()
     px_per_pt = fig.dpi / 72.0
@@ -490,7 +508,12 @@ def _spread_overlapping_labels(fig: Figure, ax, placed: list) -> None:
             if i != j and boxes[i].x0 <= x <= boxes[i].x1
             and boxes[i].y0 < y_hi and boxes[i].y1 > y_lo
         ]
-        if not pairs:
+        # Einmal versetzte Labels stehen schon über der Kurve (oder am oberen Rand).
+        struck = {
+            i for i, box in enumerate(boxes)
+            if curve is not None and i not in leaders and _curve_hits(curve, box)
+        }
+        if not pairs and not struck:
             return
         for i, j in pairs:
             group[root(i)] = root(j)
@@ -498,7 +521,7 @@ def _spread_overlapping_labels(fig: Figure, ax, placed: list) -> None:
         for i in range(len(placed)):
             members.setdefault(root(i), []).append(i)
         for idx in members.values():
-            if len(idx) < 2:
+            if len(idx) < 2 and idx[0] not in struck:
                 continue
             anchor = {i: ax.transData.transform((placed[i][1], placed[i][2])) for i in idx}
             idx.sort(key=lambda i: anchor[i][0])
