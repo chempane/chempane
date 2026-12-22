@@ -27,7 +27,7 @@ curves.
 <p align="center"><sub>If chempane saves you time, a ⭐ on GitHub helps other students and chemists find it.</sub></p>
 
 - **Interactive, not a picture.** 14 of the 19 tools open a panel in the chat: switch views, pin a functional group, step through a mechanism, rotate a protein.
-- **Drawn on your machine.** RDKit draws every molecule locally. By default a SMILES you type stays there; only its InChIKey, a hash, is looked up.
+- **Drawn on your machine.** Installed locally, RDKit draws every molecule on your computer. By default a SMILES you type stays there; only its InChIKey, a hash, is looked up. The hosted plugin and connector draw on the chempane server instead and send a typed SMILES to no chemistry database.
 - **Made for studying.** A Study tab that covers name and groups, follow-up buttons that ask Claude about what you see, and Anki cards with the structure on the front.
 - **Checked before it ships.** About 12,700 tests, 67 inputs pinned to their InChIKey, browser host checks, and a scripted Claude Desktop probe of the hosted connector.
 - **Free.** No additional API key, no ChemDraw licence. Apache-2.0; unofficial, not affiliated with Revvity.
@@ -182,7 +182,7 @@ and [docs/installation.md](https://github.com/chempane/chempane/blob/main/docs/i
 **Other clients:**
 
 - **Claude Code (hosted 2D plugin, no `uv` needed):** `claude plugin marketplace add chempane/chempane`,
-  then `claude plugin install chempane@chempane` (for the full local server in Claude Code, use `claude mcp add chempane -- uvx chempane`).
+  then `claude plugin install chempane@chempane` (for the full local server in Claude Code, use `claude mcp add chempane --env CHEMPANE_PROFILE=full -- uvx chempane`).
 - **VS Code** (needs [uv](https://docs.astral.sh/uv/)): [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_chempane-0098FF)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522chempane%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522chempane%2522%255D%257D)
 - **Cursor** (needs uv): add `{"command":"uvx","args":["chempane"]}` as server
   `chempane` in `mcp.json`, or open

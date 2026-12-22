@@ -1375,15 +1375,26 @@ _route_cache_clock = time.monotonic
 
 def _route_cache_get(name: str) -> Resolution | None:
     """Treffer aus dem Namensspeicher; räumt dabei alles ab, was zu alt ist."""
-    cutoff = _route_cache_clock() - _ROUTE_CACHE_TTL_SECONDS
     with _ROUTE_CACHE_LOCK:
-        # Ein Eintrag ohne Zeitstempel gilt als abgelaufen.
-        for key in [k for k in _ROUTE_CACHE if _ROUTE_CACHE_SINCE.get(k, cutoff) <= cutoff]:
-            _ROUTE_CACHE.pop(key, None)
-            _ROUTE_CACHE_SINCE.pop(key, None)
-        for key in [k for k in _ROUTE_CACHE_SINCE if k not in _ROUTE_CACHE]:
-            _ROUTE_CACHE_SINCE.pop(key, None)
+        _drop_expired_routes()
         return _ROUTE_CACHE.get(name)
+
+
+def purge_expired_routes() -> None:
+    """Räumt abgelaufene Namen ab, auch wenn lange niemand mehr einen Namen abfragt."""
+    with _ROUTE_CACHE_LOCK:
+        _drop_expired_routes()
+
+
+def _drop_expired_routes() -> None:
+    """Nur mit gehaltenem _ROUTE_CACHE_LOCK aufrufen."""
+    cutoff = _route_cache_clock() - _ROUTE_CACHE_TTL_SECONDS
+    # Ein Eintrag ohne Zeitstempel gilt als abgelaufen.
+    for key in [k for k in _ROUTE_CACHE if _ROUTE_CACHE_SINCE.get(k, cutoff) <= cutoff]:
+        _ROUTE_CACHE.pop(key, None)
+        _ROUTE_CACHE_SINCE.pop(key, None)
+    for key in [k for k in _ROUTE_CACHE_SINCE if k not in _ROUTE_CACHE]:
+        _ROUTE_CACHE_SINCE.pop(key, None)
 
 
 def _route_cache_clear() -> None:

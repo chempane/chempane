@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import pathlib
+import struct
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
@@ -175,7 +176,7 @@ def test_remote_rate_limit_gemeinsamer_ausgang_bekommt_eigenes_limit():
         rate_limit_window_seconds=60.0,
         trust_proxy=True,
     )
-    assert cfg.shared_ranges == ("160.79.104.0/21",)
+    assert cfg.shared_ranges == ("160.79.104.0/21", "153.61.216.0/21")
     headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
     with TestClient(create_remote_app(cfg)) as client:
         claude = {**headers, "X-Forwarded-For": "160.79.104.17"}
@@ -184,6 +185,9 @@ def test_remote_rate_limit_gemeinsamer_ausgang_bekommt_eigenes_limit():
         # Auch der gemeinsame Bereich ist gedeckelt, und eine zweite Adresse daraus teilt den Zähler.
         andere = {**headers, "X-Forwarded-For": "160.79.111.200"}
         assert client.post("/mcp", json=_init_req(), headers=andere).status_code == 429
+        # Der zweite veröffentlichte Bereich (platform.claude.com, IP addresses) zählt auf denselben Schlüssel.
+        zweiter = {**headers, "X-Forwarded-For": "153.61.216.5"}
+        assert client.post("/mcp", json=_init_req(), headers=zweiter).status_code == 429
 
         fremd = {**headers, "X-Forwarded-For": "203.0.113.9"}
         for _ in range(2):
@@ -231,6 +235,54 @@ def test_remote_datenschutzseite_nur_mit_betreiberangabe():
         assert seite.headers["content-type"].startswith("text/html")
         for text in ("Erika Mustermann", "kontakt-platzhalter", "PubChem", "Fly.io", "sent to no other service"):
             assert text in seite.text, text
+
+
+def test_remote_datenschutzseite_kontakt_bleibt_hinter_cloudflare_lesbar():
+    # Cloudflare ersetzt Mailadressen durch „[email protected]“ plus Skript; ein Prüfer ohne JavaScript
+    # sähe dann keinen Kontakt. Die Marken nehmen jede Nennung davon aus.
+    cfg = RemoteConfig(operator="Erika Mustermann", contact="kontakt-platzhalter")
+    with TestClient(create_remote_app(cfg)) as client:
+        seite = client.get("/privacy").text
+    assert seite.count("kontakt-platzhalter") == 3
+    assert seite.count("<!--email_off-->kontakt-platzhalter<!--/email_off-->") == 3
+
+
+def test_healthz_raeumt_abgelaufene_namen_ab(monkeypatch):
+    # /privacy und der Verzeichniseintrag sagen „höchstens 24 Stunden“. Ohne weitere Namensabfrage blieb ein
+    # Eintrag länger liegen; die Zustandsabfrage des Hosts (alle 30 s) räumt ihn jetzt ab.
+    from chempane import resolver
+
+    jetzt = [1000.0]
+    monkeypatch.setattr(resolver, "_route_cache_clock", lambda: jetzt[0])
+    monkeypatch.setattr(resolver, "_ROUTE_CACHE", {"alt": resolver.Resolution("C", ""), "neu": resolver.Resolution("CC", "")})
+    monkeypatch.setattr(resolver, "_ROUTE_CACHE_SINCE", {"alt": 1000.0, "neu": 2000.0})
+    with TestClient(create_remote_app(RemoteConfig())) as client:
+        assert client.get("/healthz").status_code == 200
+        assert set(resolver._ROUTE_CACHE) == {"alt", "neu"}
+        jetzt[0] = 1000.0 + resolver._ROUTE_CACHE_TTL_SECONDS
+        assert client.get("/healthz").status_code == 200
+    assert set(resolver._ROUTE_CACHE) == {"neu"}
+    assert set(resolver._ROUTE_CACHE_SINCE) == {"neu"}
+
+
+def test_remote_server_nennt_logo_titel_und_website():
+    # Hosts können Logo und Titel aus serverInfo zeigen; das Bild muss der Server selbst ausliefern.
+    headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+    with TestClient(create_remote_app(RemoteConfig())) as client:
+        info = client.post("/mcp", json=_init_req(), headers=headers).json()["result"]["serverInfo"]
+        assert info["name"] == "chempane"
+        assert info["title"] == "chempane: Chemistry Drawing"
+        assert info["websiteUrl"] == "https://chempane.com"
+        (icon,) = info["icons"]
+        assert icon == {
+            "src": "https://mcp.chempane.com/assets/icon.png",
+            "mimeType": "image/png",
+            "sizes": ["256x256"],
+        }
+        bild = client.get(icon["src"].removeprefix("https://mcp.chempane.com"))
+    assert bild.status_code == 200
+    assert bild.content[:8] == b"\x89PNG\r\n\x1a\n"
+    assert struct.unpack(">II", bild.content[16:24]) == (256, 256)
 
 
 def test_remote_datenschutzseite_nennt_dsgvo_pflichtangaben():

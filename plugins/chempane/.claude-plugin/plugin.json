@@ -1,7 +1,7 @@
 {
   "name": "chempane",
   "displayName": "chempane: Chemistry Drawing",
-  "description": "Chemistry in Claude: draw interactive 2D chemical structures, reaction schemes and lab graphics and do lab calculations from compound names, SMILES or your numbers via the hosted chempane connector.",
+  "description": "Chemistry, drawn and worked out inside Claude. Ask for a chemical structure, a reaction scheme or a titration curve and it appears in the chat as an interactive panel. Paste your lab numbers and get the calculation with every step. Works from compound names, SMILES or your own values.",
   "version": "0.15.0",
   "icon": "./.claude-plugin/icon.png",
   "author": {

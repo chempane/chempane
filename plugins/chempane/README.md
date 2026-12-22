@@ -9,8 +9,8 @@ Ask Claude to draw a compound by its English or IUPAC name, or paste a SMILES st
 ## Example prompts
 
 1. *"Draw caffeine as a skeletal formula."*
-2. *"Draw aspirin and highlight its ester group."*
-3. *"Draw the molecule for this SMILES string."*
+2. *"Draw aspirin and show me its functional groups."*
+3. *"Draw the molecule from this SMILES string: c1ccccc1O"*
 4. *"Show beta-D-glucose as a Haworth projection."*
 
 ## Data flow and privacy

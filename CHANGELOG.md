@@ -6,6 +6,23 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The hosted connector names its logo, title and website, for hosts that show them.
+
+### Changed
+
+- New plugin description.
+
+### Fixed
+
+- The hosted connector removes resolved names after 24 hours even when nobody looks up another name.
+- Requests from Anthropic's second published address range share the limit for Claude instead of the one per address.
+- The contact address on the hosted privacy page is readable without JavaScript.
+- Documentation: the Claude Code command for the full local server starts all 27 tools; the privacy and
+  configuration pages name the folder for large panel results; the connector guide describes Export PNG;
+  the README separates local from hosted drawing.
+
 ## [0.15.0] — 2026-12-21
 
 Readings you can hold and discuss: mark a value on a curve with a click, tap or arrow key, or let Claude

@@ -1206,10 +1206,12 @@ def test_found_as_names_the_variant_that_overruled_a_synonym(_opsin, name):
 
 
 @patch("chempane.resolver._opsin_lookup", return_value=None)
-def test_literal_hit_has_no_found_as(_opsin):
+@patch("chempane.resolver._nci_cir_lookup", return_value=None)
+def test_literal_hit_has_no_found_as(_nci, _opsin):
     """Direkttreffer, Variante bestätigt nur → kein Hinweis (Procain bleibt Procain)."""
     lookup, _ = _pubchem_table({"Procain": "CCN(CC)CCOC(=O)C1=CC=C(C=C1)N",
-                                "Procaine": "NC1=CC=C(C=C1)C(=O)OCCN(CC)CC"})
+                                "Procaine": "NC1=CC=C(C=C1)C(=O)OCCN(CC)CC",
+                                "risperidone": "CC1=C(C(=O)N2CCCCC2=N1)CCN3CCC(CC3)C4=NOC5=C4C=CC(=C5)F"})
     with patch("chempane.resolver._pubchem_lookup", side_effect=lookup):
         assert resolver.resolve_name_route("Procain").found_as == ""
         assert resolver.resolve_name_route("risperidone").found_as == ""

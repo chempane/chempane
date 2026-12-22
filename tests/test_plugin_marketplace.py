@@ -44,7 +44,7 @@ def test_chempane_plugin_erfuellt_directory_anforderungen():
     # Der Anzeigename trägt das Suchwort; `name` bleibt die dauerhafte Kennung.
     assert manifest["displayName"] == "chempane: Chemistry Drawing"
     # Die Suche im Directory ist nicht dokumentiert: das Suchwort steht deshalb in jedem Feld, das sie lesen könnte.
-    assert manifest["description"].startswith("Chemistry in Claude: ")
+    assert manifest["description"].startswith("Chemistry, drawn and worked out inside Claude. ")
     assert {"chemistry", "molecule", "chemical-structure", "rdkit", "smiles"} <= set(manifest["keywords"])
     # Ohne Verified-Status blockt das Portal zusätzliche Felder wie `network`.
     assert "network" not in manifest

@@ -54,7 +54,8 @@ every step.
 
 ## What it does and does not do
 
-- Sixteen tools, all read-only: nothing is written to your computer and no file is exported.
+- Sixteen tools, all read-only: the server writes nothing to your computer. **Export PNG** in the panel
+  copies the picture to the clipboard or, where Claude allows it, offers a download.
 - Compound names should be English or IUPAC; Claude translates other languages before calling.
 - Structures above 200 heavy atoms are refused. The other tools have limits per call as well
   (for example 6 species in a reaction, 6 lanes on a TLC plate, 20 peaks in a spectrum); a request
@@ -62,7 +63,7 @@ every step.
 - Spectra, plates and curves are drawn from the numbers you give (an energy profile also from a
   schematic template without numbers). The server measures nothing and looks up no spectra.
 - The hosted connector has no 3D viewer, mechanisms, side-by-side comparison, database lookup,
-  proteins, file export or Anki export. Those are in the local server.
+  proteins, SVG or CDXML files or Anki export. Those are in the local server.
 
 ## Limits
 

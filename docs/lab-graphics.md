@@ -121,7 +121,7 @@ approximation beside it. Measured answers:
 Claude Desktop often answers a pH question from memory without calling the
 tool. Add "use chempane" to the prompt to get the worked answer.
 
-## Only in the full profile
+## Only in the pharma and full profiles
 
 The connector `chempane-pharma` (profile `pharma`) adds eight tools; the
 `full` profile contains them too. To use them, install the second bundle or

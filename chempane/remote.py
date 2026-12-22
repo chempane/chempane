@@ -32,7 +32,7 @@ from typing import Literal
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
-from mcp.types import CallToolResult, TextContent, ToolAnnotations
+from mcp.types import CallToolResult, Icon, TextContent, ToolAnnotations
 from starlette.applications import Starlette
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import ClientDisconnect, Request
@@ -62,6 +62,7 @@ from chempane.resolver import (
     _ROUTE_CACHE_MAX,
     _ROUTE_CACHE_TTL_SECONDS,
     NameResolutionError,
+    purge_expired_routes,
     resolve,
 )
 from chempane.server import (
@@ -113,10 +114,12 @@ MAX_INPUT_LENGTH = 500
 MAX_LABEL_LENGTH = 120
 MAX_HEAVY_ATOMS = 200
 _MAX_TRACKED_CLIENTS = 10_000
+# Logo in serverInfo; dieselbe Datei wie /favicon.ico.
+_ICON_URL = "https://mcp.chempane.com/assets/icon.png"
 # Claude leitet MCP-Tool-Aufrufe über das eigene Backend; laut Anthropic-Doku (Connector-Authentifizierung,
-# „outbound traffic … originates from") kommen sie aus diesem Bereich. Ein Limit je IP wäre dort ein
+# „outbound traffic … originates from") kommen sie aus diesen Bereichen. Ein Limit je IP wäre dort ein
 # gemeinsamer Deckel für alle Nutzer, deshalb zählt der Bereich als ein Schlüssel mit eigenem Limit.
-_ANTHROPIC_EGRESS = ("160.79.104.0/21",)
+_ANTHROPIC_EGRESS = ("160.79.104.0/21", "153.61.216.0/21")
 _SHARED_KEY = "shared-egress"
 # Deckel der OAuth-Erkundungspfade als Vielfaches des Werkzeuglimits (30/min je IP → 120/min).
 _DISCOVERY_FACTOR = 4
@@ -1491,8 +1494,8 @@ def _remote_instructions(tools: tuple[str, ...]) -> str:
         elif present:
             lines.append(template.format("; ".join(present)))
     lines.append(
-        "Compounds are given as English or IUPAC names or SMILES strings; a name in another language "
-        "goes in `label`."
+        "Compounds are given as English or IUPAC names or SMILES strings; for generate_molecule a name in another "
+        "language goes in `label`."
     )
     return "\n".join(lines)
 
@@ -1542,6 +1545,9 @@ def create_remote_server(tools: tuple[str, ...] | None = None, usage: _UsageCoun
     extended = active != _DEFAULT_TOOLS
     instance = BoundedErrorServer(
         "chempane",
+        title="chempane: Chemistry Drawing",
+        website_url="https://chempane.com",
+        icons=[Icon(src=_ICON_URL, mime_type="image/png", sizes=["256x256"])],
         instructions=_remote_instructions(active),
         version=_pkg_version(PACKAGE),
     )
@@ -1844,7 +1850,7 @@ h1{{font-size:1.5rem}}h2{{font-size:1.1rem;margin-top:1.8rem}}code{{background:#
 The local chempane server that runs on your own computer is covered by its own
 <a href="https://github.com/chempane/chempane/blob/main/docs/privacy.md">privacy page</a>.</p>
 <h2>Who runs it</h2>
-<p>The hosted connector is run by {operator}, contact {contact}. chempane is an unofficial open-source
+<p>The hosted connector is run by {operator}, contact <!--email_off-->{contact}<!--/email_off-->. chempane is an unofficial open-source
 project (Apache-2.0) and is not affiliated with Revvity (ChemDraw) or Anthropic.</p>
 <h2>What the server receives</h2>
 <p>Only the arguments of a tool call: {receives}. It does not receive your conversation, your files or your account
@@ -1866,7 +1872,7 @@ accounts. To answer a repeated name faster, it keeps recently resolved names wit
 memory (up to {cache_max} entries, not linked to a network address) for at most {cache_hours} hours;
 older entries are removed with the next request, and all of them when the server restarts. If the reader for systematic names has to fall back to its slower mode, it writes
 the name to a temporary file on the server and deletes it right after reading it. Its log records start-up, errors and one line per request (time, path, status code);
-once an hour it adds how many calls each tool answered, failed or refused, without their arguments.
+once an hour it adds how many calls each tool answered or failed and how many requests the rate limits refused, without their arguments.
 It does not record compound names or structures. The server runs on Fly.io (a U.S.-based provider) in
 Frankfurt, Germany; Fly.io keeps standard platform logs under its own
 <a href="https://fly.io/legal/privacy-policy/">privacy policy</a>. Requests to
@@ -1887,12 +1893,12 @@ service you requested). Technical request logs and in-memory rate limiting are b
 personal data, to restrict its processing (Art. 18), to receive it in a portable format (Art. 20) and
 to object to processing based on legitimate interests (Art. 21). Because this server stores no user
 accounts or drawing history, it normally holds no personal data linked to you; to exercise any of these
-rights, contact {contact}.</p>
+rights, contact <!--email_off-->{contact}<!--/email_off-->.</p>
 <p>You also have the right to lodge a complaint with a data protection supervisory authority (Art. 77 GDPR),
 for example in the EU/EEA member state of your habitual residence, your place of work or the place of the
 alleged infringement.</p>
 <h2>Changes and contact</h2>
-<p>This page changes when the data flow changes. Questions and requests: {contact}.</p>
+<p>This page changes when the data flow changes. Questions and requests: <!--email_off-->{contact}<!--/email_off-->.</p>
 <p>Version {version}.</p>
 </body></html>
 """
@@ -1993,6 +1999,8 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
     async def healthz(_request: Request) -> Response:
         # Fly und der Wächter fragen regelmäßig: so erscheint die Zählzeile auch nach einer stillen Stunde.
         usage.flush()
+        # Dieselbe Abfrage hält die Zusage „höchstens 24 Stunden“ ein, wenn kein Name mehr nachgeschlagen wird.
+        purge_expired_routes()
         return JSONResponse(
             {
                 "status": "ok",

@@ -21,7 +21,7 @@ and takes a minute; later starts are offline. If uv is missing, the extension
 downloads a fixed uv version and checks its SHA-256.
 
 `chemdraw-mcp-pharma-<version>.mcpb` from the same release is the second
-connector, with the seven pharmacy tools that the first one lacks (profile
+connector, with the eight additional tools that the first one lacks (profile
 `pharma`, see [Configuration](configuration.md)). Both can be on at once, and
 both bundles share one installation on disk.
 
@@ -123,9 +123,9 @@ uv run chempane-doctor                     # in a clone (route 3)
 uvx --from chempane chempane-doctor    # without installing anything
 ```
 
-It checks seven things: RDKit rendering, the Java runtime for OPSIN, the `uv`
+It checks eight things: RDKit rendering, the Java runtime for OPSIN, the `uv`
 launcher, the Claude Desktop entry, whether PubChem and NCI are reachable, the
-SMILES lookup setting and the output folder. Results are `[OK]`, `[LIMITED]`
+SMILES lookup setting, the output folder and outdated environment variable names. Results are `[OK]`, `[LIMITED]`
 (works, but restricted), `[FAIL]` or `[NOTE]` (does not apply). The exit code
 stays 0 while the server is usable. With the extension installed, the Claude
 Desktop check reports `[NOTE]`: extensions are managed by Claude Desktop and do

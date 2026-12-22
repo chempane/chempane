@@ -9,10 +9,11 @@ It is deliberately separate from the local `chempane` stdio server (`chempane.se
 - Exposes `generate_molecule` (marked `readOnlyHint: true`) and the embedded panel resource
   `ui://chem-app/index.html` by default. More tools can be switched on by the operator, see
   [Additional tools](#additional-tools-chempane_remote_tools); without the switch nothing changes.
-- Writes **no files** to disk, exposes no local paths, and never registers the local-only actions
+- Writes **no output files**, exposes no local paths, and never registers the local-only actions
   (`save_png`, `load_panel_part`, `export_anki_deck`, `lookup_molecule_data`). `generate_3d` is
   off by default and can be switched on.
-- Runs stateless HTTP (`stateless_http=True`) with no shared cross-user result cache.
+- Runs stateless HTTP (`stateless_http=True`) with no shared cross-user result cache; only resolved
+  compound names are kept in memory for up to 24 hours (see [data flow](#data-flow-privacy-summary)).
 
 ## Local start
 
@@ -45,7 +46,7 @@ docker run --rm -p 8080:8080 \
 | `CHEMPANE_REMOTE_ALLOWED_ORIGINS` | *(empty)* | Optional allowed `Origin` headers |
 | `CHEMPANE_REMOTE_RATE_LIMIT` | `30` | Max requests per client IP per window (outside the shared networks) |
 | `CHEMPANE_REMOTE_RATE_WINDOW` | `60` | Rate-limit window in seconds |
-| `CHEMPANE_REMOTE_SHARED_RANGES` | `160.79.104.0/21` | Networks that many users share (Claude proxies tool calls through Anthropic's published egress range); counted as one client |
+| `CHEMPANE_REMOTE_SHARED_RANGES` | `160.79.104.0/21,153.61.216.0/21` | Networks that many users share (Claude proxies tool calls through Anthropic's published egress ranges); counted as one client |
 | `CHEMPANE_REMOTE_SHARED_RATE_LIMIT` | `600` | Max requests per window for the shared networks together |
 | `CHEMPANE_REMOTE_DAILY_LIMIT` | `50000` | Max requests to the MCP path per 24 hours, once for the shared networks and once for all other clients; a cost ceiling for hosts without a spending limit (`429 daily_limit_reached`) |
 | `CHEMPANE_REMOTE_MAX_CONCURRENT` | `4` | Max concurrent requests; further ones wait for a free slot |
@@ -194,10 +195,12 @@ with charges and isotope labels.
 2. **Typed SMILES:** Parsed, laid out, analysed for functional groups and rendered to SVG
    entirely in-memory with RDKit inside the container. **No outbound network call** is made.
 3. **Compound names:** Resolved first offline via OPSIN (if Java is available in the image);
-   otherwise only the compound name string is sent to public chemistry lookup services
-   (PubChem, NCI CIR) to obtain a SMILES string.
-4. **Storage & logs:** Stateless request handling — no molecule inputs, structures or user
-   profiles are written to disk or persisted across requests. Logs go to stderr at `INFO`
+   to look a name up or to cross-check that reading, only the compound name is sent to PubChem and
+   the NCI Chemical Identifier Resolver, and to UniProt to recognise proteins and enzymes.
+4. **Storage & logs:** No user profiles and no drawing history. Up to 512 resolved compound names
+   and their structures stay in memory for up to 24 hours; expired entries are removed with the next
+   request, the host's health check included. If OPSIN has to fall back to its slower mode, the name is
+   written to a temporary file and deleted right after reading. Logs go to stderr at `INFO`
    level without logging molecule inputs.
 
 ## Verification

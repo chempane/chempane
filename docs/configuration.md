@@ -20,7 +20,7 @@ you used only that connector, enable `chempane` as well, or set
 `CHEMPANE_PROFILE=full` in an entry of your own. Re-running the installer
 migrates an old `chemdraw-pharma` entry; `chempane-doctor` points it out.
 What the eight extra tools do: [tools.md](tools.md#profiles) and
-[Lab graphics](lab-graphics.md#only-in-the-full-profile).
+[Lab graphics](lab-graphics.md#only-in-the-pharma-and-full-profiles).
 
 Outside Claude Desktop, or in a config you write by hand, the profile is the
 environment variable `CHEMPANE_PROFILE`:
@@ -62,6 +62,7 @@ the server. Both bundles have it.
 |---|---|
 | Drawings, decks, conformers | `~/chempane-output/` (existing `~/ChemDraw-Output/` stays in use; subfolders in [Getting started](getting-started.md#where-the-files-go)) |
 | Server log | `~/chempane-output/server.log`, rotated at 1 MB, two older files kept |
+| Parts of large results | `~/Library/Caches/chempane/panel-parts/` on macOS, `~/.cache/chempane/panel-parts/` (or under `$XDG_CACHE_HOME`) elsewhere; the 200 most recently used files |
 | Extension installation | `~/.local/share/chemdraw-mcp-bundle/` (or under `$XDG_DATA_HOME`), one `env-<version>` folder per version; a version not started for 30 days is removed |
 | Claude Desktop config (routes 2 and 3) | macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`; Linux: `~/.config/Claude/claude_desktop_config.json`; a `.bak` copy is written before the first change |
 

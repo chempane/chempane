@@ -24,7 +24,8 @@ For a failed `registry` job, rerun that job after fixing its cause; do not repub
 ## Release-Reihenfolge im Ganzen
 
 1. Version in `pyproject.toml` **und** `server.json` (Top-Level *und*
-   `packages[0].version`) ziehen, CHANGELOG ergänzen (`[Unreleased]` in den
+   `packages[0].version`) ziehen, dazu `plugins/chempane/.claude-plugin/plugin.json` und
+   `huelle/chemdraw-mcp/pyproject.toml` (`version` und `chempane>=X.Y.Z`), CHANGELOG ergänzen (`[Unreleased]` in den
    datierten Abschnitt `## [X.Y.Z] — JJJJ-MM-TT` verschieben), committen, pushen.
    Vorab lokal: `uv run python scripts/release_check.py --tag vX.Y.Z` — derselbe
    Check läuft als Job `check` in `publish.yml` und hält den Release bei einem

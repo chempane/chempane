@@ -100,10 +100,10 @@ uv run chempane-doctor                     # in a clone
 uvx --from chempane chempane-doctor    # without installing anything
 ```
 
-It checks the seven things that make the server look dead in the chat or
+It checks the eight things that make the server look dead in the chat or
 explain what it sends — RDKit rendering, the Java/OPSIN runtime, the `uv` path,
-the Claude Desktop entry, the name databases, the SMILES lookup setting and the
-output directory — and prints the command that fixes
+the Claude Desktop entry, the name databases, the SMILES lookup setting, the
+output directory and outdated environment variable names — and prints the command that fixes
 each problem. Results are `[OK]`, `[LIMITED]` (works, but restricted), `[FAIL]`
 or `[NOTE]` (does not apply). The exit code stays 0 while the server is usable.
 With the extension installed, the Claude Desktop check reports `[NOTE]`:

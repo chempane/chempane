@@ -59,6 +59,13 @@ With it on, a structure whose InChIKey PubChem does not know is posted to
 PubChem as SMILES, and `lookup` passes a typed SMILES as written to PubChem,
 ChEBI, UniProt or KEGG. Leave it off for unpublished structures.
 
+## Large results on disk
+
+When a result is too large for one message, the server keeps the held-back part (drawings and atom lists) as a
+JSON file on your computer, so that a reopened chat can load it again: `~/Library/Caches/chempane/panel-parts/`
+on macOS, `~/.cache/chempane/panel-parts/` (or under `$XDG_CACHE_HOME`) elsewhere. It keeps the 200 most recently
+used files; you can delete the folder at any time.
+
 ## Logs
 
 The server keeps `~/chempane-output/server.log` on your computer, rotated at
