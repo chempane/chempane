@@ -460,6 +460,14 @@ def _curve_hits(curve, box) -> bool:
     return Path(curve).intersects_bbox(inner, filled=False)
 
 
+def _curve_height(curve, x: float) -> float:
+    """Höhe des Kurvenzugs (px) an der Stelle x (px)."""
+    import numpy as np
+
+    ordered = curve[np.argsort(curve[:, 0])]
+    return float(np.interp(x, ordered[:, 0], ordered[:, 1]))
+
+
 def _spread_overlapping_labels(fig: Figure, ax, placed: list) -> None:
     """Labels, die sich wirklich überschneiden, als Reihe mit Führungslinien (E17).
 
@@ -567,6 +575,10 @@ def _spread_overlapping_labels(fig: Figure, ax, placed: list) -> None:
                 if i in leaders:
                     leaders[i].remove()
                 ax_, ay_ = anchor[i]
+                if curve is not None:
+                    # Auf die gezeichnete Summenkurve, nicht auf die Einzelbande:
+                    # an einer Schulter liegt die Kurve deutlich höher.
+                    ay_ = _curve_height(curve, ax_)
                 columns[i] = (ax_, ay_, top - LEADER_ARM_PX)
                 pts = to_data.transform([
                     (ax_, ay_ + 2),

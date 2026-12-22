@@ -505,6 +505,27 @@ def test_curve_does_not_run_through_a_label(case):
     assert _label_overlaps(spectrum_type, peaks) == (0, True)
 
 
+@pytest.mark.parametrize("shoulder", [255, 260, 275])
+def test_leader_ends_on_the_drawn_curve_of_overlapping_bands(shoulder):
+    """Codex-Review zu W1: die Linie endete auf der Einzelbande (0,254), die
+    gezeichnete Summenkurve liegt an der Schulter 255 nm bei 0,499."""
+    import numpy as np
+
+    from chempane.spectrum import _build_figure
+
+    fig = _build_figure("uv_vis", [
+        {"position": 230, "intensity": 1, "width": 15, "label": "E band"},
+        {"position": shoulder, "intensity": 0.25, "width": 10, "label": "B band (shoulder)"},
+    ], "", (10, 6.5))
+    ax = fig.axes[0]
+    curve = ax.transData.transform(ax.lines[0].get_xydata())
+    curve = curve[np.argsort(curve[:, 0])]
+    leaders = [ax.transData.transform(line.get_xydata())[0] for line in ax.lines[1:]]
+    assert leaders
+    for x, y in leaders:
+        assert 0 <= y - np.interp(x, curve[:, 0], curve[:, 1]) <= 3
+
+
 # --- Formeln und Titel (Befunde 22.11.2026: Paracetamol-¹H-NMR, Chinin-Fluoreszenz) ---
 
 
