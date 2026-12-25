@@ -23,7 +23,8 @@ from rdkit import Chem
 IR_MIN = 400
 IR_MAX = 4000
 
-# Kuratierte Bandentabelle. Reihenfolge egal — sortiert wird nach Lage.
+# Kuratierte Bandentabelle. Sortiert wird nach Lage; die Reihenfolge entscheidet
+# nur bei Gleichstand.
 # Jede Zeile: SMARTS, Gruppenname, Bereich, Intensität, Bandenform, Hinweis.
 # Die Bereiche folgen den gängigen Lehrbuchtabellen (Hesse/Meier/Zeeh).
 # Ester: Carbonyl-C ohne Stickstoff (sonst Carbamat), Alkoxy-C kein Carbonyl
@@ -106,24 +107,6 @@ _IR_TABLE: list[dict] = [
         "intensity": "strong",
         "shape": "sharp",
         "hint": "Lowest of all carbonyls — the nitrogen lone pair weakens the C=O.",
-    },
-    {
-        "smarts": _URACIL_RING,
-        "group": "C=O (uracil / xanthine ring, upper band)",
-        "low": 1695,
-        "high": 1735,
-        "intensity": "strong",
-        "shape": "sharp",
-        "hint": "The two ring C=O groups couple and give a pair — this one and the band near 1660.",
-    },
-    {
-        "smarts": _URACIL_RING,
-        "group": "C=O (uracil / xanthine ring, lower band)",
-        "low": 1645,
-        "high": 1675,
-        "intensity": "strong",
-        "shape": "sharp",
-        "hint": "",
     },
     {
         "smarts": "[NX3;H1,H2][CX3]=[OX1]",
@@ -307,6 +290,26 @@ _IR_TABLE: list[dict] = [
         "intensity": "weak",
         "shape": "sharp",
         "hint": "Weak, but nothing else sits there.",
+    },
+    # Am Ende: Bei gleich mittiger Lage nennt assign_wavenumber die frühere Zeile
+    # zuerst, hier also Keton und Amid vor dem selteneren Uracil-Ring.
+    {
+        "smarts": _URACIL_RING,
+        "group": "C=O (uracil / xanthine ring, upper band)",
+        "low": 1695,
+        "high": 1735,
+        "intensity": "strong",
+        "shape": "sharp",
+        "hint": "The two ring C=O groups couple and give a pair — this one and the band near 1660.",
+    },
+    {
+        "smarts": _URACIL_RING,
+        "group": "C=O (uracil / xanthine ring, lower band)",
+        "low": 1645,
+        "high": 1675,
+        "intensity": "strong",
+        "shape": "sharp",
+        "hint": "",
     },
 ]
 

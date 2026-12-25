@@ -243,3 +243,8 @@ def test_xanthines_and_uracils_show_both_ring_carbonyl_bands(smiles, upper, lowe
 def test_ring_carbonyl_bands_stay_out_of_other_structures(smiles, carbonyls):
     groups = {b["group"] for b in expected_ir_bands(smiles)}
     assert {g for g in groups if "C=O" in g} == carbonyls
+
+
+def test_ring_carbonyl_does_not_outrank_the_ketone_at_1715():
+    """Bei gleich mittiger Lage steht die häufigere Gruppe vorn."""
+    assert assign_wavenumber(1715)[0]["group"] == "C=O (ketone)"
