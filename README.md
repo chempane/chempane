@@ -299,6 +299,9 @@ typed SMILES or InChI to PubChem, ChEBI, UniProt or KEGG. Details:
 
 Apache-2.0, see [LICENSE](https://github.com/chempane/chempane/blob/main/LICENSE). Copyright 2026 jurimaxam-dotcom.
 
+Ring lactam IR ranges use individual experimental facts from the papers cited in
+`chempane/spectro.py`. No spectra, tables or figures are reproduced.
+
 The server builds on and asks:
 
 - [RDKit](https://www.rdkit.org/) (BSD-3-Clause) for parsing, layout, rendering and 3D conformers.

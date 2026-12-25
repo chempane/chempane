@@ -4127,10 +4127,11 @@ def _spectrum_prediction(topic, structure="", wavenumber=0.0, resolve_fn=None) -
         if hints:
             lines.append("\n## What to look at first")
             lines.extend(f"- **{b['group']}** — {b['hint']}" for b in hints)
-        lines.append(
-            "\nRanges are typical values; conjugation lowers a C=O by roughly "
-            "20–30 cm⁻¹, a small ring raises it."
-        )
+        if any("C=O" in b["group"] for b in bands):
+            lines.append(
+                "\nRanges are typical values; conjugation lowers a C=O by roughly "
+                "20–30 cm⁻¹, a small ring raises it."
+            )
         return "\n".join(lines)
 
     if topic == "assign_wavenumber":

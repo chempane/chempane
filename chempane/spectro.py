@@ -41,7 +41,6 @@ _ESTER = "[CX3;!$(C-[#7])](=O)[OX2][#6;!$([CX3]=O)]"
 #   1714 und 1734 / 1645 und 1661, beide aufgespalten; Thymin 1729/1671.
 # * Festes Koffein 1699/1659 (doi:10.3390/pharmaceutics13111836, Tabelle 6; die
 #   Arbeit ordnet 1699 abweichend C=N zu, hier zählt nur die Lage).
-# Einfache Ringlactame (2-Pyridon, Cytosin) bleiben draußen: keine belegte Lage.
 _URACIL_RING = "O=c1[nX3]c(=O)[nX3]cc1"
 
 _IR_TABLE: list[dict] = [
@@ -312,6 +311,36 @@ _IR_TABLE: list[dict] = [
         "hint": "",
     },
 ]
+
+# Konjugierte Monooxo-Sechsringe einschließlich des vinylogen 4-Chinolons.
+# Klassenbereiche aus beobachteten Lagen (cm⁻¹), nach außen gerundet.
+# 2-Pyridon: C=O 1643 in D₂O (doi:10.1021/jz301706a, Abb. 1A, A1),
+# NH-Maxima 2840/2960/3065 fest (doi:10.1248/cpb.7.407, Tab. I, Nr. 1).
+# Cytosin: C=O-Multiplett um 1720, N1H 3471, Ar-Matrix
+# (doi:10.1021/ja00233a006, Abb. 1 und Tab. III).
+# Guanin: C=O mit NH₂-Deformation 1672/1697, N1H 2846, wasserfrei
+# (doi:10.1155/2012/168286, Tab. 2). Nicht das NH des Fünfrings.
+# Eigene Zuordnung C=O / NH aus den IR-Peaklisten:
+# Chinazolin-4(3H)-on 1664/3202 in CHCl₃ (doi:10.3390/molecules23112925, 6e),
+# 4-Chinolon 1640/3240 in KBr (doi:10.1016/j.tetlet.2011.12.024, 5a).
+# Kein zweites Carbonyl am Ring zulassen (gekoppelte Uracil-Banden oben).
+for _ring in ("Ncccc", "Ncccn", "Ncncc", "ccNcc"):
+    _monooxo = "O=c1" + _ring.replace("c", "[c;!$(c=O)]") + "1"
+    _IR_TABLE.extend([
+        {
+            "smarts": _monooxo.replace("N", "[nX3]"),
+            "group": "C=O (conjugated ring lactam)",
+            "low": 1640, "high": 1720, "intensity": "strong", "shape": "variable",
+            "hint": "This range includes conjugation. Ring modes can mix with the carbonyl stretch.",
+        },
+        {
+            "smarts": _monooxo.replace("N", "[nH]"),
+            "group": "N–H (ring lactam)",
+            "low": 2840, "high": 3475, "intensity": "variable", "shape": "variable",
+            "hint": "Hydrogen bonding lowers and broadens this stretch. Free N–H lies near the upper end.",
+        },
+    ])
+
 
 # Ergänzung 06.11.2026: nur mit abgerufener Lehrbuch-Bandentabelle.
 # LibreTexts/York: Halogene, Azid und Sulfonamid; NIU: Imin/Oxim;

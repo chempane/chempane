@@ -248,3 +248,20 @@ def test_ring_carbonyl_bands_stay_out_of_other_structures(smiles, carbonyls):
 def test_ring_carbonyl_does_not_outrank_the_ketone_at_1715():
     """Bei gleich mittiger Lage steht die häufigere Gruppe vorn."""
     assert assign_wavenumber(1715)[0]["group"] == "C=O (ketone)"
+
+
+@pytest.mark.parametrize("smiles", [
+    "O=c1cccc[nH]1", "Nc1cc[nH]c(=O)n1", "Nc1nc2[nH]cnc2c(=O)[nH]1",
+    "O=c1[nH]cnc2ccccc12", "O=c1cc[nH]c2ccccc12", "Cn1ccccc1=O",
+])
+def test_conjugated_ring_carbonyl_and_only_actual_ring_nh(smiles):
+    bands = expected_ir_bands(smiles)
+    assert len([b for b in bands if "C=O" in b["group"]]) == 1
+    assert any("N–H (ring" in b["group"] for b in bands) == ("[nH]" in smiles)
+
+
+@pytest.mark.parametrize("smiles", ["n1ccccc1", "COc1ccccn1", "Oc1ccccc1"])
+def test_no_carbonyl_or_carbonyl_note(smiles):
+    from chempane.server import predict_spectrum
+
+    assert "C=O" not in predict_spectrum(topic="ir_bands", structure=smiles)
