@@ -16,6 +16,8 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Repeated oral dosing: `generate_pk_curve` and `calculate_pharmacokinetics` label Cmax, tmax and AUC as single-dose values
+  and add Cmax,ss, tmax,ss and Cmin,ss; the calculator no longer ignores the dosing interval for `oral`.
 - `predict_spectrum` lists the two ring C=O bands of caffeine, theophylline, uracil and related compounds.
 - Spectra: a peak label that the curve runs through moves above the curve and points to its peak with a thin line.
 - The hosted connector removes resolved names after 24 hours even when nobody looks up another name.
