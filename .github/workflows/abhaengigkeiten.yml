@@ -70,6 +70,7 @@ jobs:
           echo "Einzuordnen: $anzahl"
 
       - name: Claude ordnet ein
+        id: claude
         if: steps.vor.outputs.anzahl != '0'
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1
         with:
@@ -98,6 +99,17 @@ jobs:
             --max-turns 30
             --permission-mode default
             --allowedTools "Read,Grep,Glob,Write"
+
+      # Die Action verschweigt den Grund („result is_error:true“). Nur Statuscode und Fehlerklasse zeigen, nie
+      # den Text der Antwort: das Protokoll ist öffentlich. 401/403 = Zugang (Geheimnis) prüfen, 429 = Kontingent.
+      - name: Fehlerklasse des Claude-Laufs zeigen
+        if: failure() && steps.claude.outcome == 'failure'
+        run: |
+          datei="$RUNNER_TEMP/claude-execution-output.json"
+          if [ ! -s "$datei" ]; then echo "::error::Claude-Lauf ohne Ausgabedatei."; exit 0; fi
+          jq -r '([.[] | select(.type == "assistant") | .error // empty] | last // "unbekannt") as $klasse
+            | [.[] | select(.type == "result")] | last
+            | "::error::Claude-Lauf gescheitert: Klasse \($klasse), HTTP-Status \(.api_error_status // "keiner"), Ende \(.terminal_reason // "unbekannt")"' "$datei"
 
       - name: Ergebnis für den zweiten Job packen
         if: steps.vor.outputs.anzahl != '0'
