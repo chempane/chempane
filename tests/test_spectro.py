@@ -213,9 +213,11 @@ _RING_DICARBONYL = {
         ("Cn1cnc2c1c(=O)n(C)c(=O)[nH]2", 1719, 1672),
         # NIST WebBook, KBr
         ("O=c1cc[nH]c(=O)[nH]1", 1714, 1661),
+        ("O=c1cc[nH]c(=O)[nH]1", 1734, 1645),  # beide Banden sind im KBr aufgespalten
         ("Cc1c[nH]c(=O)[nH]c1=O", 1729, 1671),
     ],
-    ids=["koffein", "koffein-kekule", "theophyllin", "paraxanthin", "uracil", "thymin"],
+    ids=["koffein", "koffein-kekule", "theophyllin", "paraxanthin", "uracil", "uracil-aufspaltung",
+         "thymin"],
 )
 def test_xanthines_and_uracils_show_both_ring_carbonyl_bands(smiles, upper, lower):
     """RDKit nimmt den Ring als aromatisch wahr; ein SMARTS mit [CX3]

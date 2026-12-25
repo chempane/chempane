@@ -36,8 +36,8 @@ _ESTER = "[CX3;!$(C-[#7])](=O)[OX2][#6;!$([CX3]=O)]"
 # * Hanes et al., J. Chem. Phys. 158 (2023), doi:10.1063/5.0135412, Tabelle I,
 #   in CH3CN, zugeordnet als symmetrische/asymmetrische C=O-Streckschwingung:
 #   Koffein 1707/1663, Paraxanthin 1719/1672, Theophyllin 1710/1666.
-# * NIST WebBook, KBr, aus den JCAMP-Daten abgelesen: Uracil 1714/1661,
-#   Thymin 1729/1671.
+# * NIST WebBook, KBr, aus den JCAMP-Daten abgelesen: Uracil (1,2 mg)
+#   1714 und 1734 / 1645 und 1661, beide aufgespalten; Thymin 1729/1671.
 # * Festes Koffein 1699/1659 (doi:10.3390/pharmaceutics13111836, Tabelle 6; die
 #   Arbeit ordnet 1699 abweichend C=N zu, hier zählt nur die Lage).
 # Einfache Ringlactame (2-Pyridon, Cytosin) bleiben draußen: keine belegte Lage.
@@ -111,15 +111,15 @@ _IR_TABLE: list[dict] = [
         "smarts": _URACIL_RING,
         "group": "C=O (uracil / xanthine ring, upper band)",
         "low": 1695,
-        "high": 1730,
+        "high": 1735,
         "intensity": "strong",
         "shape": "sharp",
-        "hint": "The two ring C=O groups couple and give a pair — this one and the band near 1665.",
+        "hint": "The two ring C=O groups couple and give a pair — this one and the band near 1660.",
     },
     {
         "smarts": _URACIL_RING,
         "group": "C=O (uracil / xanthine ring, lower band)",
-        "low": 1655,
+        "low": 1645,
         "high": 1675,
         "intensity": "strong",
         "shape": "sharp",
