@@ -276,3 +276,24 @@ def test_highlight_bei_einem_protein_wird_abgelehnt(server, monkeypatch):
     monkeypatch.setattr(server, "resolve", protein)
     with pytest.raises(ValueError, match="not available for proteins"):
         server.generate_molecule("lysozyme", highlight="ester")
+
+
+def test_alkene_highlight_in_oseltamivir_carboxylate(server):
+    smiles = "CCC(CC)O[C@@H]1C=C(C[C@H](N)[C@H]1NC(C)=O)C(=O)[O-]"
+    result = server.generate_molecule(smiles, highlight="Alkene")
+    assert result.highlight.atomIndices == [7, 8]
+    assert result.highlight.count == 1
+    assert any(g.name == "Alkene (carbonyl-conjugated)" for g in result.functionalGroups)
+
+
+def test_alkenes_exclude_aromatic_bonds_and_keep_shared_atoms():
+    from chempane.svg_renderer import extract_functional_groups
+
+    def alkenes(smiles):
+        return {g["name"]: g["count"] for g in extract_functional_groups(Chem.MolFromSmiles(smiles))
+                if g["name"].startswith("Alkene")}
+
+    assert alkenes("ClC=CCl") == {"Alkene": 1}
+    assert alkenes("C=CCC=CC(=O)O") == {"Alkene": 1, "Alkene (carbonyl-conjugated)": 1}
+    assert not alkenes("c1ccccc1")
+    assert not alkenes("c1ccc2ccccc2c1")

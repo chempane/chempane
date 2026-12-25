@@ -274,6 +274,10 @@ _FUNCTIONAL_GROUPS: list[tuple[str, str, str]] = [
     # --- Other ---
     ("Halogenid", "[#6][F,Cl,Br,I]", "#f4d03f"),
     ("Phosphat", "P(=O)([OH])([OH])", "#e67e22"),
+    # Nur die beiden C-Atome markieren. Die rekursive Abfrage prüft
+    # C=C–C=O in beiden Richtungen, ohne das Carbonyl mit einzufärben.
+    ("Alkene (carbonyl-conjugated)", "[CX3]=[CX3;$(C-C=O)]", "#2980b9"),
+    ("Alkene", "[CX3;!$(C-C=O)]=[CX3;!$(C-C=O)]", "#2980b9"),
 ]
 
 # Englische Anzeigenamen der Gruppen, wie die Chips des Panels sie zeigen
@@ -299,6 +303,8 @@ GROUP_NAMES_EN: dict[str, str] = {
     "Thiol": "Thiol",
     "Halogenid": "Halide",
     "Phosphat": "Phosphate",
+    "Alkene": "Alkene",
+    "Alkene (carbonyl-conjugated)": "Alkene (carbonyl-conjugated)",
     "Aromat": "Aromatic ring",
 }
 
@@ -322,7 +328,9 @@ def extract_functional_groups(mol: Chem.Mol) -> list[dict]:
         # Gezaehlt werden Treffer, nicht Atome: "Ester 2" heisst zwei
         # Estergruppen. Treffer, deren Atome schon einer frueheren (spezielleren)
         # Gruppe gehoeren, zaehlen nicht mit — der Ether im Ester ist keiner.
-        kept = [m for m in matches if any(i not in seen_atoms for i in m)]
+        # Beim Alken ist die Bindung entscheidend, auch wenn beide C
+        # schon zu anderen Gruppen gehören (z. B. ClC=CCl).
+        kept = [m for m in matches if name.startswith("Alkene") or any(i not in seen_atoms for i in m)]
         if not kept:
             continue
         atom_indices = sorted({idx for match in kept for idx in match})

@@ -36,6 +36,8 @@ export function groupBonds(atoms, atomIndices) {
 
 // Schluessel = Name aus svg_renderer._FUNCTIONAL_GROUPS (plus "Aromat").
 const GROUPS = {
+  "Alkene": ["Alkene", "C=C"],
+  "Alkene (carbonyl-conjugated)": ["Alkene (carbonyl-conjugated)", "C=C–C=O"],
   "Carbonsäure": ["Carboxylic acid", "–COOH"],
   "Ester": ["Ester", "–COO–"],
   "Keton": ["Ketone", "C–CO–C"],

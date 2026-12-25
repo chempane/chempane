@@ -113,6 +113,18 @@ def find_highlight(mol: Chem.Mol, text: str) -> dict:
     group_key = _group_key(word)
     if group_key is not None:
         found = next((g for g in groups if g["name"] == group_key), None)
+        if group_key == "Alkene":
+            # Der Oberbegriff umfasst auch die konjugierten Doppelbindungen.
+            alkenes = [g for g in groups if g["name"].startswith("Alkene")]
+            if len(alkenes) == 1:
+                found = alkenes[0]
+                group_key = found["name"]
+            elif alkenes:
+                return {
+                    "kind": "group", "label": "Alkene", "group": "",
+                    "atomIndices": sorted({a for g in alkenes for a in g["atomIndices"]}),
+                    "count": sum(g["count"] for g in alkenes), "color": alkenes[0]["color"],
+                }
         label = GROUP_NAMES_EN[group_key]
         if found is None:
             raise ValueError(f"highlight: this molecule has no {label.lower()} group. {_choices(groups)}")
