@@ -30,6 +30,19 @@ IR_MAX = 4000
 # (sonst Anhydrid) — beide meldeten vorher eine Estergruppe, die es nicht gibt.
 _ESTER = "[CX3;!$(C-[#7])](=O)[OX2][#6;!$([CX3]=O)]"
 
+# Uracil-Ring (auch in Xanthinen): RDKit nimmt ihn als aromatisch wahr, seine
+# Carbonyl-C sind also `c` und treffen das aliphatische [CX3] der Amid-Zeile nie.
+# Bandenlagen als Hüllkurve gemessener Werte, auf 5 cm⁻¹ gerundet:
+# * Hanes et al., J. Chem. Phys. 158 (2023), doi:10.1063/5.0135412, Tabelle I,
+#   in CH3CN, zugeordnet als symmetrische/asymmetrische C=O-Streckschwingung:
+#   Koffein 1707/1663, Paraxanthin 1719/1672, Theophyllin 1710/1666.
+# * NIST WebBook, KBr, aus den JCAMP-Daten abgelesen: Uracil 1714/1661,
+#   Thymin 1729/1671.
+# * Festes Koffein 1699/1659 (doi:10.3390/pharmaceutics13111836, Tabelle 6; die
+#   Arbeit ordnet 1699 abweichend C=N zu, hier zählt nur die Lage).
+# Einfache Ringlactame (2-Pyridon, Cytosin) bleiben draußen: keine belegte Lage.
+_URACIL_RING = "O=c1[nX3]c(=O)[nX3]cc1"
+
 _IR_TABLE: list[dict] = [
     {
         "smarts": "[CX3](=O)[OX2H1]",
@@ -93,6 +106,24 @@ _IR_TABLE: list[dict] = [
         "intensity": "strong",
         "shape": "sharp",
         "hint": "Lowest of all carbonyls — the nitrogen lone pair weakens the C=O.",
+    },
+    {
+        "smarts": _URACIL_RING,
+        "group": "C=O (uracil / xanthine ring, upper band)",
+        "low": 1695,
+        "high": 1730,
+        "intensity": "strong",
+        "shape": "sharp",
+        "hint": "The two ring C=O groups couple and give a pair — this one and the band near 1665.",
+    },
+    {
+        "smarts": _URACIL_RING,
+        "group": "C=O (uracil / xanthine ring, lower band)",
+        "low": 1655,
+        "high": 1675,
+        "intensity": "strong",
+        "shape": "sharp",
+        "hint": "",
     },
     {
         "smarts": "[NX3;H1,H2][CX3]=[OX1]",

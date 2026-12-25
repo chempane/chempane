@@ -16,6 +16,7 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `predict_spectrum` lists the two ring C=O bands of caffeine, theophylline, uracil and related compounds.
 - Spectra: a peak label that the curve runs through moves above the curve and points to its peak with a thin line.
 - The hosted connector removes resolved names after 24 hours even when nobody looks up another name.
 - Requests from Anthropic's second published address range share the limit for Claude instead of the one per address.

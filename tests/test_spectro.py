@@ -195,3 +195,49 @@ def test_ir_extensions_do_not_confuse_ions_or_neighbouring_classes(smiles, exclu
 def test_enamine_nh_has_secondary_amine_band_without_claiming_amide_is_amine():
     assert "N–H (secondary amine)" not in {b["group"] for b in expected_ir_bands("CC(=O)NC")}
     assert "N–H (secondary amine)" in {b["group"] for b in expected_ir_bands("C=CNC")}
+
+
+_RING_DICARBONYL = {
+    "C=O (uracil / xanthine ring, upper band)",
+    "C=O (uracil / xanthine ring, lower band)",
+}
+
+
+@pytest.mark.parametrize(
+    "smiles,upper,lower",
+    [
+        # Hanes et al. 2023, Tabelle I (in CH3CN)
+        ("Cn1c(=O)c2c(ncn2C)n(C)c1=O", 1707, 1663),
+        ("CN1C(=O)C2=C(N=CN2C)N(C)C1=O", 1707, 1663),
+        ("Cn1c(=O)c2[nH]cnc2n(C)c1=O", 1710, 1666),
+        ("Cn1cnc2c1c(=O)n(C)c(=O)[nH]2", 1719, 1672),
+        # NIST WebBook, KBr
+        ("O=c1cc[nH]c(=O)[nH]1", 1714, 1661),
+        ("Cc1c[nH]c(=O)[nH]c1=O", 1729, 1671),
+    ],
+    ids=["koffein", "koffein-kekule", "theophyllin", "paraxanthin", "uracil", "thymin"],
+)
+def test_xanthines_and_uracils_show_both_ring_carbonyl_bands(smiles, upper, lower):
+    """RDKit nimmt den Ring als aromatisch wahr; ein SMARTS mit [CX3]
+    (aliphatisch) übersah beide C=O (Befund Koffein, 22.12.2026)."""
+    bands = {b["group"]: b for b in expected_ir_bands(smiles) if "C=O" in b["group"]}
+    assert set(bands) == _RING_DICARBONYL
+    for suffix, measured in (("upper", upper), ("lower", lower)):
+        band = bands[f"C=O (uracil / xanthine ring, {suffix} band)"]
+        assert band["low"] <= measured <= band["high"]
+
+
+@pytest.mark.parametrize(
+    "smiles,carbonyls",
+    [
+        ("c1ncc2[nH]cnc2n1", set()),  # Purin: gleiches Gerüst, kein C=O
+        ("COc1ccnc(OC)n1", set()),  # 2,4-Dimethoxypyrimidin: O am Ring, kein C=O
+        ("c1c[nH]cn1", set()),  # Imidazol
+        ("CC(N)=O", {"C=O (amide, band I)"}),  # Acetamid
+        ("CCC1(CC)C(=O)NC(=O)NC1=O", {"C=O (amide, band I)"}),  # Barbital
+    ],
+    ids=["purin", "dimethoxypyrimidin", "imidazol", "acetamid", "barbital"],
+)
+def test_ring_carbonyl_bands_stay_out_of_other_structures(smiles, carbonyls):
+    groups = {b["group"] for b in expected_ir_bands(smiles)}
+    assert {g for g in groups if "C=O" in g} == carbonyls
