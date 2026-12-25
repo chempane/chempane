@@ -56,3 +56,35 @@ def test_fehlende_angabe_nennt_was_fehlt():
 def test_widerspruch_wird_nicht_still_aufgeloest():
     with pytest.raises(ValueError, match="contradict"):
         pk_tool("half_life", vd_l=70, ke_per_h=0.15, clearance_l_per_h=20)
+
+
+@pytest.mark.parametrize("topic", ["oral", "steady_state"])
+def test_orale_dauergabe_auch_gehostet(topic):
+    from chempane.remote import remote_calculate_pharmacokinetics
+
+    params = dict(dose_mg=40, vd_l=280, half_life_h=4, ka_per_h=1.5, bioavailability=0.25)
+    for calc in (pk_tool, remote_calculate_pharmacokinetics):
+        assert calc("oral", **params) == """# Pharmacokinetics — oral
+
+**Cmax = 0.0269 mg/L at tmax = 1.63 h**
+
+## Parameters
+- Vd = 280 L · ke = 0.173 /h · t½ = ln 2 / ke = 4 h · CL = ke × Vd = 48.5 L/h
+## Working
+- tmax = ln(ka/ke) / (ka − ke) = ln(1.5/0.173) / (1.5 − 0.173) = 1.63 h
+- C(t) = F·D·ka / (Vd·(ka − ke)) · (e^(−ke·t) − e^(−ka·t))
+- Cmax = C(tmax) = 0.0269 mg/L
+- AUC = F·D / CL = 0.25·40 / 48.5 = 0.206 mg·h/L"""
+        out = calc(topic, **params, tau_h=8)
+        assert "Single dose Cmax = 0.0269 mg/L at tmax = 1.63 h" in out
+        assert "Single dose AUC = 0.206 mg·h/L" in out
+        assert "Cmax,ss = 0.0373 mg/L at tmax,ss = 1.41 h · Cmin,ss = 0.0135 mg/L" in out
+        assert "i.v. bolus" not in calc(topic, **{**params, "bioavailability": 1}, tau_h=8)
+
+
+def test_oral_mit_intervall_braucht_ka_und_behaelt_rechenweg():
+    params = dict(dose_mg=40, vd_l=280, half_life_h=4, tau_h=8)
+    with pytest.raises(ValueError, match="ka_per_h"):
+        pk_tool("oral", **params)
+    out = pk_tool("oral", **params, ka_per_h=1.5, time_h=2)
+    assert "tmax = ln(ka/ke)" in out and "C(2 h)" in out

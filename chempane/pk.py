@@ -108,6 +108,30 @@ def cmax(dose: float, f: float, vd: float, ke: float, ka: float) -> float:
     return c_oral(dose, f, vd, ke, ka, tmax(ka, ke))
 
 
+def oral_steady_state(
+    dose: float, f: float, vd: float, ke: float, ka: float, tau: float,
+) -> tuple[float, float, float]:
+    """Zeit seit der Gabe, Spitze und Tal im Fließgleichgewicht bei oraler Gabe."""
+    _positiv(dose=dose, f=f, vd=vd, ke=ke, ka=ka, tau=tau)
+    re = 1 / -math.expm1(-ke * tau)
+    ra = 1 / -math.expm1(-ka * tau)
+    delta = ka - ke
+    if abs(delta) < 1e-7 * max(ka, ke):
+        # Grenzwert der logarithmischen Differenz am Mittelpunkt der beiden Raten.
+        k = (ka + ke) / 2
+        tm = 1 / k - tau * math.exp(-k * tau) / -math.expm1(-k * tau)
+    else:
+        tm = math.log(ka * ra / (ke * re)) / delta
+
+    # Am Maximum gilt ka·Ra·exp(−ka·t) = ke·Re·exp(−ke·t).
+    peak = f * dose / vd * re * math.exp(-ke * tm)
+    # C(0) = C(τ). Re − Ra ohne Subtraktion fast gleicher Faktoren berechnen.
+    gap = abs(delta) * tau
+    factor = -math.expm1(-gap) / gap if gap else 1.0
+    trough = f * dose / vd * ka * tau * re * ra * math.exp(-min(ke, ka) * tau) * factor
+    return tm, peak, trough
+
+
 def auc_inf(dose: float, f: float, cl: float) -> float:
     """AUC von 0 bis ∞: F·D/CL."""
     _positiv(dose=dose, f=f, cl=cl)

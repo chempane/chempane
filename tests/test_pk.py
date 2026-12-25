@@ -155,3 +155,30 @@ def test_dosisverhaeltnis_lehnt_unsinn_ab():
         pk.dose_ratio(antagonist=5, kb=0)
     with pytest.raises(ValueError):
         pk.response(1.0, ec50=0, emax=100, hill=1)
+
+
+@pytest.mark.parametrize("ka", [1.5, 0.12, math.log(2) / 4, math.log(2) / 4 + 1e-12])
+def test_orale_extrema_gegen_summe_von_30_dosen(ka):
+    ke = math.log(2) / 4
+
+    def summe(t):
+        # Unabhängige Einzeldosen, expm1 vermeidet Auslöschung bei ka nahe ke.
+        def einzel(x):
+            if ka == ke:
+                return ka * x * math.exp(-ke * x)
+            return ka * math.exp(-ke * x) * (-math.expm1((ke - ka) * x)) / (ka - ke)
+
+        return 40 * 0.25 / 280 * sum(einzel(t + i * 8) for i in range(30))
+
+    tmax, peak, trough = pk.oral_steady_state(40, 0.25, 280, ke, ka, 8)
+    # Maximum im Intervall numerisch suchen, ohne die Ableitung zu verwenden.
+    lo, hi = 0.0, 8.0
+    for _ in range(50):
+        a, b = (2 * lo + hi) / 3, (lo + 2 * hi) / 3
+        if summe(a) < summe(b):
+            lo = a
+        else:
+            hi = b
+    assert tmax == pytest.approx((lo + hi) / 2, rel=1e-6)
+    assert peak == pytest.approx(summe(lo), rel=1e-8)
+    assert trough == pytest.approx(summe(8), rel=1e-8)

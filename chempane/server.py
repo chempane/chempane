@@ -2526,6 +2526,23 @@ def generate_pk_curve(
     return payload
 
 
+def _oral_pk_notes(dose, f, vd, ke, cl, ka, tau):
+    from chempane import pk
+
+    label = "Single dose " if tau is not None else ""
+    single = (
+        f"{label}Cmax = {_g3(pk.cmax(dose, f, vd, ke, ka))} mg/L at tmax = "
+        f"{_g3(pk.tmax(ka, ke))} h · {label}AUC = {_g3(pk.auc_inf(dose, f, cl))} mg·h/L"
+    )
+    if tau is None:
+        return [single]
+    tm, peak, trough = pk.oral_steady_state(dose, f, vd, ke, ka, tau)
+    return [
+        single,
+        f"Cmax,ss = {_g3(peak)} mg/L at tmax,ss = {_g3(tm)} h · Cmin,ss = {_g3(trough)} mg/L",
+    ]
+
+
 def _pk_figure(dose_mg, vd_l, ke_per_h, half_life_h, clearance_l_per_h, ka_per_h,
                bioavailability, tau_h, mec_mg_per_l, mtc_mg_per_l, drug):
     """Panel, Zeichenargumente und unverändertes Datei-SVG (geteilt mit chempane.remote)."""
@@ -2556,10 +2573,7 @@ def _pk_figure(dose_mg, vd_l, ke_per_h, half_life_h, clearance_l_per_h, ka_per_h
     notes = [f"t½ = {_g3(t_half)} h · CL = {_g3(cl)} L/h · Vd = {_g3(vd)} L"]
     f_eff = bioavailability if ka_per_h else 1.0
     if ka_per_h:
-        notes.append(
-            f"Cmax = {_g3(pk.cmax(dose_mg, bioavailability, vd, ke, ka_per_h))} mg/L at tmax = "
-            f"{_g3(pk.tmax(ka_per_h, ke))} h · AUC = {_g3(pk.auc_inf(dose_mg, bioavailability, cl))} mg·h/L"
-        )
+        notes.extend(_oral_pk_notes(dose_mg, f_eff, vd, ke, cl, ka_per_h, tau_h))
     else:
         notes.append(f"C0 = {_g3(dose_mg / vd)} mg/L · AUC = {_g3(pk.auc_inf(dose_mg, 1.0, cl))} mg·h/L")
     if tau_h:
@@ -3944,7 +3958,7 @@ def calculate_pharmacokinetics(
         ]
         if time_h is not None:
             lines.append(f"- C({g(time_h)} h) = {g(pk.c_iv(dose, vd, ke, time_h))} mg/L")
-    elif topic == "oral":
+    elif topic == "oral" and tau_h is None:
         dose = need("dose_mg", dose_mg)
         ka = need("ka_per_h", ka_per_h)
         tm = pk.tmax(ka, ke)
@@ -3961,7 +3975,7 @@ def calculate_pharmacokinetics(
             lines.append(f"- C({g(time_h)} h) = {g(pk.c_oral(dose, f, vd, ke, ka, time_h))} mg/L")
         if ka <= ke * 1.0000001:
             notes.append("ka ≤ ke is the flip-flop case: the slow step is absorption, so the terminal slope shows ka, not ke.")
-    elif topic == "steady_state":
+    elif topic in ("oral", "steady_state"):
         dose = need("dose_mg", dose_mg)
         tau = need("tau_h", tau_h)
         rr = pk.accumulation(ke, tau)
@@ -3974,7 +3988,41 @@ def calculate_pharmacokinetics(
             f"- Css,av = F·D / (CL·τ) = {g(f)}·{g(dose)} / ({g(cl)}·{g(tau)}) = {g(avg)} mg/L",
             f"- 90 % of steady state after −ln(0.1) / ke = {g(t90)} h (≈ 3.3 half-lives)",
         ]
-        if f == 1.0:
+        if topic == "oral" or ka_per_h is not None:
+            ka = need("ka_per_h", ka_per_h)
+            single, steady = _oral_pk_notes(dose, f, vd, ke, cl, ka, tau)
+            lines += [
+                "## Single dose",
+                f"- F = {g(f)} · D = {g(dose)} mg · ka = {g(ka)} /h",
+                f"- {single}",
+                "- AUC = F·D / CL",
+            ]
+            if ka == ke:
+                lines += ["- tmax = 1/ke", "- Cmax = F·D·ka·tmax·e^(−ke·tmax) / Vd"]
+            else:
+                lines += [
+                    "- tmax = ln(ka/ke) / (ka − ke)",
+                    "- Cmax = F·D·ka / (Vd·(ka − ke)) · (e^(−ke·tmax) − e^(−ka·tmax))",
+                ]
+            if time_h is not None and topic == "oral":
+                lines.append(f"- C({g(time_h)} h) = {g(pk.c_oral(dose, f, vd, ke, ka, time_h))} mg/L")
+            lines += [
+                f"## Oral steady state every {g(tau)} h",
+                f"- {steady}",
+                "- Re = 1 / (1 − e^(−ke·τ)), Ra = 1 / (1 − e^(−ka·τ))",
+            ]
+            if ka == ke:
+                lines += [
+                    "- tmax,ss = 1/ke − τ·Re·e^(−ke·τ)",
+                    "- Cmin,ss = F·D·ke·τ·Re²·e^(−ke·τ) / Vd",
+                ]
+            else:
+                lines += [
+                    "- tmax,ss = ln(ka·Ra / (ke·Re)) / (ka − ke)",
+                    "- Cmin,ss = F·D·ka·(Re − Ra) / (Vd·(ka − ke))",
+                ]
+            lines.append("- Cmax,ss = F·D·Re·e^(−ke·tmax,ss) / Vd")
+        elif f == 1.0:
             lines.append(
                 f"- i.v. bolus every τ: peak {g(pk.css_max_iv(dose, vd, ke, tau))} mg/L, "
                 f"trough {g(pk.css_min_iv(dose, vd, ke, tau))} mg/L"

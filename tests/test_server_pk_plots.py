@@ -115,3 +115,19 @@ def test_dose_response_ohne_namen_ueberschreibt_nicht(tmp_path, monkeypatch):
     b = generate_dose_response(ec50=10, antagonist_concentration=20, antagonist_kb=10)
     c = generate_dose_response(ec50=50)
     assert len({a.files["png"], b.files["png"], c.files["png"]}) == 3
+
+
+def test_orale_gaben_trennen_einzeldosis_und_dauergabe(tmp_path, monkeypatch):
+    from chempane.remote import remote_generate_pk_curve
+
+    monkeypatch.setattr("chempane.server.PLOT_DIR", tmp_path)
+    params = dict(dose_mg=40, vd_l=280, half_life_h=4, ka_per_h=1.5, bioavailability=0.25)
+    single = [
+        "t½ = 4 h · CL = 48.5 L/h · Vd = 280 L",
+        "Cmax = 0.0269 mg/L at tmax = 1.63 h · AUC = 0.206 mg·h/L",
+    ]
+    for plot in (generate_pk_curve, remote_generate_pk_curve):
+        assert plot(**params).notes == single
+        notes = plot(**params, tau_h=8).notes
+        assert "Single dose Cmax = 0.0269 mg/L at tmax = 1.63 h · Single dose AUC = 0.206 mg·h/L" in notes
+        assert "Cmax,ss = 0.0373 mg/L at tmax,ss = 1.41 h · Cmin,ss = 0.0135 mg/L" in notes
