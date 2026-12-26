@@ -310,6 +310,36 @@ _IR_TABLE: list[dict] = [
         "shape": "sharp",
         "hint": "",
     },
+    # Imidazol, fest: breite NH···N-Absorption mit Feinstruktur
+    # (doi:10.1016/0022-2860(80)85114-3). NIST WebBook, Coblentz 06436,
+    # Split Mull: Transmissionsminima u. a. 2616, 2707, 2788 und 3020.
+    # Theophyllin N7–H 3120 (El-Habeeb & Refat, Bull. Chem. Soc. Ethiop.,
+    # 2024, S. 728, AJOL 266835). Gemeinsamer Bereich nach außen gerundet.
+    {
+        "smarts": "[nH+0]1c[nX2+0]cc1",
+        "group": "N–H (imidazole ring)",
+        "low": 2600, "high": 3150, "intensity": "variable", "shape": "broad",
+        "hint": (
+            "Hydrogen bonding in solids can broaden this stretch across the C–H region. "
+            "For example, theophylline shows an N7–H band near 3120 cm⁻¹."
+        ),
+    },
+    # Theobromin: NH zwischen beiden Carbonylgruppen des Xanthins.
+    # FTIR-ATR 3114 und 3150 (PMC8401494, Abb. 2 und Begleittext).
+    {
+        "smarts": "O=c1[nH+0]c(=O)[nX3]c2ncnc12",
+        "group": "N–H (xanthine imide)",
+        "low": 3110, "high": 3150, "intensity": "variable", "shape": "variable",
+        "hint": "This N–H lies between the two carbonyl groups. Its stretch may split.",
+    },
+    # Pyrrol flüssig 3400 (JACS 64, 1942, S. 1544), Indol 3401
+    # (PMC8246705, Abb. 8), verdünnt in CCl4 3491 (S1386142503002063).
+    {
+        "smarts": "[nH+0]1cccc1",
+        "group": "N–H (pyrrole ring)",
+        "low": 3400, "high": 3500, "intensity": "variable", "shape": "variable",
+        "hint": "Hydrogen bonding shifts this band lower and can broaden it.",
+    },
 ]
 
 # Konjugierte Monooxo-Sechsringe einschließlich des vinylogen 4-Chinolons.

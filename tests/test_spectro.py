@@ -278,3 +278,38 @@ def test_ring_lactam_ranges_cover_condensed_phase_only():
 @pytest.mark.parametrize("wavenumber", [1715, 3300])
 def test_ring_lactam_does_not_claim_ketone_or_free_nh_positions(wavenumber):
     assert all("ring lactam" not in h["group"] for h in assign_wavenumber(wavenumber))
+
+
+@pytest.mark.parametrize(
+    "smiles,blocked,ring,peak",
+    [
+        ("Cn1c(=O)c2[nH]cnc2n(C)c1=O", "Cn1c(=O)c2n(C)cnc2n(C)c1=O", "imidazole", 3120),
+        ("Cn1cnc2c1c(=O)[nH]c(=O)n2C", "Cn1cnc2c1c(=O)n(C)c(=O)n2C", "imide", 3114),
+        ("c1cnc[nH]1", "c1cncn1C", "imidazole", 2616),
+        ("c1cc[nH]c1", "c1ccn(C)c1", "pyrrole", 3400),
+        ("c1ccc2[nH]ccc2c1", "c1ccc2n(C)ccc2c1", "pyrrole", 3401),
+    ],
+    ids=["theophyllin", "theobromin", "imidazol", "pyrrol", "indol"],
+)
+def test_ring_nh_stretch_disappears_on_methylation(smiles, blocked, ring, peak):
+    def stretches(structure):
+        return [b for b in expected_ir_bands(structure) if "N–H" in b["group"]]
+
+    assert len(stretches(smiles)) == 1
+    band = stretches(smiles)[0]
+    assert ring in band["group"]
+    assert band["low"] <= peak <= band["high"]
+    assert not stretches(blocked)
+    assert band["group"] in {h["group"] for h in assign_wavenumber(peak)}
+
+
+def test_theophylline_names_the_observed_peak_within_the_broad_class_range():
+    from chempane.remote import remote_predict_spectrum
+    from chempane.server import predict_spectrum
+
+    structure = "N1(C)C(=O)N(C)C=2N=CNC2C1=O"
+    result = predict_spectrum(topic="ir_bands", structure=structure)
+    assert "3120 cm⁻¹" in result
+    assert result.count("| N–H (imidazole ring)") == 1
+    assert result.count("| C=O (uracil / xanthine ring") == 2
+    assert remote_predict_spectrum(topic="ir_bands", structure=structure) == result
