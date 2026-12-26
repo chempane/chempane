@@ -195,3 +195,22 @@ def test_pufferpunkt_beschriftung_nennt_abweichung_von_pka():
     assert any(t.startswith("pH = pKa2") for t in texte), texte
     assert not any(t.startswith("pH = pKa3") for t in texte), texte
     assert any("11.86" in t and "pKa3 = 12.35" in t for t in texte), texte
+
+
+@pytest.mark.parametrize("pkas,volume,flat", [
+    ([2.15, 7.2, 12.35], 25, {3}),
+    ([2.15, 7.2, 12.35], 0.1, {3}),
+    ([3, 4, 5], 50, {1, 2}),
+    ([13], 25, {1}),
+])
+def test_flat_equivalence_points_in_plot_and_notes(pkas, volume, flat):
+    from chempane.ph_plots import build_titration_figure
+    from chempane.server import _titration_notes
+
+    args = pkas, 0.1, volume, 0.1
+    notes = [n for n in _titration_notes(*args, None) if n.startswith("Equivalence point")]
+    ax = build_titration_figure(*args).axes[0]
+    labels = [" ".join(t.get_text().split()) for t in ax.texts if t.get_text().startswith("EP")]
+    for rows in (notes, labels):
+        assert len(rows) == len(pkas)
+        assert {k for k, row in enumerate(rows, 1) if "no visible jump in water" in row} == flat

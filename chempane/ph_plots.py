@@ -66,6 +66,21 @@ def safe_text(text: str) -> str:
     return text
 
 
+def visible_jump(pka_values, c_acid, v_acid_ml, c_titrant, stage):
+    """Grafische Schwelle, keine Aussage über die analytische Bestimmbarkeit.
+
+    Mittlere Steigung über ±1 % einer Äquivalentzugabe, unabhängig von mL.
+    Unter 5 pH/Äquivalent steigt die Kurve dort um weniger als 0,1 pH
+    (1/20 des Teilstrichabstands, rund vier Pixel bei 100 dpi).
+    """
+    def ph(equivalents):
+        v = equivalents * c_acid * v_acid_ml / c_titrant
+        total = v_acid_ml + v
+        return exact_ph(pka_values, c_acid=c_acid * v_acid_ml / total, c_na=c_titrant * v / total)
+
+    return ph(stage + 0.01) - ph(stage - 0.01) >= 0.1
+
+
 def titration_curve(
     pka_values: Sequence[float],
     c_acid: float,
@@ -122,16 +137,17 @@ def build_titration_figure(
 
     # Äquivalenzpunkte je Protolysestufe
     for i, v_eq in enumerate(curve.eq_volumes_ml, start=1):
-        ax.axvline(v_eq, color=style.GUIDE, linewidth=0.9, linestyle="--")
+        visible = visible_jump(pka_values, c_acid, v_acid_ml, c_titrant, i)
+        ax.axvline(v_eq, color=style.GUIDE, linewidth=0.9, linestyle="--" if visible else ":")
         suffix = f" {i}" if len(curve.eq_volumes_ml) > 1 else ""
         # Rechts neben der Linie: vorher lief die gestrichelte Linie mitten durch "EP 1".
         ax.annotate(
-            f"EP{suffix}",
+            f"EP{suffix}" + ("" if visible else "\nno visible jump\nin water"),
             xy=(v_eq, 0.5),
             xytext=(5, 0),
             textcoords="offset points",
             ha="left",
-            va="center",
+            va="center" if visible else "bottom",
             fontsize=style.NOTE,
             color=style.META,
             bbox=style.label_box(),

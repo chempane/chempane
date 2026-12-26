@@ -2071,7 +2071,7 @@ def _titration_figure(substance, pka_values, c_acid, v_acid_ml, c_titrant, indic
     svg = render_titration_svg(**kwargs)
     payload = PlotPayload(
         name=substance,
-        subtitle="Titration curve — equivalence points, buffer points, indicator",
+        subtitle="Titration curve with indicator" if indicator else "Titration curve",
         svg=svg,
         notes=_titration_notes(pka_values, c_acid, v_acid_ml, c_titrant, indicator),
     )
@@ -2085,6 +2085,7 @@ def _titration_notes(pka_values, c_acid, v_acid_ml, c_titrant, indicator) -> lis
     Volumen noch pH am Äquivalenzpunkt nennen. Dieselbe Ladungsbilanz wie die Kurve.
     """
     from chempane.ph_core import exact_ph
+    from chempane.ph_plots import visible_jump
 
     def ph_at(v_titrant: float) -> float:
         total = v_acid_ml + v_titrant
@@ -2097,7 +2098,9 @@ def _titration_notes(pka_values, c_acid, v_acid_ml, c_titrant, indicator) -> lis
         v_half, v_eq = v_eq1 * (k - 0.5), v_eq1 * k
         eq_phs.append(ph_at(v_eq))
         notes.append(f"Buffer point {k}: {v_half:.4g} mL, pH {ph_at(v_half):.2f} (pKa{k} = {pka:g})")
-        notes.append(f"Equivalence point {k}: {v_eq:.4g} mL, pH {eq_phs[-1]:.2f}")
+        jump = visible_jump(pka_values, c_acid, v_acid_ml, c_titrant, k)
+        suffix = "" if jump else " (no visible jump in water)"
+        notes.append(f"Equivalence point {k}: {v_eq:.4g} mL, pH {eq_phs[-1]:.2f}{suffix}")
     if indicator:
         low, high = indicator["ph_range"]
         name = str(indicator.get("name") or "Indicator")
