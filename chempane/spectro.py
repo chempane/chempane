@@ -313,11 +313,13 @@ _IR_TABLE: list[dict] = [
 ]
 
 # Konjugierte Monooxo-Sechsringe einschließlich des vinylogen 4-Chinolons.
-# Klassenbereiche aus beobachteten Lagen (cm⁻¹), nach außen gerundet.
+# Klassenbereiche aus beobachteten Lagen in kondensierter Phase (cm⁻¹), nach
+# außen gerundet. Matrixwerte liegen höher und bleiben draußen, sonst nennt
+# assign_wavenumber die Klasse bei 1715 und 3300 vor Keton und freiem N–H.
 # 2-Pyridon: C=O 1643 in D₂O (doi:10.1021/jz301706a, Abb. 1A, A1),
 # NH-Maxima 2840/2960/3065 fest (doi:10.1248/cpb.7.407, Tab. I, Nr. 1).
-# Cytosin: C=O-Multiplett um 1720, N1H 3471, Ar-Matrix
-# (doi:10.1021/ja00233a006, Abb. 1 und Tab. III).
+# Cytosin isoliert in Ar-Matrix: C=O-Multiplett um 1720, N1H 3471
+# (doi:10.1021/ja00233a006, Abb. 1 und Tab. III); nur als obere Vergleichslage.
 # Guanin: C=O mit NH₂-Deformation 1672/1697, N1H 2846, wasserfrei
 # (doi:10.1155/2012/168286, Tab. 2). Nicht das NH des Fünfrings.
 # Eigene Zuordnung C=O / NH aus den IR-Peaklisten:
@@ -330,14 +332,14 @@ for _ring in ("Ncccc", "Ncccn", "Ncncc", "ccNcc"):
         {
             "smarts": _monooxo.replace("N", "[nX3]"),
             "group": "C=O (conjugated ring lactam)",
-            "low": 1640, "high": 1720, "intensity": "strong", "shape": "variable",
+            "low": 1640, "high": 1700, "intensity": "strong", "shape": "variable",
             "hint": "This range includes conjugation. Ring modes can mix with the carbonyl stretch.",
         },
         {
             "smarts": _monooxo.replace("N", "[nH]"),
             "group": "N–H (ring lactam)",
-            "low": 2840, "high": 3475, "intensity": "variable", "shape": "variable",
-            "hint": "Hydrogen bonding lowers and broadens this stretch. Free N–H lies near the upper end.",
+            "low": 2840, "high": 3250, "intensity": "variable", "shape": "variable",
+            "hint": "Hydrogen bonding lowers and broadens this stretch. An isolated molecule absorbs higher, near 3470.",
         },
     ])
 

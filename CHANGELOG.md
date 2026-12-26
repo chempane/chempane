@@ -15,6 +15,10 @@ this project uses [Semantic Versioning](https://semver.org/).
 - New plugin description.
 
 ### Fixed
+- IR bands: 2-pyridone, cytosine, guanine, quinazolin-4-one and 4-quinolone now list the ring C=O (1640–1700 cm⁻¹) and the ring N–H (2840–3250 cm⁻¹); the carbonyl footnote appears only when a C=O band is listed.
+- Functional groups: non-aromatic C=C bonds are listed as "Alkene", or "Alkene (carbonyl-conjugated)" next to a C=O.
+- Titration curves: an equivalence point without a visible pH jump (third step of phosphoric acid in water) is drawn dotted and labelled "no visible jump in water", in the figure and in the notes.
+- Calibration: samples, LOD and LOQ carry the unit of the standards from the axis label; the sample value is rounded to the residual scatter and both limits to two significant figures.
 
 - Repeated oral dosing: `generate_pk_curve` and `calculate_pharmacokinetics` label Cmax, tmax and AUC as single-dose values
   and add Cmax,ss, tmax,ss and Cmin,ss; the calculator no longer ignores the dosing interval for `oral`.

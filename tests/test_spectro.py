@@ -265,3 +265,16 @@ def test_no_carbonyl_or_carbonyl_note(smiles):
     from chempane.server import predict_spectrum
 
     assert "C=O" not in predict_spectrum(topic="ir_bands", structure=smiles)
+
+
+def test_ring_lactam_ranges_cover_condensed_phase_only():
+    # Matrixwerte (Cytosin 1720 / 3471 in Ar) liegen bewusst außerhalb:
+    # die Tabelle beschreibt KBr, ATR und Lösung wie ihre übrigen Zeilen.
+    bands = {b["group"]: (b["low"], b["high"]) for b in expected_ir_bands("O=c1cccc[nH]1")}
+    assert bands["C=O (conjugated ring lactam)"] == (1640, 1700)
+    assert bands["N–H (ring lactam)"] == (2840, 3250)
+
+
+@pytest.mark.parametrize("wavenumber", [1715, 3300])
+def test_ring_lactam_does_not_claim_ketone_or_free_nh_positions(wavenumber):
+    assert all("ring lactam" not in h["group"] for h in assign_wavenumber(wavenumber))

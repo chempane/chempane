@@ -2327,10 +2327,11 @@ def _calibration_figure(
             "your method criteria before using the line for quantitation."
         )
     if limits["lod"] and standard_addition is None:
+        # Mit Gehaltsbestimmung trägt die Achse deren Einheit schon (x_label oben).
         suffix = " (ratio)" if internal else (f" {unit}" if unit else "")
         # Beide geschätzten Grenzen mit zwei signifikanten Stellen ausgeben.
-        lod = calibration.format_number(limits["lod"], "#.2g").removesuffix(".")
-        loq = calibration.format_number(limits["loq"], "#.2g").removesuffix(".")
+        lod = calibration.two_significant(limits["lod"])
+        loq = calibration.two_significant(limits["loq"])
         notes.append(
             f"Limit of detection ≈ {lod}{suffix}, limit of quantitation "
             f"≈ {loq}{suffix} (ICH Q2 estimates, {limits['formula']}). "

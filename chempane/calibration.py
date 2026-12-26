@@ -36,6 +36,16 @@ def standard_unit(x_label: str) -> str:
     return match[1] if match else ""
 
 
+def two_significant(value: float) -> str:
+    """Zwei signifikante Stellen ohne Exponent: 0.2049 → 0.20, 204.9 → 200."""
+    if not value or not math.isfinite(value):
+        return format_number(value)
+    places = 1 - math.floor(math.log10(abs(value)))
+    if abs(places) > 8:
+        return format_number(value, ".2g")
+    return format_number(round(value, places), f".{max(0, places)}f")
+
+
 def sample_value(value: float, regression: dict) -> str:
     """Auf die erste signifikante Stelle der Reststreuung in x-Einheiten runden."""
     if not has_residual_scatter(regression):
@@ -160,7 +170,7 @@ def interpolate(signal: float, regression: dict, *, unit: str | None = None) -> 
     )
     if extrapolated:
         advice = (
-            "Check the blank and lower standards."
+            "Check the blank or add lower standards."
             if concentration < regression["x_min"]
             else "Dilute or add higher standards."
         )

@@ -435,3 +435,27 @@ def test_bradford_extrapolation_repeats_displayed_value_and_unit():
     for result in ("0.1 mg/mL", "1.9 mg/mL"):
         assert any(f"**{result}**" in n for n in p.notes)
         assert any(f"{result} lies outside" in n for n in p.notes)
+
+
+def test_limits_stay_plain_numbers_for_large_standards():
+    p = generate_calibration_curve(
+        [2000, 4000, 6000, 8000, 10000], [.101, .198, .305, .399, .502], x_label="Concentration [ng/mL]",
+    )
+    notes = " ".join(p.notes)
+    assert "≈ 200 ng/mL" in notes and "≈ 620 ng/mL" in notes
+    assert "e+" not in notes
+
+
+def test_limits_keep_the_assay_unit_without_an_axis_unit():
+    p = generate_calibration_curve(
+        [2, 4, 6, 8, 10], [.101, .198, .305, .399, .502],
+        assay={"unit": "mg/L", "samples": [{"readings": [.25]}]},
+    )
+    assert "≈ 0.20 mg/L" in " ".join(p.notes)
+
+
+def test_low_extrapolation_advice_names_an_action():
+    p = generate_calibration_curve(
+        [2, 4, 6, 8, 10], [.101, .198, .305, .399, .502], unknown_signals=[.02], x_label="Concentration (mg/L)",
+    )
+    assert any("Check the blank or add lower standards." in n for n in p.notes)
