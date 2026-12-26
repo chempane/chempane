@@ -579,6 +579,16 @@ def _matches_3d_identity(key: str, candidate) -> bool:
     return Chem.MolToInchiKey(plain) == key
 
 
+def _bond_graph(mol) -> str:
+    """Standard-InChI vereinigt teils Tautomere und neutrale mit zwitterionischen Formen."""
+    from rdkit import Chem
+
+    copy = Chem.Mol(mol)
+    # Erst Stereo lösen, damit auch H an einer stereogenen Doppelbindung entfällt.
+    Chem.RemoveStereochemistry(copy)
+    return Chem.MolToSmiles(Chem.RemoveHs(copy))
+
+
 def _pubchem_3d_mol(mol):
     """Fertiges 3D-Mol (mit H) aus PubChem über den InChIKey; None bei jedem Rückfallgrund.
 
@@ -612,7 +622,7 @@ def _pubchem_3d_mol(mol):
             a.GetAtomicNum() == 1 for a in mol3d.GetAtoms()
         ):
             return None
-        if not _matches_3d_identity(inchikey, mol3d):
+        if not _matches_3d_identity(inchikey, mol3d) or _bond_graph(mol) != _bond_graph(mol3d):
             return None
         return mol3d if time.monotonic() < deadline else None
     except Exception:

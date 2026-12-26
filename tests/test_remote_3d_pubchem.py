@@ -288,3 +288,14 @@ def test_sdf_bricht_beim_lesen_ab(monkeypatch):
     assert databases.pubchem_3d_sdf_by_inchikey("key") is None
     assert read and sum(read[:-1]) <= 1024 < sum(read)
     assert closed == [True]
+
+
+@pytest.mark.parametrize(("requested", "supplied"), [
+    ("Oc1ccccn1", "O=c1cccc[nH]1"),
+    ("CC([NH3+])C(=O)[O-]", "CC(N)C(=O)O"),
+])
+def test_gleicher_standardkey_aber_andere_protonenlage(monkeypatch, requested, supplied):
+    mol = Chem.MolFromSmiles(requested)
+    assert Chem.MolToInchiKey(mol) == Chem.MolToInchiKey(Chem.MolFromSmiles(supplied))
+    _mock_requests(monkeypatch, sdf=_sdf_for(supplied))
+    assert remote._pubchem_3d_mol(mol) is None
