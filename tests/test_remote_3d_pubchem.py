@@ -48,17 +48,13 @@ def _mock_name(monkeypatch, smiles: str):
     )
 
 
-def _mock_requests(monkeypatch, *, cid=702, cid_status=200, sdf="", sdf_status=200, exc=None):
+def _mock_requests(monkeypatch, *, sdf="", sdf_status=200, exc=None):
     calls: list[tuple[str, dict]] = []
 
     def fake_get(url, **kwargs):
         calls.append((url, kwargs))
         if exc is not None:
             raise exc
-        if "/cids/JSON" in url:
-            if cid_status != 200 or cid is None:
-                return _Resp(status_code=cid_status if cid_status != 200 else 404)
-            return _Resp(json_data={"IdentifierList": {"CID": [cid]}})
         if "/record/SDF" in url:
             return _Resp(status_code=sdf_status, text=sdf)
         raise AssertionError(f"Unerwartete URL: {url}")
@@ -70,7 +66,7 @@ def _mock_requests(monkeypatch, *, cid=702, cid_status=200, sdf="", sdf_status=2
 def test_pubchem_3d_treffer_spart_einbettung(monkeypatch):
     smiles = "CCO"
     _mock_name(monkeypatch, smiles)
-    calls = _mock_requests(monkeypatch, cid=702, sdf=_sdf_for(smiles))
+    calls = _mock_requests(monkeypatch, sdf=_sdf_for(smiles))
 
     embed_calls = 0
 
@@ -86,15 +82,14 @@ def test_pubchem_3d_treffer_spart_einbettung(monkeypatch):
     assert payload.name == "ethanol"
     assert payload.formula == "C2H6O"
     assert any(a["symbol"] == "H" for a in payload.atoms)
-    assert len(calls) == 2
+    assert len(calls) == 1
     inchikey = Chem.MolToInchiKey(Chem.MolFromSmiles(smiles))
-    assert f"/inchikey/{inchikey}/cids/JSON" in calls[0][0]
-    assert "/cid/702/record/SDF?record_type=3d" in calls[1][0]
+    assert calls[0][0].endswith(f"/inchikey/{inchikey}/record/SDF?record_type=3d")
 
 
 def test_ohne_pubchem_3d_eintrag_faellt_auf_embed_zurueck(monkeypatch):
     _mock_name(monkeypatch, "CCO")
-    _mock_requests(monkeypatch, cid=5234, sdf="", sdf_status=404)
+    _mock_requests(monkeypatch, sdf="", sdf_status=404)
 
     embed_calls = 0
     echt = structure3d.embed_3d
@@ -114,7 +109,7 @@ def test_ohne_pubchem_3d_eintrag_faellt_auf_embed_zurueck(monkeypatch):
 def test_falscher_inchikey_faellt_auf_embed_zurueck(monkeypatch):
     # Angefragt: Ethanol (CCO); PubChem liefert Methanol (CO)
     _mock_name(monkeypatch, "CCO")
-    _mock_requests(monkeypatch, cid=887, sdf=_sdf_for("CO"))
+    _mock_requests(monkeypatch, sdf=_sdf_for("CO"))
 
     embed_calls = 0
     echt = structure3d.embed_3d
@@ -135,9 +130,9 @@ def test_falscher_inchikey_faellt_auf_embed_zurueck(monkeypatch):
     "kwargs",
     [
         {"exc": requests.Timeout("timeout")},
-        {"cid": 702, "sdf": "NOT AN SDF"},
-        {"cid": 702, "sdf": _sdf_for("CCO", is_3d=False)},
-        {"cid": None, "cid_status": 404},
+        {"sdf": "NOT AN SDF"},
+        {"sdf": _sdf_for("CCO", is_3d=False)},
+        {"sdf_status": 404},
     ],
 )
 def test_fehler_und_nicht_3d_fallen_still_zurueck(monkeypatch, kwargs):
@@ -161,7 +156,7 @@ def test_fehler_und_nicht_3d_fallen_still_zurueck(monkeypatch, kwargs):
 
 def test_getipptes_smiles_geht_nie_nach_aussen(monkeypatch):
     smiles = "CC(=O)Oc1ccccc1C(=O)O"
-    calls = _mock_requests(monkeypatch, cid=2244, sdf=_sdf_for(smiles))
+    calls = _mock_requests(monkeypatch, sdf=_sdf_for(smiles))
 
     payload = remote.remote_generate_3d(smiles)
 
@@ -186,8 +181,6 @@ def test_name_und_cache_nutzen_pubchem_ohne_einbettung(monkeypatch):
         calls.append(url)
         if "/name/" in url:
             return _Resp(json_data={"PropertyTable": {"Properties": [{"SMILES": smiles}]}})
-        if "/cids/" in url:
-            return _Resp(json_data={"IdentifierList": {"CID": [60823]}})
         assert "/record/SDF" in url
         return _Resp(text=sdf)
 
@@ -222,3 +215,42 @@ def test_ibuprofen_zeigt_eine_moegliche_form(monkeypatch):
     _mock_requests(monkeypatch, sdf=_sdf_for("CC(C)Cc1ccc([C@H](C)C(=O)O)cc1"))
     result = remote.remote_generate_3d("ibuprofen")
     assert result.subtitle == "PubChem 3D · Stereo unspecified, one possible form shown"
+
+
+def test_ein_abruf_nur_mit_restzeit_nach_drossel(monkeypatch):
+    from chempane import databases, outbound
+
+    calls = _mock_requests(monkeypatch, sdf=_sdf_for("CCO"))
+    now = [100.0]
+    monkeypatch.setattr(databases, "monotonic", lambda: now[0], raising=False)
+    monkeypatch.setattr(outbound, "pubchem_slot", lambda: now.__setitem__(0, now[0] + 1.75))
+    key = Chem.MolToInchiKey(Chem.MolFromSmiles("CCO"))
+    assert databases.pubchem_3d_sdf_by_inchikey(key)
+    assert len(calls) == 1
+    assert calls[0][0].endswith(f"/inchikey/{key}/record/SDF?record_type=3d")
+    assert calls[0][1]["timeout"] == pytest.approx(1.25)
+
+
+def test_langsame_antwort_blockiert_nicht_den_rueckfall(monkeypatch):
+    import threading
+
+    from chempane import databases
+
+    release = threading.Event()
+    started = threading.Event()
+    finished = threading.Event()
+
+    def slow(*args, **kwargs):
+        started.set()
+        release.wait(2)
+        finished.set()
+        return _Resp(status_code=404)
+
+    monkeypatch.setattr(requests, "get", slow)
+    try:
+        assert databases.pubchem_3d_sdf_by_inchikey("key", timeout=0.15) is None
+        assert started.is_set()
+        assert not release.is_set()
+        assert finished.is_set() is False
+    finally:
+        release.set()

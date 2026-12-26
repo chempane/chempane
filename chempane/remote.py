@@ -563,7 +563,7 @@ def _remote(cls, payload):
     return cls(**payload.model_dump(exclude={"files", "cdxml_path"}))
 
 
-_PUBCHEM_3D_TIMEOUT = (3.0, 3.0)
+_PUBCHEM_3D_TIMEOUT = 3.0
 
 
 def _matches_3d_identity(key: str, candidate) -> bool:
@@ -590,13 +590,14 @@ def _pubchem_3d_mol(mol):
 
     from chempane.databases import pubchem_3d_sdf_by_inchikey
 
+    deadline = time.monotonic() + _PUBCHEM_3D_TIMEOUT
     try:
         inchikey = Chem.MolToInchiKey(mol)
     except Exception:
         return None
     if not inchikey:
         return None
-    sdf = pubchem_3d_sdf_by_inchikey(inchikey, timeout=_PUBCHEM_3D_TIMEOUT)
+    sdf = pubchem_3d_sdf_by_inchikey(inchikey, timeout=deadline - time.monotonic())
     if not sdf:
         return None
     try:
@@ -613,7 +614,7 @@ def _pubchem_3d_mol(mol):
             return None
         if not _matches_3d_identity(inchikey, mol3d):
             return None
-        return mol3d
+        return mol3d if time.monotonic() < deadline else None
     except Exception:
         return None
 
