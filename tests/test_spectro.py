@@ -313,3 +313,75 @@ def test_theophylline_names_the_observed_peak_within_the_broad_class_range():
     assert result.count("| N–H (imidazole ring)") == 1
     assert result.count("| C=O (uracil / xanthine ring") == 2
     assert remote_predict_spectrum(topic="ir_bands", structure=structure) == result
+
+
+@pytest.mark.parametrize(
+    "peak,common,specific",
+    [
+        (2850, ["O–H (carboxylic acid)", "C–H (aldehyde)", "C–H (alkane, sp³)"], "imidazole ring"),
+        (2870, ["O–H (carboxylic acid)", "C–H (alkane, sp³)"], "imidazole ring"),
+        (3130, ["O–H (carboxylic acid)", "N–H (amide)"], "xanthine imide"),
+        (3450, ["O–H (alcohol)", "O–H (phenol)", "N–H (primary amine)",
+                "N–H (secondary amine)", "N–H (amide)"], "pyrrole ring"),
+    ],
+)
+def test_unassigned_peak_lists_general_groups_before_specific_rings(peak, common, specific):
+    groups = [h["group"] for h in assign_wavenumber(peak)]
+    assert groups[:len(common)] == common
+    assert f"N–H ({specific})" in groups[len(common):]
+
+
+def test_assignment_explains_order_without_claiming_probabilities():
+    from chempane.server import predict_spectrum
+
+    result = predict_spectrum(topic="assign_wavenumber", wavenumber=3450)
+    assert "Most likely" not in result
+    assert "General groups first" in result
+
+
+@pytest.mark.parametrize("smiles", [
+    "[2H]n1ccnc1", "[2H]n1cccc1", "[2H]n1c(=O)n(C)c2ncn(C)c2c1=O", "[2H]n1ccccc1=O",
+])
+def test_ring_nd_is_not_nh(smiles):
+    assert not any(b["group"].startswith("N–H") for b in expected_ir_bands(smiles))
+
+
+@pytest.mark.parametrize("smiles,peak", [("O=c1cc[nH]c(=O)[nH]1", 3106), ("Cc1c[nH]c(=O)[nH]c1=O", 3024)])
+def test_pyrimidinediones_show_one_nh_envelope_and_keep_both_carbonyls(smiles, peak):
+    bands = expected_ir_bands(smiles)
+    nh = [b for b in bands if b["group"].startswith("N–H")]
+    assert len(nh) == 1
+    assert nh[0]["low"] <= peak <= nh[0]["high"]
+    assert {b["group"] for b in bands if "C=O" in b["group"]} == _RING_DICARBONYL
+
+
+@pytest.mark.parametrize(
+    "smiles,peak",
+    [
+        ("c1cn[nH]c1", 3180),
+        ("c1ccc2[nH]ncc2c1", 3410),
+        ("[nH]1ncnc1", 2400),
+        ("c1ccc2[nH]nnc2c1", 2991),
+        ("[nH]1nnnc1", 2300),
+        ("O=c1[nH]c2ccccc2[nH]1", 3250),
+        ("O=c1[nH]c(=O)[nH]c2[nH]c(=O)[nH]c12", 3018),
+    ],
+    ids=["pyrazol", "indazol", "triazol", "benzotriazol", "tetrazol", "benzimidazolon", "harnsäure"],
+)
+def test_specific_ring_nh_covers_observation_and_requires_protium(smiles, peak):
+    def nh(s):
+        return [b for b in expected_ir_bands(s) if b["group"].startswith("N–H")]
+
+    bands = nh(smiles)
+    assert len(bands) == 1
+    assert bands[0]["low"] <= peak <= bands[0]["high"]
+    assert not nh(smiles.replace("[nH]", "n([2H])") if not smiles.startswith("[nH]")
+                  else "[2H]n" + smiles[4:])
+
+
+@pytest.mark.parametrize("smiles", [
+    "O=Cc1ccc[nH]1",
+    "C1=CC2=CC3=CC=C(N3)C=C4C=CC(=N4)C=C5C=CC(=N5)C=C1N2",
+])
+def test_pyrrole_range_is_not_transferred_to_formyl_or_macrocyclic_rings(smiles):
+    assert "N–H (pyrrole ring)" not in {b["group"] for b in expected_ir_bands(smiles)}

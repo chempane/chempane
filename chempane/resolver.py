@@ -1677,6 +1677,10 @@ def _resolve_name_route(name: str, report: list) -> Resolution:
         return Resolution(smiles)
     if smiles := _ATOMIC_ELEMENTS.get(_atom_phrase_key(name) or ""):
         return Resolution(smiles)
+    # OPSIN liest den Kurznamen mit zwei Imin-N statt der beiden NH.
+    # NIST WebBook, CAS 615-16-7: 1,3-Dihydro-2H-benzimidazol-2-on.
+    if name.strip().casefold() in {"2-benzimidazolon", "2-benzimidazolone"}:
+        return Resolution("O=c1[nH]c2ccccc2[nH]1")
     if smiles := _METAL_TETRAPYRROLES.get(name.strip().casefold()):
         return Resolution(smiles)
 

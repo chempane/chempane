@@ -57,7 +57,7 @@ const GROUPS = {
   "Thiol": ["Thiol", "–SH"],
   "Halogenid": ["Halide", "C–X"],
   "Phosphat": ["Phosphate", "–PO(OH)₂"],
-  "Aromat": ["Aromatic ring", "C₆"],
+  "Aromat": ["Aromatic ring", ""],
 };
 
 /** Anzeigename und Kurzformel zu einem Gruppennamen des Servers. */

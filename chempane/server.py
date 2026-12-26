@@ -4160,8 +4160,8 @@ def _spectrum_prediction(topic, structure="", wavenumber=0.0, resolve_fn=None) -
         lines = [
             f"# Bands at {wavenumber:g} cm⁻¹",
             "",
-            "Most likely first — a value in the middle of a range is a better "
-            "match than one at its edge.",
+            "General groups first, then specific ring systems. Within each set, "
+            "matches closer to the centre of their range come first.",
             "",
             "| Group | Range [cm⁻¹] | Intensity | Shape |",
             "|---|---|---|---|",

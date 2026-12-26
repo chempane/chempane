@@ -1467,3 +1467,10 @@ def test_element_smiles_stay_smiles_without_any_lookup(monkeypatch, smiles):
     for source in ("_opsin_lookup", "_pubchem_lookup", "_nci_cir_lookup"):
         monkeypatch.setattr(resolver, source, forbidden)
     assert resolve(smiles)[0] == smiles
+
+
+@pytest.mark.parametrize("name", ["2-Benzimidazolon", "2-benzimidazolone"])
+def test_benzimidazolone_short_name_keeps_both_ring_protons(name, monkeypatch):
+    monkeypatch.setattr(resolver, "_opsin_lookup", lambda _: "N=1C(N=C2C1C=CC=C2)=O")
+    mol = Chem.MolFromSmiles(resolve_name(name))
+    assert Chem.MolToSmiles(mol) == "O=c1[nH]c2ccccc2[nH]1"

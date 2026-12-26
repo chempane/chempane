@@ -290,8 +290,14 @@ _IR_TABLE: list[dict] = [
         "shape": "sharp",
         "hint": "Weak, but nothing else sits there.",
     },
-    # Am Ende: Bei gleich mittiger Lage nennt assign_wavenumber die frühere Zeile
-    # zuerst, hier also Keton und Amid vor dem selteneren Uracil-Ring.
+]
+
+# H1 zählt auch gebundenes Deuterium und Tritium. Deren Streckschwingung
+# gehört nicht in den Bereich für N–H.
+_RING_NH = "[nH+0;!$(n[2#1,3#1])]"
+
+# Ohne Struktur kommen spezifische Ringgerüste erst nach allgemeinen Gruppen.
+_RING_BANDS = [
     {
         "smarts": _URACIL_RING,
         "group": "C=O (uracil / xanthine ring, upper band)",
@@ -316,7 +322,7 @@ _IR_TABLE: list[dict] = [
     # Theophyllin N7–H 3120 (El-Habeeb & Refat, Bull. Chem. Soc. Ethiop.,
     # 2024, S. 728, AJOL 266835). Gemeinsamer Bereich nach außen gerundet.
     {
-        "smarts": "[nH+0]1c[nX2+0]cc1",
+        "smarts": _RING_NH + "1c[nX2+0]cc1",
         "group": "N–H (imidazole ring)",
         "low": 2600, "high": 3150, "intensity": "variable", "shape": "broad",
         "hint": (
@@ -327,7 +333,7 @@ _IR_TABLE: list[dict] = [
     # Theobromin: NH zwischen beiden Carbonylgruppen des Xanthins.
     # FTIR-ATR 3114 und 3150 (PMC8401494, Abb. 2 und Begleittext).
     {
-        "smarts": "O=c1[nH+0]c(=O)[nX3]c2ncnc12",
+        "smarts": f"O=c1{_RING_NH}c(=O)[nX3]c2n[c;!$(c=O)]nc12",
         "group": "N–H (xanthine imide)",
         "low": 3110, "high": 3150, "intensity": "variable", "shape": "variable",
         "hint": "This N–H lies between the two carbonyl groups. Its stretch may split.",
@@ -335,10 +341,66 @@ _IR_TABLE: list[dict] = [
     # Pyrrol flüssig 3400 (JACS 64, 1942, S. 1544), Indol 3401
     # (PMC8246705, Abb. 8), verdünnt in CCl4 3491 (S1386142503002063).
     {
-        "smarts": "[nH+0]1cccc1",
+        # Kein makrocyclisches N (Porphin) oder α-Acylpyrrol.
+        "smarts": f"[$({_RING_NH});R1;!$(ncC=O)]1cccc1",
         "group": "N–H (pyrrole ring)",
         "low": 3400, "high": 3500, "intensity": "variable", "shape": "variable",
         "hint": "Hydrogen bonding shifts this band lower and can broaden it.",
+    },
+    # Uracil N1H/N3H 3106/3000 (10 K), Thymin 3024 (300 K, überlagert).
+    # Kristalline Proben, doi:10.1016/j.saa.2003.12.006, Abb. 2, 3 und 5.
+    # Keine Übertragung auf die anellierten Xanthine.
+    {
+        "smarts": f"O=c1{_RING_NH}c(=O){_RING_NH}[cR1][cR1]1",
+        "group": "N–H (uracil / thymine ring)",
+        "low": 3000, "high": 3110, "intensity": "variable", "shape": "broad",
+        "hint": "In crystals the two hydrogen-bonded N–H stretches can overlap.",
+    },
+    # Pyrazol, NIST WebBook Coblentz 06435, 5 % in CCl4. Eigene Zuordnung:
+    # assoziiert u. a. 2908/3002/3180 (C–H überlagert), frei 3488.
+    # Indazol 3410 in KBr, Bull. Chem. Technol. Bosnia Herzegovina 43 (2014), S. 17.
+    {
+        "smarts": _RING_NH + "1[nX2+0]ccc1",
+        "group": "N–H (pyrazole ring)",
+        "low": 2900, "high": 3490, "intensity": "variable", "shape": "variable",
+        "hint": "The range spans free and hydrogen-bonded N–H. The latter can overlap C–H.",
+    },
+    # 1H-1,2,4-Triazol, ATR, assoziiertes NH, doi:10.1039/C0JM04306K, Tab. 3.
+    {
+        "smarts": _RING_NH + "1[nX2+0]c[nX2+0]c1",
+        "group": "N–H (1H-1,2,4-triazole)",
+        "low": 2400, "high": 3200, "intensity": "variable", "shape": "broad",
+        "hint": "Hydrogen-bonded N–H in the solid overlaps C–H stretching.",
+    },
+    # Brostoff, Diss. Amsterdam (2003), Kap. 6, Tab. I, S. 144, KBr.
+    # Vorläufige Zuordnung: NH···N 2400–2850 und 2908/2958/2991, frei 3146.
+    {
+        "smarts": _RING_NH + "1[nX2+0][nX2+0]c2ccccc12",
+        "group": "N–H (1H-benzotriazole)",
+        "low": 2400, "high": 3150, "intensity": "variable", "shape": "variable",
+        "hint": "Tentative assignment spanning free and hydrogen-bonded N–H in the solid.",
+    },
+    # Kristallines 1H-Tetrazol, KBr, doi:10.1039/B103344C, Abb. 4 und Text.
+    {
+        "smarts": _RING_NH + "1[nX2+0][nX2+0][nX2+0]c1",
+        "group": "N–H (1H-tetrazole)",
+        "low": 2300, "high": 3500, "intensity": "strong", "shape": "very broad",
+        "hint": "A complex band envelope in the crystal, not a single peak.",
+    },
+    # 2-Benzimidazolon, doi:10.14233/ajchem.2013.13372, Tab. 2, Nr. 6–7.
+    {
+        "smarts": f"O=c1{_RING_NH}c2ccccc2{_RING_NH}1",
+        "group": "N–H (2-benzimidazolone)",
+        "low": 3250, "high": 3400, "intensity": "variable", "shape": "variable",
+        "hint": "The free N–H stretch can overlap a carbonyl overtone.",
+    },
+    # Harnsäure: NIST WebBook Coblentz 9737, KBr, Minimum bei 3006.
+    # Zuordnung nach doi:10.1049/iet-nbt.2014.0017, Abb. 1b/e, NH 3018.
+    {
+        "smarts": f"O=c1{_RING_NH}c(=O){_RING_NH}c2{_RING_NH}c(=O){_RING_NH}c12",
+        "group": "N–H (uric acid)",
+        "low": 3000, "high": 3020, "intensity": "variable", "shape": "variable",
+        "hint": "Reported solid-state maxima do not resolve individual N–H sites.",
     },
 ]
 
@@ -358,7 +420,7 @@ _IR_TABLE: list[dict] = [
 # Kein zweites Carbonyl am Ring zulassen (gekoppelte Uracil-Banden oben).
 for _ring in ("Ncccc", "Ncccn", "Ncncc", "ccNcc"):
     _monooxo = "O=c1" + _ring.replace("c", "[c;!$(c=O)]") + "1"
-    _IR_TABLE.extend([
+    _RING_BANDS.extend([
         {
             "smarts": _monooxo.replace("N", "[nX3]"),
             "group": "C=O (conjugated ring lactam)",
@@ -366,13 +428,16 @@ for _ring in ("Ncccc", "Ncccn", "Ncncc", "ccNcc"):
             "hint": "This range includes conjugation. Ring modes can mix with the carbonyl stretch.",
         },
         {
-            "smarts": _monooxo.replace("N", "[nH]"),
+            "smarts": _monooxo.replace("N", _RING_NH),
             "group": "N–H (ring lactam)",
             "low": 2840, "high": 3250, "intensity": "variable", "shape": "variable",
             "hint": "Hydrogen bonding lowers and broadens this stretch. An isolated molecule absorbs higher, near 3470.",
         },
     ])
 
+
+_RING_GROUPS = {band["group"] for band in _RING_BANDS}
+_IR_TABLE.extend(_RING_BANDS)
 
 # Ergänzung 06.11.2026: nur mit abgerufener Lehrbuch-Bandentabelle.
 # LibreTexts/York: Halogene, Azid und Sulfonamid; NIU: Imin/Oxim;
@@ -449,8 +514,8 @@ def expected_ir_bands(structure: str) -> list[dict]:
 def assign_wavenumber(wavenumber: float, tolerance: float = 0.0) -> list[dict]:
     """Gemessene Wellenzahl → Gruppen, die dort absorbieren.
 
-    Sortiert danach, wie mittig die Zahl im jeweiligen Bereich liegt: Ein
-    Treffer im Zentrum eines Bereichs ist wahrscheinlicher als einer am Rand.
+    Zuerst allgemeine Gruppen, dann konkrete Ringgerüste. Innerhalb jeder
+    Stufe zählt die relative Nähe zur Bereichsmitte, keine Wahrscheinlichkeit.
     """
     if not (IR_MIN <= wavenumber <= IR_MAX):
         return []
@@ -476,7 +541,7 @@ def assign_wavenumber(wavenumber: float, tolerance: float = 0.0) -> list[dict]:
         if current is None or hit["offset"] < current["offset"]:
             best[hit["group"]] = hit
 
-    return sorted(best.values(), key=lambda h: h["offset"])
+    return sorted(best.values(), key=lambda h: (h["group"] in _RING_GROUPS, h["offset"]))
 
 
 def proton_signals(structure: str) -> dict:

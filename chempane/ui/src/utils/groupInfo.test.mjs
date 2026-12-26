@@ -42,3 +42,7 @@ test("ein unbekannter Gruppenname bleibt lesbar statt leer", () => {
   assert.equal(info.label, "Azid");
   assert.equal(info.formula, "");
 });
+
+test("Aromat kann auch ein Heterocyclus sein und hat keine feste Summenformel", () => {
+  assert.deepEqual(groupInfo("Aromat"), { label: "Aromatic ring", formula: "" });
+});
