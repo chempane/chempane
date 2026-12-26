@@ -28,6 +28,14 @@ class _Resp:
         self._json = json_data
         self.text = text
 
+    def iter_content(self, chunk_size):
+        data = self.text.encode()
+        for start in range(0, len(data), chunk_size):
+            yield data[start:start + chunk_size]
+
+    def close(self):
+        pass
+
     def raise_for_status(self):
         if self.status_code >= 400:
             raise requests.HTTPError(f"HTTP {self.status_code}")
@@ -254,3 +262,29 @@ def test_langsame_antwort_blockiert_nicht_den_rueckfall(monkeypatch):
         assert finished.is_set() is False
     finally:
         release.set()
+
+
+def test_sdf_bricht_beim_lesen_ab(monkeypatch):
+    from chempane import databases
+
+    read = []
+    closed = []
+
+    class Oversized(_Resp):
+        def iter_content(self, chunk_size):
+            for _ in range(10):
+                read.append(chunk_size)
+                yield b"x" * chunk_size
+
+        def close(self):
+            closed.append(True)
+
+    monkeypatch.setattr(databases, "_PUBCHEM_3D_MAX_BYTES", 1024)
+    def get(*args, **kwargs):
+        assert kwargs["stream"] is True
+        return Oversized()
+
+    monkeypatch.setattr(requests, "get", get)
+    assert databases.pubchem_3d_sdf_by_inchikey("key") is None
+    assert read and sum(read[:-1]) <= 1024 < sum(read)
+    assert closed == [True]

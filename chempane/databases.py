@@ -2,6 +2,7 @@ import logging
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor, TimeoutError
+from contextlib import closing
 from threading import BoundedSemaphore
 from time import monotonic
 from urllib.parse import quote
@@ -157,15 +158,18 @@ def _fetch_3d_sdf(key: str, deadline: float) -> str | None:
             return None
         response = requests.get(
             _PUBCHEM_3D_URL.format(key=quote(key, safe="")),
-            timeout=remaining, allow_redirects=False,
+            timeout=remaining, allow_redirects=False, stream=True,
         )
-        response.raise_for_status()
-        if response.status_code != 200:
-            return None
-        sdf = response.text
-        if not sdf or len(sdf.encode("utf-8")) > _PUBCHEM_3D_MAX_BYTES:
-            return None
-        return sdf
+        with closing(response):
+            response.raise_for_status()
+            if response.status_code != 200:
+                return None
+            data = bytearray()
+            for chunk in response.iter_content(chunk_size=min(16384, _PUBCHEM_3D_MAX_BYTES + 1)):
+                if monotonic() >= deadline or len(data) + len(chunk) > _PUBCHEM_3D_MAX_BYTES:
+                    return None
+                data.extend(chunk)
+            return data.decode("utf-8") if data else None
     except Exception:
         _log_failure("PubChem 3D SDF lookup failed for %r", key)
         return None
