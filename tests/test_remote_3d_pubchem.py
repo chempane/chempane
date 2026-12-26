@@ -167,3 +167,37 @@ def test_getipptes_smiles_geht_nie_nach_aussen(monkeypatch):
 
     assert payload.formula == "C9H8O4"
     assert calls == []
+
+
+def test_name_und_cache_nutzen_pubchem_ohne_einbettung(monkeypatch):
+    from unittest.mock import Mock
+
+    from chempane import outbound, resolver
+
+    monkeypatch.setattr(resolver, "_ROUTE_CACHE", {})
+    monkeypatch.setattr(resolver, "_ROUTE_CACHE_SINCE", {})
+    smiles = "CC(C)c1c(C(=O)Nc2ccccc2)c(-c2ccccc2)c(-c2ccc(F)cc2)n1CC[C@@H](O)C[C@@H](O)CC(=O)O"
+    sdf = _sdf_for(smiles)
+    calls = []
+    slot = Mock(wraps=outbound.pubchem_slot)
+    monkeypatch.setattr(outbound, "pubchem_slot", slot)
+
+    def get(url, **kwargs):
+        calls.append(url)
+        if "/name/" in url:
+            return _Resp(json_data={"PropertyTable": {"Properties": [{"SMILES": smiles}]}})
+        if "/cids/" in url:
+            return _Resp(json_data={"IdentifierList": {"CID": [60823]}})
+        assert "/record/SDF" in url
+        return _Resp(text=sdf)
+
+    monkeypatch.setattr(requests, "get", get)
+    embed = Mock(side_effect=AssertionError("Einbettung trotz Treffer"))
+    monkeypatch.setattr(structure3d, "embed_3d", embed)
+    for i in range(2):
+        start = len(calls)
+        assert remote.remote_generate_3d("atorvastatin").formula == "C33H35FN2O5"
+        assert any("/name/" in url for url in calls[start:]) == (i == 0)
+        assert sum("/record/SDF" in url for url in calls[start:]) == 1
+        embed.assert_not_called()
+    assert slot.call_count == len(calls)

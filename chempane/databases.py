@@ -5,6 +5,8 @@ from urllib.parse import quote
 
 import requests
 
+from chempane import outbound
+
 logger = logging.getLogger(__name__)
 
 # (connect, read): ein toter Host scheitert nach 3 s statt nach 10 s. Die
@@ -157,6 +159,7 @@ def pubchem_3d_sdf_by_inchikey(
     if not key:
         return None
     try:
+        outbound.pubchem_slot()
         resp = requests.get(
             _PUBCHEM_INCHIKEY_CIDS_URL.format(key=quote(key, safe="")),
             timeout=timeout,
@@ -166,6 +169,7 @@ def pubchem_3d_sdf_by_inchikey(
         cid = cids[0] if cids else None
         if not isinstance(cid, int) or isinstance(cid, bool) or cid <= 0:
             return None
+        outbound.pubchem_slot()
         sdf_resp = requests.get(
             _PUBCHEM_CID_3D_SDF_URL.format(cid=cid),
             timeout=timeout,
