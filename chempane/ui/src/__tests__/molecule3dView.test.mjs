@@ -102,3 +102,12 @@ test("Reset view stellt die Ausgangsdrehung wieder her", async () => {
   assert.equal(container.querySelector("svg"), container.querySelector("svg[role='img']"), "das erste SVG ist das Modell");
   unmount();
 });
+
+test("PubChem-Konformer nennen Quelle und offene Stereochemie statt ETKDG", () => {
+  const subtitle = "PubChem 3D · Stereo unspecified, one possible form shown";
+  const data = { ...ETHANOL, remote: true, subtitle };
+  const { container, unmount } = render(React.createElement(Molecule3DView, { data }));
+  assert.ok(textOf(container).includes(subtitle));
+  assert.ok(!textOf(container).includes("ETKDG"));
+  unmount();
+});

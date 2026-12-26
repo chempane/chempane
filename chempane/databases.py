@@ -1,9 +1,15 @@
 import logging
 import re
 import sys
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
+from contextlib import closing
+from threading import BoundedSemaphore
+from time import monotonic
 from urllib.parse import quote
 
 import requests
+
+from chempane import outbound
 
 logger = logging.getLogger(__name__)
 
@@ -134,6 +140,59 @@ _TITLE_TIMEOUT = (3, 3)
 _PUBCHEM_INCHIKEY_TITLE_URL = (
     "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/inchikey/{key}/property/Title/JSON"
 )
+_PUBCHEM_3D_URL = (
+    "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/inchikey/{key}/record/SDF?record_type=3d"
+)
+_PUBCHEM_3D_MAX_BYTES = 512 * 1024
+# Vier gleichzeitige Anfragen wie im Standardprofil des Servers. Bei belegten
+# Plätzen sofort lokal einbetten, keine Schlange abgelaufener Aufträge anlegen.
+_3D_WORKERS = ThreadPoolExecutor(max_workers=4, thread_name_prefix="pubchem-3d")
+_3D_SLOTS = BoundedSemaphore(4)
+
+
+def _fetch_3d_sdf(key: str, deadline: float) -> str | None:
+    try:
+        outbound.pubchem_slot()
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            return None
+        response = requests.get(
+            _PUBCHEM_3D_URL.format(key=quote(key, safe="")),
+            timeout=remaining, allow_redirects=False, stream=True,
+        )
+        with closing(response):
+            response.raise_for_status()
+            if response.status_code != 200:
+                return None
+            data = bytearray()
+            for chunk in response.iter_content(chunk_size=min(16384, _PUBCHEM_3D_MAX_BYTES + 1)):
+                if monotonic() >= deadline or len(data) + len(chunk) > _PUBCHEM_3D_MAX_BYTES:
+                    return None
+                data.extend(chunk)
+            return data.decode("utf-8") if data else None
+    except Exception:
+        _log_failure("PubChem 3D SDF lookup failed for %r", key)
+        return None
+
+
+def pubchem_3d_sdf_by_inchikey(key: str, timeout: float = 3.0) -> str | None:
+    """Ein SDF-Abruf. Die Frist umfasst Drossel, DNS, Verbindung und Lesen."""
+    if not key or timeout <= 0 or not _3D_SLOTS.acquire(blocking=False):
+        return None
+    deadline = monotonic() + timeout
+    try:
+        future = _3D_WORKERS.submit(_fetch_3d_sdf, key, deadline)
+    except RuntimeError:
+        _3D_SLOTS.release()
+        return None
+    future.add_done_callback(lambda _: _3D_SLOTS.release())
+    # requests begrenzt nur Pausen zwischen Bytes. Auch wenn ein Dienst
+    # weiter tröpfelt, muss der Aufrufer rechtzeitig lokal einbetten können.
+    try:
+        return future.result(timeout=max(0.0, deadline - monotonic()))
+    except TimeoutError:
+        future.cancel()
+        return None
 
 
 def pubchem_title_by_inchikey(key: str) -> str | None:

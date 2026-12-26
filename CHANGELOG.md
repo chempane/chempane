@@ -8,6 +8,8 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- When enabled, hosted `generate_3d` tries PubChem coordinates for compound names and labels the source. Typed structures and missing matches use RDKit on the server.
+
 - The hosted connector names its logo, title and website, for hosts that show them.
 
 ### Changed

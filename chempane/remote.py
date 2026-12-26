@@ -563,12 +563,78 @@ def _remote(cls, payload):
     return cls(**payload.model_dump(exclude={"files", "cdxml_path"}))
 
 
+_PUBCHEM_3D_TIMEOUT = 3.0
+
+
+def _matches_3d_identity(key: str, candidate) -> bool:
+    """Nur bei offener Stereoangabe darf das Konformer eine Form festlegen."""
+    from rdkit import Chem
+
+    plain = Chem.RemoveHs(candidate)
+    if "-UHFFFAOYSA-" in key:
+        # Nur Stereo entfernen. Damit bleiben auch Isotopenverwechslungen,
+        # abweichende Konnektivität und andere Protonierungsstufen erkennbar.
+        Chem.RemoveStereochemistry(plain)
+        plain.RemoveAllConformers()  # InChI würde die Konfiguration aus 3D erneut ableiten.
+    return Chem.MolToInchiKey(plain) == key
+
+
+def _bond_graph(mol) -> str:
+    """Standard-InChI vereinigt teils Tautomere und neutrale mit zwitterionischen Formen."""
+    from rdkit import Chem
+
+    copy = Chem.Mol(mol)
+    # Erst Stereo lösen, damit auch H an einer stereogenen Doppelbindung entfällt.
+    Chem.RemoveStereochemistry(copy)
+    return Chem.MolToSmiles(Chem.RemoveHs(copy))
+
+
+def _pubchem_3d_mol(mol):
+    """Fertiges 3D-Mol (mit H) aus PubChem über den InChIKey; None bei jedem Rückfallgrund.
+
+    Sendet nie SMILES oder InChI nach außen. Prüft, dass der geladene Eintrag
+    echte 3D-Koordinaten hat, zur angefragten Identität passt, die Atomzahl einhält
+    und bei wasserstoffhaltigen Stoffen explizite Wasserstoffe mitbringt.
+    """
+    from rdkit import Chem
+
+    from chempane.databases import pubchem_3d_sdf_by_inchikey
+
+    deadline = time.monotonic() + _PUBCHEM_3D_TIMEOUT
+    try:
+        inchikey = Chem.MolToInchiKey(mol)
+    except Exception:
+        return None
+    if not inchikey:
+        return None
+    sdf = pubchem_3d_sdf_by_inchikey(inchikey, timeout=deadline - time.monotonic())
+    if not sdf:
+        return None
+    try:
+        mol3d = Chem.MolFromMolBlock(sdf, removeHs=False, sanitize=True)
+        if mol3d is None or mol3d.GetNumConformers() == 0:
+            return None
+        if not mol3d.GetConformer().Is3D():
+            return None
+        if mol3d.GetNumHeavyAtoms() > MAX_3D_HEAVY_ATOMS:
+            return None
+        if any(a.GetTotalNumHs() > 0 for a in mol.GetAtoms()) and not any(
+            a.GetAtomicNum() == 1 for a in mol3d.GetAtoms()
+        ):
+            return None
+        if not _matches_3d_identity(inchikey, mol3d) or _bond_graph(mol) != _bond_graph(mol3d):
+            return None
+        return mol3d if time.monotonic() < deadline else None
+    except Exception:
+        return None
+
+
 def remote_generate_3d(name_or_smiles: str, label: str = "") -> RemoteMolecule3DPayload:
     """Generate a 3D conformer of one compound, shown as a rotatable ball-and-stick model.
 
-    Embeds the molecule in 3D on the server (RDKit ETKDGv3 with force-field
-    optimization, explicit hydrogens) and returns its atoms and bonds for the
-    interactive panel. Read-only: writes no files.
+    For names, tries a computed PubChem conformer by InChIKey. For typed
+    structures or a missing match, uses RDKit on the server. Returns atoms and
+    bonds with explicit hydrogens. Read-only: writes no files.
 
     Input is an English or IUPAC compound name or a SMILES string; a name in another
     language belongs in `label`. Small molecules only, up to 80 heavy atoms; the
@@ -578,12 +644,23 @@ def remote_generate_3d(name_or_smiles: str, label: str = "") -> RemoteMolecule3D
         name_or_smiles: English/IUPAC compound name or SMILES string (max 500 chars).
         label: Optional display name (max 120 chars).
     """
+    from rdkit import Chem
+
     from chempane.structure3d import embed_3d
 
     clean_label = _check_text(label, "Label")
-    smiles, mol = _limited_resolver(MAX_3D_HEAVY_ATOMS)(name_or_smiles)
-    mol3d = embed_3d(mol, timeout_s=EMBED_TIMEOUT_S, fallback_timeout_s=EMBED_FALLBACK_TIMEOUT_S)
+    resolved = _limited_resolver(MAX_3D_HEAVY_ATOMS)(name_or_smiles)
+    _, mol = resolved
+    # Getippte Strukturen (SMILES/InChI/Sequenz) verlassen den Server nie — nicht einmal als InChIKey.
+    mol3d = None if getattr(resolved, "user_structure", True) else _pubchem_3d_mol(mol)
+    source = "PubChem 3D" if mol3d is not None else "RDKit 3D"
+    if mol3d is None:
+        mol3d = embed_3d(mol, timeout_s=EMBED_TIMEOUT_S, fallback_timeout_s=EMBED_FALLBACK_TIMEOUT_S)
     payload = _conformer_payload(clean_label or _shown_name(name_or_smiles.strip()), mol3d)
+    unspecified = any(item.specified == Chem.StereoSpecified.Unspecified for item in Chem.FindPotentialStereo(mol))
+    payload.subtitle = f"{source} · Computed conformer"
+    if unspecified:
+        payload.subtitle += " · Stereo unspecified, one possible form shown"
     return _remote(RemoteMolecule3DPayload, payload)
 
 
@@ -1865,7 +1942,7 @@ sent to no other service.</p>{elsewhere}
 name up or to cross-check that reading, the name itself can be sent to PubChem (U.S. National Institutes
 of Health) and to the NCI Chemical Identifier Resolver in the United States. To recognise the name of a
 protein or an enzyme, which this server does not draw, the name can also be sent to UniProt (run by
-EMBL-EBI, SIB and PIR). No user or account data is included.</p>
+EMBL-EBI, SIB and PIR). No user or account data is included.</p>{conformers}
 <h2>What is stored</h2>
 <p>Nothing about what you draw is kept in a database or a file. The server has no database and no user
 accounts. To answer a repeated name faster, it keeps recently resolved names with their structures in
@@ -1943,7 +2020,8 @@ def _and_list(items: list[str]) -> str:
 def _privacy_fields(tools: tuple[str, ...]) -> dict[str, str]:
     """Die Absätze der Datenschutzseite, die von der aktiven Werkzeugmenge abhängen."""
     if tuple(tools) == _DEFAULT_TOOLS:
-        return {"receives": _RECEIVES_DEFAULT, "elsewhere": "", "legal_purpose": "structure"}
+        return {"receives": _RECEIVES_DEFAULT, "elsewhere": "", "conformers": "",
+                "legal_purpose": "structure"}
     kinds = [_RECEIVES[t] for t in tools]
     parts = []
     if any(names for names, _, _ in kinds):
@@ -1959,6 +2037,11 @@ def _privacy_fields(tools: tuple[str, ...]) -> dict[str, str]:
         "elsewhere": (
             "\n<p>Everything else a tool receives (numbers, labels, titles, conditions, formulas) is used on "
             "the server only and sent to no other service.</p>"
+        ),
+        "conformers": (
+            "\n<p>For 3D models, the server may send the InChIKey derived from a compound name to PubChem "
+            "to retrieve coordinates, but never sends a typed structure or its InChIKey.</p>"
+            if "generate_3d" in tools else ""
         ),
         "legal_purpose": "drawing or calculation",
     }
