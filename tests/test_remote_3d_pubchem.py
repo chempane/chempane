@@ -201,3 +201,24 @@ def test_name_und_cache_nutzen_pubchem_ohne_einbettung(monkeypatch):
         assert sum("/record/SDF" in url for url in calls[start:]) == 1
         embed.assert_not_called()
     assert slot.call_count == len(calls)
+
+
+@pytest.mark.parametrize(("requested", "supplied", "accept"), [
+    ("CC(O)C(=O)O", "C[C@H](O)C(=O)O", True),
+    ("C[C@H](O)C(=O)O", "C[C@@H](O)C(=O)O", False),
+    ("CCO", "CO", False),
+    ("CC(=O)O", "CC(=O)[O-]", False),
+    ("CCO", "[13CH3]CO", False),
+    ("[13CH3]CO", "CCO", False),
+    ("C/C=C/C", "C/C=C\\C", False),
+])
+def test_identitaet_des_konformers(requested, supplied, accept):
+    key = Chem.MolToInchiKey(Chem.MolFromSmiles(requested))
+    assert remote._matches_3d_identity(key, Chem.MolFromSmiles(supplied)) is accept
+
+
+def test_ibuprofen_zeigt_eine_moegliche_form(monkeypatch):
+    _mock_name(monkeypatch, "CC(C)Cc1ccc(C(C)C(=O)O)cc1")
+    _mock_requests(monkeypatch, sdf=_sdf_for("CC(C)Cc1ccc([C@H](C)C(=O)O)cc1"))
+    result = remote.remote_generate_3d("ibuprofen")
+    assert result.subtitle == "PubChem 3D · Stereo unspecified, one possible form shown"

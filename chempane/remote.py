@@ -566,11 +566,24 @@ def _remote(cls, payload):
 _PUBCHEM_3D_TIMEOUT = (3.0, 3.0)
 
 
+def _matches_3d_identity(key: str, candidate) -> bool:
+    """Nur bei offener Stereoangabe darf das Konformer eine Form festlegen."""
+    from rdkit import Chem
+
+    plain = Chem.RemoveHs(candidate)
+    if "-UHFFFAOYSA-" in key:
+        # Nur Stereo entfernen. Damit bleiben auch Isotopenverwechslungen,
+        # abweichende Konnektivität und andere Protonierungsstufen erkennbar.
+        Chem.RemoveStereochemistry(plain)
+        plain.RemoveAllConformers()  # InChI würde die Konfiguration aus 3D erneut ableiten.
+    return Chem.MolToInchiKey(plain) == key
+
+
 def _pubchem_3d_mol(mol):
     """Fertiges 3D-Mol (mit H) aus PubChem über den InChIKey; None bei jedem Rückfallgrund.
 
     Sendet nie SMILES oder InChI nach außen. Prüft, dass der geladene Eintrag
-    echte 3D-Koordinaten hat, denselben InChIKey besitzt, die Atomzahl einhält
+    echte 3D-Koordinaten hat, zur angefragten Identität passt, die Atomzahl einhält
     und bei wasserstoffhaltigen Stoffen explizite Wasserstoffe mitbringt.
     """
     from rdkit import Chem
@@ -598,7 +611,7 @@ def _pubchem_3d_mol(mol):
             a.GetAtomicNum() == 1 for a in mol3d.GetAtoms()
         ):
             return None
-        if Chem.MolToInchiKey(Chem.RemoveHs(mol3d)) != inchikey:
+        if not _matches_3d_identity(inchikey, mol3d):
             return None
         return mol3d
     except Exception:
@@ -608,9 +621,9 @@ def _pubchem_3d_mol(mol):
 def remote_generate_3d(name_or_smiles: str, label: str = "") -> RemoteMolecule3DPayload:
     """Generate a 3D conformer of one compound, shown as a rotatable ball-and-stick model.
 
-    Embeds the molecule in 3D on the server (RDKit ETKDGv3 with force-field
-    optimization, explicit hydrogens) and returns its atoms and bonds for the
-    interactive panel. Read-only: writes no files.
+    For names, tries a computed PubChem conformer by InChIKey. For typed
+    structures or a missing match, uses RDKit on the server. Returns atoms and
+    bonds with explicit hydrogens. Read-only: writes no files.
 
     Input is an English or IUPAC compound name or a SMILES string; a name in another
     language belongs in `label`. Small molecules only, up to 80 heavy atoms; the
@@ -620,6 +633,8 @@ def remote_generate_3d(name_or_smiles: str, label: str = "") -> RemoteMolecule3D
         name_or_smiles: English/IUPAC compound name or SMILES string (max 500 chars).
         label: Optional display name (max 120 chars).
     """
+    from rdkit import Chem
+
     from chempane.structure3d import embed_3d
 
     clean_label = _check_text(label, "Label")
@@ -627,9 +642,13 @@ def remote_generate_3d(name_or_smiles: str, label: str = "") -> RemoteMolecule3D
     _, mol = resolved
     # Getippte Strukturen (SMILES/InChI/Sequenz) verlassen den Server nie — nicht einmal als InChIKey.
     mol3d = None if getattr(resolved, "user_structure", True) else _pubchem_3d_mol(mol)
+    source = "PubChem 3D" if mol3d is not None else "RDKit 3D"
     if mol3d is None:
         mol3d = embed_3d(mol, timeout_s=EMBED_TIMEOUT_S, fallback_timeout_s=EMBED_FALLBACK_TIMEOUT_S)
     payload = _conformer_payload(clean_label or _shown_name(name_or_smiles.strip()), mol3d)
+    unspecified = any(item.specified == Chem.StereoSpecified.Unspecified for item in Chem.FindPotentialStereo(mol))
+    detail = "Stereo unspecified, one possible form shown" if unspecified else "Computed conformer"
+    payload.subtitle = f"{source} · {detail}"
     return _remote(RemoteMolecule3DPayload, payload)
 
 

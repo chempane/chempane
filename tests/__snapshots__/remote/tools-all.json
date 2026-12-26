@@ -517,7 +517,7 @@
       "readOnlyHint": true,
       "title": "Show a 3D structure"
     },
-    "description": "Generate a 3D conformer of one compound, shown as a rotatable ball-and-stick model.\n\nEmbeds the molecule in 3D on the server (RDKit ETKDGv3 with force-field\noptimization, explicit hydrogens) and returns its atoms and bonds for the\ninteractive panel. Read-only: writes no files.\n\nInput is an English or IUPAC compound name or a SMILES string; a name in another\nlanguage belongs in `label`. Small molecules only, up to 80 heavy atoms; the\nembedding stops after 15 seconds.\n\nArgs:\n    name_or_smiles: English/IUPAC compound name or SMILES string (max 500 chars).\n    label: Optional display name (max 120 chars).\n",
+    "description": "Generate a 3D conformer of one compound, shown as a rotatable ball-and-stick model.\n\nFor names, tries a computed PubChem conformer by InChIKey. For typed\nstructures or a missing match, uses RDKit on the server. Returns atoms and\nbonds with explicit hydrogens. Read-only: writes no files.\n\nInput is an English or IUPAC compound name or a SMILES string; a name in another\nlanguage belongs in `label`. Small molecules only, up to 80 heavy atoms; the\nembedding stops after 15 seconds.\n\nArgs:\n    name_or_smiles: English/IUPAC compound name or SMILES string (max 500 chars).\n    label: Optional display name (max 120 chars).\n",
     "inputSchema": {
       "properties": {
         "label": {

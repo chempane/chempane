@@ -33,7 +33,7 @@ export default function Molecule3DView({ data }) {
     <Panel kind="molecule3d" fill className="m3d-panel">
       <PanelHead
         title={data.name}
-        subtitle="3D conformer (ETKDG + force field)"
+        subtitle={data.subtitle || "3D conformer (ETKDG + force field)"}
         expand={canExpand ? <ExpandButton /> : null}
       />
       {/* Der Knopf trägt bewusst kein SVG: Aufrufer suchen das Modell als erstes SVG der Bühne. */}
