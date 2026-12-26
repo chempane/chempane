@@ -1931,7 +1931,7 @@ sent to no other service.</p>{elsewhere}
 name up or to cross-check that reading, the name itself can be sent to PubChem (U.S. National Institutes
 of Health) and to the NCI Chemical Identifier Resolver in the United States. To recognise the name of a
 protein or an enzyme, which this server does not draw, the name can also be sent to UniProt (run by
-EMBL-EBI, SIB and PIR). No user or account data is included.</p>
+EMBL-EBI, SIB and PIR). No user or account data is included.</p>{conformers}
 <h2>What is stored</h2>
 <p>Nothing about what you draw is kept in a database or a file. The server has no database and no user
 accounts. To answer a repeated name faster, it keeps recently resolved names with their structures in
@@ -2009,7 +2009,8 @@ def _and_list(items: list[str]) -> str:
 def _privacy_fields(tools: tuple[str, ...]) -> dict[str, str]:
     """Die Absätze der Datenschutzseite, die von der aktiven Werkzeugmenge abhängen."""
     if tuple(tools) == _DEFAULT_TOOLS:
-        return {"receives": _RECEIVES_DEFAULT, "elsewhere": "", "legal_purpose": "structure"}
+        return {"receives": _RECEIVES_DEFAULT, "elsewhere": "", "conformers": "",
+                "legal_purpose": "structure"}
     kinds = [_RECEIVES[t] for t in tools]
     parts = []
     if any(names for names, _, _ in kinds):
@@ -2025,6 +2026,11 @@ def _privacy_fields(tools: tuple[str, ...]) -> dict[str, str]:
         "elsewhere": (
             "\n<p>Everything else a tool receives (numbers, labels, titles, conditions, formulas) is used on "
             "the server only and sent to no other service.</p>"
+        ),
+        "conformers": (
+            "\n<p>For 3D models, the server may send the InChIKey derived from a compound name to PubChem "
+            "to retrieve coordinates, but never sends a typed structure or its InChIKey.</p>"
+            if "generate_3d" in tools else ""
         ),
         "legal_purpose": "drawing or calculation",
     }

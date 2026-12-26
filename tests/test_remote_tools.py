@@ -955,3 +955,15 @@ def test_http_liefert_die_startbeispiele():
             antwort = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "prompts/list"}, headers=headers)
             assert antwort.status_code == 200, antwort.text
             assert [p["name"] for p in antwort.json()["result"]["prompts"]] == erwartet
+
+
+def test_datenschutzseite_nennt_3d_schluessel_nur_mit_3d():
+    sentence = (
+        "For 3D models, the server may send the InChIKey derived from a compound name to PubChem "
+        "to retrieve coordinates, but never sends a typed structure or its InChIKey."
+    )
+    page = _datenschutzseite(tuple(REMOTE_TOOL_NAMES))
+    section = page.split("What leaves the server")[1].split("What is stored")[0]
+    assert section.count(sentence) == 1
+    assert sentence not in _datenschutzseite(("generate_molecule",))
+    assert sentence not in _datenschutzseite(tuple(t for t in REMOTE_TOOL_NAMES if t != "generate_3d"))
