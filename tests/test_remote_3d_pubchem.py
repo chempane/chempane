@@ -222,7 +222,7 @@ def test_ibuprofen_zeigt_eine_moegliche_form(monkeypatch):
     _mock_name(monkeypatch, "CC(C)Cc1ccc(C(C)C(=O)O)cc1")
     _mock_requests(monkeypatch, sdf=_sdf_for("CC(C)Cc1ccc([C@H](C)C(=O)O)cc1"))
     result = remote.remote_generate_3d("ibuprofen")
-    assert result.subtitle == "PubChem 3D · Stereo unspecified, one possible form shown"
+    assert result.subtitle == "PubChem 3D · Computed conformer · Stereo unspecified, one possible form shown"
 
 
 def test_ein_abruf_nur_mit_restzeit_nach_drossel(monkeypatch):

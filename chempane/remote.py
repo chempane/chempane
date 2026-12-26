@@ -648,8 +648,9 @@ def remote_generate_3d(name_or_smiles: str, label: str = "") -> RemoteMolecule3D
         mol3d = embed_3d(mol, timeout_s=EMBED_TIMEOUT_S, fallback_timeout_s=EMBED_FALLBACK_TIMEOUT_S)
     payload = _conformer_payload(clean_label or _shown_name(name_or_smiles.strip()), mol3d)
     unspecified = any(item.specified == Chem.StereoSpecified.Unspecified for item in Chem.FindPotentialStereo(mol))
-    detail = "Stereo unspecified, one possible form shown" if unspecified else "Computed conformer"
-    payload.subtitle = f"{source} · {detail}"
+    payload.subtitle = f"{source} · Computed conformer"
+    if unspecified:
+        payload.subtitle += " · Stereo unspecified, one possible form shown"
     return _remote(RemoteMolecule3DPayload, payload)
 
 
