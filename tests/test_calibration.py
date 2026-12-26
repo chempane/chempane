@@ -191,3 +191,12 @@ def test_origin_fit_standard_errors_use_only_the_free_parameter():
     r = linear_regression([1, 2, 3], [12, 19, 30], through_origin=True)
     assert r["se_slope"] == pytest.approx((2.5 / 14) ** .5)
     assert r["se_intercept"] == 0
+
+
+@pytest.mark.parametrize("value,text", [
+    (0.2049, "0.20"), (204.9, "200"), (0.999, "1.0"), (0.0999, "0.10"), (9.96, "10"), (99.9, "100"),
+])
+def test_two_significant_keeps_two_figures_across_a_carry(value, text):
+    from chempane.calibration import two_significant
+
+    assert two_significant(value) == text

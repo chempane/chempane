@@ -40,6 +40,8 @@ def two_significant(value: float) -> str:
     """Zwei signifikante Stellen ohne Exponent: 0.2049 → 0.20, 204.9 → 200."""
     if not value or not math.isfinite(value):
         return format_number(value)
+    # Erst runden, dann die Stellen zählen: 0.999 wird 1.0, nicht 1.00.
+    value = float(f"{value:.2g}")
     places = 1 - math.floor(math.log10(abs(value)))
     if abs(places) > 8:
         return format_number(value, ".2g")
