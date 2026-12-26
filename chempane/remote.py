@@ -563,6 +563,48 @@ def _remote(cls, payload):
     return cls(**payload.model_dump(exclude={"files", "cdxml_path"}))
 
 
+_PUBCHEM_3D_TIMEOUT = (3.0, 3.0)
+
+
+def _pubchem_3d_mol(mol):
+    """Fertiges 3D-Mol (mit H) aus PubChem über den InChIKey; None bei jedem Rückfallgrund.
+
+    Sendet nie SMILES oder InChI nach außen. Prüft, dass der geladene Eintrag
+    echte 3D-Koordinaten hat, denselben InChIKey besitzt, die Atomzahl einhält
+    und bei wasserstoffhaltigen Stoffen explizite Wasserstoffe mitbringt.
+    """
+    from rdkit import Chem
+
+    from chempane.databases import pubchem_3d_sdf_by_inchikey
+
+    try:
+        inchikey = Chem.MolToInchiKey(mol)
+    except Exception:
+        return None
+    if not inchikey:
+        return None
+    sdf = pubchem_3d_sdf_by_inchikey(inchikey, timeout=_PUBCHEM_3D_TIMEOUT)
+    if not sdf:
+        return None
+    try:
+        mol3d = Chem.MolFromMolBlock(sdf, removeHs=False, sanitize=True)
+        if mol3d is None or mol3d.GetNumConformers() == 0:
+            return None
+        if not mol3d.GetConformer().Is3D():
+            return None
+        if mol3d.GetNumHeavyAtoms() > MAX_3D_HEAVY_ATOMS:
+            return None
+        if any(a.GetTotalNumHs() > 0 for a in mol.GetAtoms()) and not any(
+            a.GetAtomicNum() == 1 for a in mol3d.GetAtoms()
+        ):
+            return None
+        if Chem.MolToInchiKey(Chem.RemoveHs(mol3d)) != inchikey:
+            return None
+        return mol3d
+    except Exception:
+        return None
+
+
 def remote_generate_3d(name_or_smiles: str, label: str = "") -> RemoteMolecule3DPayload:
     """Generate a 3D conformer of one compound, shown as a rotatable ball-and-stick model.
 
@@ -581,8 +623,12 @@ def remote_generate_3d(name_or_smiles: str, label: str = "") -> RemoteMolecule3D
     from chempane.structure3d import embed_3d
 
     clean_label = _check_text(label, "Label")
-    smiles, mol = _limited_resolver(MAX_3D_HEAVY_ATOMS)(name_or_smiles)
-    mol3d = embed_3d(mol, timeout_s=EMBED_TIMEOUT_S, fallback_timeout_s=EMBED_FALLBACK_TIMEOUT_S)
+    resolved = _limited_resolver(MAX_3D_HEAVY_ATOMS)(name_or_smiles)
+    _, mol = resolved
+    # Getippte Strukturen (SMILES/InChI/Sequenz) verlassen den Server nie — nicht einmal als InChIKey.
+    mol3d = None if getattr(resolved, "user_structure", True) else _pubchem_3d_mol(mol)
+    if mol3d is None:
+        mol3d = embed_3d(mol, timeout_s=EMBED_TIMEOUT_S, fallback_timeout_s=EMBED_FALLBACK_TIMEOUT_S)
     payload = _conformer_payload(clean_label or _shown_name(name_or_smiles.strip()), mol3d)
     return _remote(RemoteMolecule3DPayload, payload)
 

@@ -134,6 +134,50 @@ _TITLE_TIMEOUT = (3, 3)
 _PUBCHEM_INCHIKEY_TITLE_URL = (
     "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/inchikey/{key}/property/Title/JSON"
 )
+_PUBCHEM_INCHIKEY_CIDS_URL = (
+    "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/inchikey/{key}/cids/JSON"
+)
+_PUBCHEM_CID_3D_SDF_URL = (
+    "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/{cid}/record/SDF?record_type=3d"
+)
+_PUBCHEM_3D_TIMEOUT = (3.0, 3.0)
+_PUBCHEM_3D_MAX_BYTES = 512 * 1024
+
+
+def pubchem_3d_sdf_by_inchikey(
+    key: str,
+    timeout: tuple[float, float] = _PUBCHEM_3D_TIMEOUT,
+) -> str | None:
+    """Fertiges 3D-SDF aus PubChem über den InChIKey (CID → SDF?record_type=3d).
+
+    Sendet ausschließlich den InChIKey bzw. die numerische CID nach außen —
+    nie ein SMILES oder InChI. Liefert None bei jedem Fehler, fehlendem
+    3D-Eintrag oder unerwartet großer Antwort.
+    """
+    if not key:
+        return None
+    try:
+        resp = requests.get(
+            _PUBCHEM_INCHIKEY_CIDS_URL.format(key=quote(key, safe="")),
+            timeout=timeout,
+        )
+        resp.raise_for_status()
+        cids = resp.json().get("IdentifierList", {}).get("CID", [])
+        cid = cids[0] if cids else None
+        if not isinstance(cid, int) or isinstance(cid, bool) or cid <= 0:
+            return None
+        sdf_resp = requests.get(
+            _PUBCHEM_CID_3D_SDF_URL.format(cid=cid),
+            timeout=timeout,
+        )
+        sdf_resp.raise_for_status()
+        sdf = sdf_resp.text
+        if not sdf or len(sdf.encode("utf-8", errors="ignore")) > _PUBCHEM_3D_MAX_BYTES:
+            return None
+        return sdf
+    except Exception:
+        _log_failure("PubChem 3D SDF lookup failed for %r", key)
+        return None
 
 
 def pubchem_title_by_inchikey(key: str) -> str | None:
