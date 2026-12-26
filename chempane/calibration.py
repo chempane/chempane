@@ -11,6 +11,7 @@ Frage, die jemand stellt.
 from __future__ import annotations
 
 import math
+import re
 from functools import lru_cache
 
 # ICH Q2: Schätzung aus Reststandardabweichung s(y) der Kalibriergeraden und
@@ -24,6 +25,29 @@ def format_number(value: float, fmt: str = ".6g") -> str:
     """Zahl mit echtem Minus (U+2212) statt ASCII-Bindestrich."""
     text = f"{abs(value):{fmt}}".replace("-", "−")
     return f"−{text}" if value < 0 and text != "0" else text
+
+
+def standard_unit(x_label: str) -> str:
+    """Nur explizite Konzentrationseinheiten am Achsenende übernehmen."""
+    match = re.search(
+        r"(?:^|[\s(\[])([fpnuµμmcdk]?(?:g|mol)\s*/\s*[munµμdc]?[Ll]"
+        r"|[fpnuµμm]?M|ppm|ppb|%)\s*[)\]]?\s*$", x_label,
+    )
+    return match[1] if match else ""
+
+
+def sample_value(value: float, regression: dict) -> str:
+    """Auf die erste signifikante Stelle der Reststreuung in x-Einheiten runden."""
+    if not has_residual_scatter(regression):
+        return format_number(value)
+    scatter = regression["s_y"] / abs(regression["slope"])
+    if not (0 < scatter < math.inf):
+        return format_number(value)
+    places = -math.floor(math.log10(scatter))
+    if abs(places) > 8:
+        digits = max(1, math.floor(math.log10(abs(value))) + places + 1) if value else 1
+        return format_number(value, f".{min(digits, 6)}g")
+    return format_number(round(value, places), f".{max(0, places)}f")
 
 
 def _signed(value: float, op: str = "+") -> str:
@@ -113,7 +137,7 @@ def linear_regression(
     }
 
 
-def interpolate(signal: float, regression: dict) -> dict:
+def interpolate(signal: float, regression: dict, *, unit: str | None = None) -> dict:
     """Signal → Konzentration, mit Warnung bei Extrapolation."""
     slope = regression["slope"]
     if slope == 0:
@@ -136,14 +160,14 @@ def interpolate(signal: float, regression: dict) -> dict:
     )
     if extrapolated:
         advice = (
-            "Check the blank and extend the calibration to lower concentrations."
+            "Check the blank and lower standards."
             if concentration < regression["x_min"]
-            else "Dilute the sample into the range or extend the calibration."
+            else "Dilute or add higher standards."
         )
-        notes.append(
-            f"{format_number(concentration, '.4g')} lies outside the calibrated range "
-            f"{format_number(regression['x_min'], '.4g')} … {format_number(regression['x_max'], '.4g')}. {advice}"
-        )
+        value = format_number(concentration, ".4g") if unit is None else sample_value(concentration, regression)
+        suffix = f" {unit}" if unit else ""
+        low, high = format_number(regression["x_min"], ".4g"), format_number(regression["x_max"], ".4g")
+        notes.append(f"{value}{suffix} lies outside the range {low}–{high}{suffix}. {advice}")
 
     # Nur die Reststreuung in x-Einheiten. Das Intervall liefert inverse_interval.
     uncertainty = 0.0

@@ -2297,23 +2297,26 @@ def _calibration_figure(
             unknowns.append(point)
             notes.extend(steps)
 
+    unit = calibration.standard_unit(x_label)
     for signal in unknown_signals or []:
         signal -= blank_signal
-        u = calibration.interpolate(signal, reg)
+        u = calibration.interpolate(signal, reg, unit=unit)
+        value = calibration.sample_value(u["concentration"], reg)
+        u["display"] = f"{value} {unit}".rstrip()
         unknowns.append(u)
         line = (
             f"Signal {calibration.format_number(u['signal'])} → "
-            f"**{calibration.format_number(u['concentration'])}** "
+            f"**{u['display']}** "
             f"({u['formula']}: {u['substitution']})"
         )
         if limits["lod"] and u["concentration"] < limits["lod"]:
-            line += "  ⚠ below estimated LOD (detection limit)"
+            line += "  ⚠ below estimated LOD"
         elif limits["loq"] and u["concentration"] < limits["loq"]:
-            line += "  ⚠ below estimated LOQ (quantitation limit)"
+            line += "  ⚠ below estimated LOQ"
         if u["extrapolated"]:
             line += "  ⚠ outside the calibrated range"
         if diagnostics and not u["extrapolated"] and not (limits["loq"] and u["concentration"] < limits["loq"]):
-            line += " " + calibration.interval_note(reg, u, 1)
+            line += " " + calibration.interval_note(reg, u, 1, unit)
         notes.append(line)
     for u in unknowns:
         notes.extend(u["notes"])
@@ -2324,12 +2327,14 @@ def _calibration_figure(
             "your method criteria before using the line for quantitation."
         )
     if limits["lod"] and standard_addition is None:
-        unit = " (ratio)" if internal else (f" {assay.unit}" if assay is not None else "")
+        suffix = " (ratio)" if internal else (f" {unit}" if unit else "")
+        # Beide geschätzten Grenzen mit zwei signifikanten Stellen ausgeben.
+        lod = calibration.format_number(limits["lod"], "#.2g").removesuffix(".")
+        loq = calibration.format_number(limits["loq"], "#.2g").removesuffix(".")
         notes.append(
-            f"Limit of detection ≈ {limits['lod']:.4g}{unit}, limit of quantitation "
-            f"≈ {limits['loq']:.4g}{unit} (ICH Q2 estimate from the residual standard "
-            f"deviation and the slope: {limits['formula']}). Validate these estimates "
-            "with low-level standards before reporting results."
+            f"Limit of detection ≈ {lod}{suffix}, limit of quantitation "
+            f"≈ {loq}{suffix} (ICH Q2 estimates, {limits['formula']}). "
+            "Validate with low-level standards before reporting."
         )
     if standard_addition is None:
         notes.extend(limits["notes"])

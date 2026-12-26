@@ -403,3 +403,35 @@ def test_weak_addition_no_intercept():
     )
     assert "Content withheld" in " ".join(p.notes)
     assert "x-intercept" not in p.svg + " ".join(p.notes)
+
+
+@pytest.mark.parametrize("axis,unit", [
+    ("Concentration (mg/L)", "mg/L"), ("c [mmol/L]", "mmol/L"), ("mg/L", "mg/L"),
+])
+def test_sample_and_limits_use_standard_unit_and_residual_precision(axis, unit):
+    p = generate_calibration_curve(
+        [2, 4, 6, 8, 10], [.101, .198, .305, .399, .502], unknown_signals=[.250], x_label=axis,
+    )
+    notes = " ".join(p.notes)
+    assert f"**4.98 {unit}**" in notes
+    assert f"4.98 {unit}" in p.svg
+    assert f"≈ 0.20 {unit}" in notes and f"≈ 0.62 {unit}" in notes
+    assert "4.98305" not in notes
+
+
+def test_sample_precision_scales_with_the_standards():
+    p = generate_calibration_curve(
+        [2000, 4000, 6000, 8000, 10000], [.101, .198, .305, .399, .502],
+        unknown_signals=[.250], x_label="Concentration [ng/mL]",
+    )
+    assert "**4980 ng/mL**" in " ".join(p.notes)
+
+
+def test_bradford_extrapolation_repeats_displayed_value_and_unit():
+    p = generate_calibration_curve(
+        [.125, .25, .5, .75, 1], [.155, .21, .435, .66, .55],
+        unknown_signals=[.179, 1.147], x_label="Concentration (mg/mL)",
+    )
+    for result in ("0.1 mg/mL", "1.9 mg/mL"):
+        assert any(f"**{result}**" in n for n in p.notes)
+        assert any(f"{result} lies outside" in n for n in p.notes)

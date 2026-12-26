@@ -166,7 +166,7 @@ def _place_sample_labels(fig, ax, regression, x, y, line_x, labels) -> None:
         )
 
     for u, conc, sig in labels:
-        text = format_number(conc, ".4g") + (
+        text = u.get("display", format_number(conc, ".4g")) + (
             " (extrapolated)" if u.get("extrapolated") else ""
         )
         if "sample_index" in u:
