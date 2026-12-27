@@ -25,7 +25,6 @@ Ask for a structure in your own words:
 - `Draw aspirin.`
 - `Draw lactic acid from this SMILES string: C[C@@H](O)C(=O)O`
 - `Show beta-D-glucose as a Haworth projection.`
-- `Show menthol as a rotatable 3D model.`
 
 Claude calls the tool **Draw a structure** and shows a panel with the 2D structure, molecular formula
 and molar mass. Select a functional-group chip to highlight the group in the drawing. The **Study** tab
@@ -33,6 +32,7 @@ hides the name so you can quiz yourself, and the buttons under the structure con
 
 The other tools work from what you give them:
 
+- `Show menthol as a rotatable 3D model.`
 - `Draw the esterification of acetic acid with ethanol as a reaction scheme.`
 - `Draw an energy profile: reactants 0, transition state 85, products -40 kJ/mol.`
 - `Plot the titration curve of 25 mL 0.1 mol/L acetic acid (pKa 4.76) with 0.1 mol/L NaOH.`
@@ -64,7 +64,7 @@ every step.
 - Spectra, plates and curves are drawn from the numbers you give (an energy profile also from a
   schematic template without numbers). The server measures nothing and looks up no spectra.
 - A 3D model is built for structures of up to 80 heavy atoms. The server builds one model at a time;
-  a call that arrives meanwhile gets a message to retry shortly.
+  other 3D requests that arrive while it is busy get a message to retry shortly.
 - The hosted connector has no mechanisms, side-by-side comparison, database lookup,
   proteins, SVG or CDXML files or Anki export. Those are in the local server.
 

@@ -32,7 +32,7 @@ curves.
 - **Checked before it ships.** About 12,700 tests, 67 inputs pinned to their InChIKey, browser host checks, and a scripted Claude Desktop probe of the hosted connector.
 - **Free.** No additional API key, no ChemDraw licence. Apache-2.0; unofficial, not affiliated with Revvity.
 
-**In the Claude directory:** chempane is listed in the plugin directory of Claude (Claude Code, Cowork and the Claude apps). [Open the directory entry](https://claude.ai/customize/plugins/id/9a59cbe1-a9a4-40f3-a87c-cc3d7e697ac6%40anthropic-plugin-directory?via=directory) or search for "chempane" there and add it; no install, no sign-in. The directory entry uses the [hosted connector](https://github.com/chempane/chempane/blob/main/docs/remote-connector.md), which draws structures, reaction schemes and lab graphics and does lab calculations. For all tools, including 3D, mechanisms, database lookup and file export, install chempane locally:
+**In the Claude directory:** chempane is listed in the plugin directory of Claude (Claude Code, Cowork and the Claude apps). [Open the directory entry](https://claude.ai/customize/plugins/id/9a59cbe1-a9a4-40f3-a87c-cc3d7e697ac6%40anthropic-plugin-directory?via=directory) or search for "chempane" there and add it; no install, no sign-in. The directory entry uses the [hosted connector](https://github.com/chempane/chempane/blob/main/docs/remote-connector.md), which draws structures, 3D models, reaction schemes and lab graphics and does lab calculations. For all tools, including mechanisms, database lookup and file export, install chempane locally:
 
 **Install in Claude Desktop (macOS):** download
 `chemdraw-mcp-<version>.mcpb` from the

@@ -8,7 +8,7 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- The public hosted connector now offers `generate_3d`: a rotatable 3D model for structures of up to 80 heavy atoms. The server builds one model at a time; a call that arrives meanwhile gets a message to retry shortly.
+- The public hosted connector now offers `generate_3d`: a rotatable 3D model for structures of up to 80 heavy atoms. The server builds one model at a time; other 3D requests that arrive while it is busy get a message to retry shortly.
 
 - When enabled, hosted `generate_3d` tries PubChem coordinates for compound names and labels the source. Typed structures and missing matches use RDKit on the server.
 
