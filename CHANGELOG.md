@@ -21,6 +21,7 @@ this project uses [Semantic Versioning](https://semver.org/).
 - IR bands: imidazole, benzimidazole and theophylline now list the ring N–H (2600–3150 cm⁻¹), theobromine the imide N–H (3110–3150 cm⁻¹), pyrrole and indole the ring N–H (3400–3500 cm⁻¹); N-methylated rings such as caffeine list none.
 - IR bands: uracil, thymine, pyrazole, indazole, 1H-1,2,4-triazole, 1H-benzotriazole, 1H-tetrazole, 2-benzimidazolone and uric acid now list a ring N–H band; an N–D ring lists none.
 - `predict_spectrum` with a wavenumber lists general groups before specific ring systems.
+- `predict_spectrum`: the conjugation note now sits on each general C=O band instead of under the whole table; ring C=O ranges (uracil, xanthine, ring lactam) say that conjugation is already included. Xanthines with a free N3–H (1-methylxanthine, 7-methylxanthine, paraxanthine, xanthine) get a line saying the group is present and has no range of its own.
 - Functional groups: "Aromatic ring" no longer carries the formula C₆, which was wrong for heteroaromatic rings.
 - "2-benzimidazolone" resolves to the structure with both N–H.
 - Functional groups: non-aromatic C=C bonds are listed as "Alkene", or "Alkene (carbonyl-conjugated)" next to a C=O.
