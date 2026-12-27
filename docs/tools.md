@@ -538,12 +538,12 @@ and therefore every name you asked for.
 Drawing is local: RDKit parses, lays out and renders every structure on your
 computer. Online databases are asked for names and data. In detail:
 
-- **A structure you type is not sent to any database (default).** This covers
-  a SMILES or InChI passed to any tool, and the structure behind the panel's
-  Data button. What counts as a structure is the same rule everywhere: whatever
-  RDKit reads as SMILES is one (`O` is water, not oxygen); InChI, CXSMILES, a
-  SMILES with a label after or before it (`CCO batch 7`, `batch 7 CCO`) or
-  preceded by a stereo prefix count too, and in `lookup` also a peptide sequence that can be built offline.
+- **Recognised structures stay local by default.** For drawing, enter a valid
+  SMILES or standard InChI on its own. Use `label` for display text. A
+  marked SMILES such as `CC(=O)O batch 7` can be recognised even with a
+  label. In mixed input a letters-only SMILES token is flagged at five heavy
+  atoms, or at any size with a recognised label word such as `batch`.
+  Unrecognised input such as `CCO reference` can be sent in full as a name.
   The group abbreviations Me, Et, Ph, Bn, Ac, Ts, Boc, tBu, OMe and OEt are
   expanded locally where their place is unambiguous (at the start, at the end
   of the chain or a branch, or alone in parentheses), so
@@ -554,8 +554,8 @@ computer. Online databases are asked for names and data. In detail:
   only, a bare run of up to five letters (`PC`, `NOS`, `CBS`, a gene symbol
   such as `RecA`) is a name, not a structure, and is sent as typed: such
   acronyms often happen to be valid SMILES, and a letters-only SMILES that
-  short is at most pentane-sized. **Anything else RDKit cannot read is treated
-  as a compound name and sent like one** — including `MeOH`, `Et3N` or `Boc2O`.
+  short is at most pentane-sized. Other shorthand, including `PhCCNMe`, `MeOH`, `Et3N` or
+  `Boc2O`, can be searched as a compound name.
 - **The InChIKey of a structure goes to PubChem.** `generate_molecule`,
   `batch_generate`, `lookup_molecule_data`, `lookup` and the substrate titles
   of `generate_mechanism` compute the InChIKey locally and ask PubChem for the

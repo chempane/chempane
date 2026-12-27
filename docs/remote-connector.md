@@ -73,9 +73,9 @@ reached it answers with an error and Claude tells you to try again later.
 ## Privacy
 
 What the server receives, sends on and stores is described at
-<https://mcp.chempane.com/privacy>. In short: a structure you type is sent to no other service, a
-compound name may be looked up at PubChem, the NCI Chemical Identifier Resolver and UniProt, and nothing
-you draw is kept in a database or a file.
+<https://mcp.chempane.com/privacy>. A structure entered on its own as SMILES or InChI is sent to no other service.
+Keep labels separate. Mixed input may be sent in full as a compound name to PubChem,
+the NCI Chemical Identifier Resolver and UniProt. The server keeps no drawings in a database or file.
 
 ## Unofficial
 

@@ -233,7 +233,7 @@ def test_remote_datenschutzseite_nur_mit_betreiberangabe():
         seite = client.get("/privacy")
         assert seite.status_code == 200
         assert seite.headers["content-type"].startswith("text/html")
-        for text in ("Erika Mustermann", "kontakt-platzhalter", "PubChem", "Fly.io", "sent to no other service"):
+        for text in ("Erika Mustermann", "kontakt-platzhalter", "PubChem", "Fly.io", "sends it to no other service"):
             assert text in seite.text, text
 
 

@@ -152,7 +152,7 @@ _CLOUDFLARE_RANGES = (
     "2c0f:f248::/32",
 )
 # Logger, deren Meldungen Eingaben zitieren können (Fehlertexte der Tools, Namen im Resolver).
-_INPUT_BEARING_LOGGERS = ("mcp", "chempane")
+_INPUT_BEARING_LOGGERS = ("mcp", "chempane", "urllib3")
 # Ausgeliefert ohne Schalter: genau dieses Werkzeug (eingefroren in tests/test_remote_freeze.py).
 _DEFAULT_TOOLS = ("generate_molecule",)
 # Positivliste für CHEMPANE_REMOTE_TOOLS, in Registrierreihenfolge: nur Werkzeuge, die auf dem Server
@@ -2030,8 +2030,13 @@ the server sees Anthropic's network address, not yours. When connected directly 
 example via Claude Code), the server sees your network address for the request and the in-memory rate
 limit.</p>
 <h2>What leaves the server</h2>
-<p>A structure you type (SMILES, InChI) is parsed, laid out and drawn in memory on the server. It is
-sent to no other service.</p>{elsewhere}
+<p>If you enter only a valid SMILES or a standard InChI, the server reads and draws it in memory
+and sends it to no other service. Anything else may be treated as a compound name, and the whole entry
+can then be sent to the services below. We try to detect structures mixed with other text and refuse
+them, but we do not catch every case. Entries that can be sent include a structure joined to a label
+(CCCCNCCClbatch7), a shorthand formula (PhCCNMe) and a very small molecule next to text (CCO reference).
+If a structure is confidential, enter only its SMILES or InChI, with nothing else in the same entry.
+Use the separate label field for display text where available.</p>{elsewhere}
 <p>A compound name is resolved to a structure. Systematic names are read on the server first. To look a
 name up or to cross-check that reading, the name itself can be sent to PubChem (U.S. National Institutes
 of Health) and to the NCI Chemical Identifier Resolver in the United States. To recognise the name of a
@@ -2042,9 +2047,9 @@ EMBL-EBI, SIB and PIR). No user or account data is included.</p>{conformers}
 accounts. To answer a repeated name faster, it keeps recently resolved names with their structures in
 memory (up to {cache_max} entries, not linked to a network address) for at most {cache_hours} hours;
 older entries are removed with the next request, and all of them when the server restarts. If the reader for systematic names has to fall back to its slower mode, it writes
-the name to a temporary file on the server and deletes it right after reading it.{storage} Its log records start-up, errors and one line per request (time, path, status code);
+the name to a temporary file on the server and deletes it right after reading it.{storage} The server's log records start-up, errors and one line per request (time, path, status code);
 once an hour it adds how many calls each tool answered or failed and how many requests the rate limits refused, without their arguments.
-It does not record compound names or structures. The server runs on Fly.io (a U.S.-based provider) in
+The log does not contain compound names or structures. The server runs on Fly.io (a U.S.-based provider) in
 Frankfurt, Germany; Fly.io keeps standard platform logs under its own
 <a href="https://fly.io/legal/privacy-policy/">privacy policy</a>. Requests to
 <code>{host}</code> reach the server through Cloudflare (a U.S.-based provider), which acts as a reverse
@@ -2133,14 +2138,18 @@ def _privacy_fields(tools: tuple[str, ...]) -> dict[str, str]:
             "the server only and sent to no other service.</p>"
         ),
         "storage": (
-            f" For 3D, up to {_CONFORMER_LIMIT} conformers including structures derived from typed inputs "
-            f"stay in memory without labels or network addresses for {_CONFORMER_TTL // 60} minutes. "
-            "Expired entries are removed on the next 3D request or health check."
+            f" For 3D models, the server keeps up to {_CONFORMER_LIMIT} recently calculated models "
+            f"in memory for up to {_CONFORMER_TTL // 60} minutes, together with the structure each one "
+            "belongs to. This includes structures you typed. They are stored without your label and "
+            "without a network address. Expired models are removed at the next automatic health check "
+            "(normally every 30 seconds) or when the next 3D model is built, and all of them when "
+            "the server restarts."
             if "generate_3d" in tools else ""
         ),
         "conformers": (
-            "\n<p>For 3D models, the server may send the InChIKey derived from a compound name to PubChem "
-            "to retrieve coordinates, but never sends a typed structure or its InChIKey.</p>"
+            "\n<p>To build a 3D model of a compound you named, the server may send PubChem the "
+            "compound's InChIKey (a short code calculated from its structure) to fetch 3D coordinates. "
+            "If you enter a structure on its own as SMILES or InChI, neither the structure nor its InChIKey is sent.</p>"
             if "generate_3d" in tools else ""
         ),
         "legal_purpose": "drawing or calculation",

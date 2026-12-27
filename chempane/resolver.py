@@ -1817,7 +1817,7 @@ def parse_smiles_input(text: str) -> Chem.Mol | None:
     für resolve() und lookup() (E12), damit beide dieselbe Eingabe gleich lesen.
     """
     candidate = text.strip()
-    if not candidate or " " in candidate or _STEREO_PREFIX.match(candidate):
+    if not candidate or any(c.isspace() for c in candidate) or _STEREO_PREFIX.match(candidate):
         return None
     return validate_smiles(candidate)
 
@@ -1935,9 +1935,45 @@ def unreadable_reason(text: str) -> str:
         "(CHEMDRAW_SMILES_LOOKUP=1)."
     )
 
-# Hinweis je Schreibweise, die RDKit als Molekül nicht liest, die aber
-# erkennbar eine Struktur ist (E12): klarer Fehler statt Namenssuche.
+
+# Ein Unterstrich trennt Etikett und Struktur ebenso wie ein Leerzeichen.
+_LABEL_WORD = re.compile(r"(?<![a-z0-9])(?:batch|lot|sample|label|eln|probe|charge)(?![a-z])", re.I | re.ASCII)
+_LOOSE_INCHI = re.compile(r"^(?:InChI\s*[:=]|1S?/)", re.I)
+
+
+def _mixed_structure(text: str) -> bool:
+    """Kann ein Teil der vermeintlichen Namenseingabe eine Struktur sein?"""
+    if peptide.one_letter_sequence(text) is not None:
+        return False
+    if "InChI=" in text:
+        return True
+    label = _LABEL_WORD.search(text)
+
+    def suspicious(token: str) -> bool:
+        if not token or token == text:
+            return False
+        # Kurze Buchstabenketten sind häufig Wirkstoffcodes. Gezählt
+        # werden Schweratome, keine Zeichen (Cl und Br zählen je einmal).
+        if not label and token.isalpha() and len(token) < 5:
+            return False
+        mol = validate_smiles(token)
+        return mol is not None and (bool(label) or not token.isalpha() or mol.GetNumHeavyAtoms() >= 5)
+
+    for word in re.split(r"[\s_,;|]+", text):
+        # Den Doppelpunkt zuerst als Bindung lesen, dann als Trenner.
+        if suspicious(word) or (":" in word and any(map(suspicious, word.split(":")))):
+            return True
+    # Weitere Trennzeichen können selbst Bindungen oder Teile von Namen
+    # sein. Nur ganze Ketten prüfen, keine Teilstücke in einem Wort.
+    return any(suspicious(m[0]) for m in re.finditer(
+        r"(?<![A-Za-z0-9])(?:Cl|Br|[BCNOFPSI])+(?![A-Za-z0-9])", text
+    ))
+
+
 NOTATION_HINTS = {
+    "incomplete InChI": "Enter a complete standard InChI starting with InChI=1S/ on its own.",
+    "mixed SMILES": "This may be a structure with a label. Enter the structure alone and put "
+    "the display text in label if available. For a compound name, spell it out in full.",
     "reaction SMILES": "For a reaction use generate_reaction with reactants and products "
     "as separate SMILES.",
 }
@@ -1949,10 +1985,10 @@ def structure_notation(text: str) -> tuple[str, Chem.Mol | None] | None:
     Mol None heißt: erkennbar eine Struktur, aber unlesbar — dann nie als Name
     weitersuchen (E12: sonst ging sie wörtlich an PubChem, NCI und UniProt).
     Erkannt werden InChI, Molfile, CXSMILES, Reaktions-SMILES (A>>B), ein SMILES
-    mit Etikett dahinter ("CCO batch 7") und ein Stereo-Präfix vor einem SMILES
-    ("(S)-C[C@H](N)C(=O)O"). Für die letzten beiden muss das SMILES ein
-    SMILES-Zeichen tragen (Klammer, Ring-Ziffer, =, # …): "NO synthase" bleibt
-    ein Name. Rein lokal (RDKit); das Molfile wird ungekürzt gelesen.
+    mit Etikett dahinter ("CC(=O)O batch 7") und ein Stereo-Präfix vor einem SMILES
+    ("(S)-C[C@H](N)C(=O)O"). Mehrdeutige Mischungen ohne Strukturmarker
+    werden lokal abgewiesen, statt ein einzelnes Wort als Molekül zu zeichnen.
+    Rein lokal (RDKit); das Molfile wird ungekürzt gelesen.
     """
     from rdkit import rdBase
 
@@ -1960,6 +1996,8 @@ def structure_notation(text: str) -> tuple[str, Chem.Mol | None] | None:
     with rdBase.BlockLogs():
         if stripped.startswith("InChI="):
             return "InChI", Chem.MolFromInchi(stripped)
+        if _LOOSE_INCHI.match(stripped):
+            return "incomplete InChI", None
         if "M  END" in text:
             return "molfile", Chem.MolFromMolBlock(text)
         if (m := _CXSMILES.fullmatch(stripped)) and validate_smiles(m.group(1)) is not None:
@@ -1978,7 +2016,14 @@ def structure_notation(text: str) -> tuple[str, Chem.Mol | None] | None:
             rest = stripped[prefix.end():]
             if _SMILES_MARKER.search(rest) and (mol := validate_smiles(rest)) is not None:
                 return "SMILES", mol
-        return _abbreviated_or_unreadable(stripped)
+        # Bestehende Zweige wie CC(=O)N(Me)Bn als Ganzes lesen. Das CC
+        # vor der Klammer ist kein einzelnes Wort mit einem Etikett.
+        abbreviated = _abbreviated_or_unreadable(stripped)
+        if abbreviated and (abbreviated[1] is not None or "(" in stripped):
+            return abbreviated
+        if _mixed_structure(stripped):
+            return "mixed SMILES", None
+        return abbreviated
 
 
 def resolve(input_str: str) -> Resolved:

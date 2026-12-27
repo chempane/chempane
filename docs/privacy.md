@@ -8,15 +8,15 @@ reference wording is in [tools.md](tools.md#what-leaves-your-machine).
 ## The rule
 
 Drawing is local: RDKit parses, lays out and renders every structure on your
-computer. Online databases are asked for names and data. A structure you type
-(SMILES, InChI) is **not sent** to any database by default; only its InChIKey
+computer. Online databases are asked for names and data. A standalone structure
+(valid SMILES or standard InChI) for drawing is **not sent** to any database by default; only its InChIKey
 is.
 
 ## Input → where it goes
 
 | What you give | Where it goes (default) |
 |---|---|
-| A SMILES or InChI, also with a label (`CCO batch 7`) or with group abbreviations (`Ph`, `Boc`) | Nowhere as written. Its InChIKey goes to PubChem for name, CAS number, properties and GHS. |
+| A recognised structure, including a labelled SMILES such as `CC(=O)O batch 7` | Nowhere as written. Its InChIKey goes to PubChem for name, CAS number, properties and GHS. |
 | A peptide sequence (`Ala-Trp-Lys-Ser-Gly`, `peptide:YGGFM`) | Built locally; its InChIKey goes to PubChem like any structure. |
 | A compound name ("caffeine", "Koffein") | PubChem and NCI CIR, in several spellings; enzyme-like names and names no structure database knows also to UniProt. With Java, OPSIN reads systematic names offline; a name without locants is still cross-checked against PubChem. |
 | A fixed name ("heme b", "hemin") | Resolved locally to a fixed structure; its InChIKey goes to PubChem. |
@@ -28,9 +28,11 @@ is.
 | Spectra, TLC plates, titration curves, `calculate_ph` | Nothing. Computed and drawn locally. |
 | Anki delivery | The `.apkg` file stays on your computer. With AnkiConnect the deck goes to the Anki running on your own computer (`http://127.0.0.1:8765`), and only when you ask for it. |
 
-An input that looks like a SMILES but cannot be read is refused with what was
-not read, and nothing is sent. **Anything else RDKit cannot read is treated as
-a compound name and sent like one**, including `MeOH`, `Et3N` or `Boc2O`.
+Keep display text in `label`. In mixed input, a letters-only SMILES token is
+flagged at five heavy atoms, or at any size with a recognised label word such
+as `batch`. A detected but unreadable structure is refused. Other input,
+including `CCO reference`, `PhCCNMe` and `CCCCNCCClbatch7`, can be sent in
+full as a compound name.
 
 A systematic IUPAC name describes a structure as exactly as a SMILES does. For
 an unpublished compound, pass the SMILES, not the name.

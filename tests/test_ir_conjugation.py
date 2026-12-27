@@ -103,6 +103,7 @@ def test_distinct_ester_oxygen_effect_and_mixed_sites():
     for s in ("CC(=O)Oc1ccccc1", "CC(=O)OC=C", "CC(=O)Oc1ccccc1C(=O)O"):
         ester = next(b for b in _carbonyls(s) if "ester" in b["group"])
         assert "O-aryl" in ester["group"] and (ester["low"], ester["high"]) == (1750, 1770)
+        assert "Do not raise this range again" in ester["hint"]
         assert "can lower" not in ester["hint"] and "solution" in ester["hint"]
     for s in ("CC(=O)OCc1ccccc1", "CC(=O)OCC=C"):
         assert _carbonyls(s)[0]["group"] == "C=O (ester)"

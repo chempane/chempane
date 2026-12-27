@@ -27,7 +27,7 @@ curves.
 <p align="center"><sub>If chempane saves you time, a ⭐ on GitHub helps other students and chemists find it.</sub></p>
 
 - **Interactive, not a picture.** 14 of the 19 tools open a panel in the chat: switch views, pin a functional group, step through a mechanism, rotate a protein.
-- **Drawn on your machine.** Installed locally, RDKit draws every molecule on your computer. By default a SMILES you type stays there; only its InChIKey, a hash, is looked up. The hosted plugin and connector draw on the chempane server instead and send a typed SMILES to no chemistry database.
+- **Drawn on your machine.** Installed locally, RDKit draws every molecule on your computer. When drawing from SMILES, only the InChIKey, a hash, is looked up by default (see [name handling](#what-leaves-your-machine)). The hosted plugin and connector draw on the chempane server instead and send no standalone SMILES to a chemistry database.
 - **Made for studying.** A Study tab that covers name and groups, follow-up buttons that ask Claude about what you see, and Anki cards with the structure on the front.
 - **Checked before it ships.** About 12,700 tests, 67 inputs pinned to their InChIKey, browser host checks, and a scripted Claude Desktop probe of the hosted connector.
 - **Free.** No additional API key, no ChemDraw licence. Apache-2.0; unofficial, not affiliated with Revvity.
@@ -249,13 +249,22 @@ Every tool in detail, with its options and limits:
 
 ## What leaves your machine
 
-Structures are drawn locally. A SMILES or InChI you type is **not sent to any
-database** by default; to fetch its name, CAS number and properties, the server
+For local drawings, a SMILES or InChI entered on its own is **not sent to any
+database** by default. To fetch its name, CAS number and properties, the server
 sends PubChem only the structure's InChIKey, a hash computed on your machine.
 The key does not contain the structure; it only matches a record PubChem
 already holds. If PubChem has no record for it, those fields stay empty.
-Common group abbreviations (`Ph`, `Boc`, `OMe` …) are expanded locally; a
-SMILES that still cannot be read is refused, not searched as a name.
+Recognised group abbreviations such as `Ph`, `Boc` and `OMe` can be expanded locally.
+Input recognised as an unreadable SMILES is refused. Shorthand such as `PhCCNMe`
+can still be searched as a name.
+
+Keep display text separate in `label`. With other text present, a letters-only
+SMILES with fewer than five heavy atoms can be part of a name unless the server
+recognises a label word such as `batch`. Both `CCO reference` and a structure
+joined directly to a label can be sent in full.
+The local `lookup` tool treats one to five letters as a name or gene
+symbol, even if they also form a SMILES. Use explicit bonds (for example
+`C-C-O`) to specify a structure there.
 
 Compound names you type are sent to PubChem, NCI and, for enzyme and protein
 names, UniProt to resolve them; protein names and gene symbols go to UniProt,

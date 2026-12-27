@@ -789,7 +789,7 @@ def test_datenschutzseite_mit_schalter_nennt_zahlen_und_texte(tools):
     assert "to return the requested drawing or calculation" in seite
     assert _RECHTSGRUNDLAGE_HEUTE not in seite
     # Empfänger bleiben dieselben drei.
-    for text in ("PubChem", "NCI Chemical Identifier Resolver", "UniProt", "sent to no other service"):
+    for text in ("PubChem", "NCI Chemical Identifier Resolver", "UniProt", "sends it to no other service"):
         assert text in seite, text
 
 
@@ -960,8 +960,8 @@ def test_http_liefert_die_startbeispiele():
 
 def test_datenschutzseite_nennt_3d_schluessel_nur_mit_3d():
     sentence = (
-        "For 3D models, the server may send the InChIKey derived from a compound name to PubChem "
-        "to retrieve coordinates, but never sends a typed structure or its InChIKey."
+        "If you enter a structure on its own as SMILES or InChI, "
+        "neither the structure nor its InChIKey is sent."
     )
     page = _datenschutzseite(tuple(REMOTE_TOOL_NAMES))
     section = page.split("What leaves the server")[1].split("What is stored")[0]
@@ -976,6 +976,30 @@ def test_3d_datenfluss_und_speicherung():
     doc = (Path(__file__).parents[1] / "docs/remote-deployment.md").read_text()
     flow = doc.split("## Data flow")[1].split("## Verification")[0]
     assert "generate_3d" in flow and "InChIKey" in flow and "PubChem" in flow
-    assert "never sends a typed structure or its InChIKey" in " ".join(flow.split())
-    assert "64 conformers" in _datenschutzseite(tuple(REMOTE_TOOL_NAMES))
-    assert "64 conformers" not in _datenschutzseite(tuple(t for t in REMOTE_TOOL_NAMES if t != "generate_3d"))
+    assert "no shared cross-user result cache" not in doc
+    assert "for up to five minutes" in " ".join(flow.split())
+    for tools in (("generate_molecule",), tuple(REMOTE_TOOL_NAMES)):
+        page = " ".join(_datenschutzseite(tools).split())
+        assert "only a valid SMILES or a standard InChI" in page
+        assert "whole entry" in page and "label" in page
+        for example in ("CCCCNCCClbatch7", "PhCCNMe", "CCO reference"):
+            assert example in page
+        assert "The server's log records" in page
+        assert "The log does not contain compound names or structures" in page
+    assert "together with the structure" in page and "without your label" in page
+    assert "64 recently calculated models" in _datenschutzseite(tuple(REMOTE_TOOL_NAMES))
+    assert "64 recently calculated models" not in _datenschutzseite(tuple(t for t in REMOTE_TOOL_NAMES if t != "generate_3d"))
+
+
+def test_headerwarnung_ohne_eingabe(caplog):
+    import logging
+
+    remove = remote.install_log_privacy()
+    try:
+        logging.getLogger("urllib3.connectionpool").warning(
+            "Failed to parse headers (url=%s): %s", "https://example.org/ELN-4711", "ELN-4711"
+        )
+    finally:
+        remove()
+    assert "Failed to parse headers" in caplog.text
+    assert "ELN-4711" not in caplog.text

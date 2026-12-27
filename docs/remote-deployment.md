@@ -12,8 +12,9 @@ It is deliberately separate from the local `chempane` stdio server (`chempane.se
 - Writes **no output files**, exposes no local paths, and never registers the local-only actions
   (`save_png`, `load_panel_part`, `export_anki_deck`, `lookup_molecule_data`). `generate_3d` is
   off by default and can be switched on.
-- Runs stateless HTTP (`stateless_http=True`) with no shared cross-user result cache; only resolved
-  compound names are kept in memory for up to 24 hours (see [data flow](#data-flow-privacy-summary)).
+- Runs stateless HTTP (`stateless_http=True`) with shared in-memory caches for resolved names and their
+  structures (up to 24 hours) and, with `generate_3d`, conformers (up to five minutes).
+  Neither cache is tied to a client (see [data flow](#data-flow-privacy-summary)).
 
 ## Local start
 
@@ -202,17 +203,21 @@ with charges and isotope labels.
    (`name_or_smiles`, optional display/view flags; with `CHEMPANE_REMOTE_TOOLS` also the
    numbers, labels, conditions and formulas of the switched-on tools). The server never reads
    chat history or host files. Only the name lookups and 3D requests described below contact other services.
-2. **Typed SMILES:** Parsed, laid out, analysed for functional groups and rendered to SVG
-   entirely in-memory with RDKit inside the container. **No outbound network call** is made.
+2. **SMILES or InChI entered alone:** Parsed, laid out, analysed for functional groups and rendered to SVG
+   entirely in-memory with RDKit inside the container. No outbound network call is made for these inputs.
+   Keep display text in `label`. In mixed input, a letters-only SMILES token is flagged at five
+   heavy atoms, or at any size with a recognised label word such as `batch`. An underscore
+   separates tokens. Unrecognised input such as `CCO reference`, `PhCCNMe` or
+   `CCCCNCCClbatch7` can be sent in full as a name.
 3. **Compound names:** Resolved first offline via OPSIN (if Java is available in the image);
    to look a name up or to cross-check that reading, only the compound name is sent to PubChem and
    the NCI Chemical Identifier Resolver, and to UniProt to recognise proteins and enzymes.
    With `generate_3d` enabled, the server may also send the InChIKey derived from a compound
-   name to PubChem for 3D coordinates. It never sends a typed structure or its InChIKey.
+   name to PubChem for 3D coordinates. This does not apply to a structure entered on its own.
 4. **Storage & logs:** No user profiles and no drawing history. Up to 512 resolved compound names
    and their structures stay in memory for up to 24 hours; expired entries are removed with the next
    request, the host's health check included. With `generate_3d`, up to 64 conformers (including
-   structures from typed inputs) are cached in memory without labels or client addresses for five
+   structures from typed inputs) are cached in memory without labels or client addresses for up to five
    minutes. The next 3D request or health check removes expired entries. If OPSIN has to fall back to its slower mode, the name is
    written to a temporary file and deleted right after reading. Logs go to stderr at `INFO`
    level without logging molecule inputs.

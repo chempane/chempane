@@ -652,3 +652,144 @@ def test_gehostet_gemischte_schreibweise_laesst_die_struktur_nicht_hinaus(abfang
         except ToolError:
             pass
     assert not abfang.lecks(), "\n".join(abfang.lecks())
+
+
+@pytest.mark.parametrize("trenner", [" ", ",", ":", "\t"])
+def test_etikett_oder_name_bleibt_lokal(abfang, trenner):
+    from chempane import remote
+
+    for parts in (("CCO", "batch-7"), ("CCCCNCCCl", "ELN-4711"), ("batch-7", "CCCCNCCCl"),
+                  ("lot", "CCO"), ("sample", "CCCO", "test"), ("CCN", "sample"),
+                  ("ELN-7", "CO"), ("N", "lot"), ("batch", "InChI=1S/CH4/h1H4")):
+        text = trenner.join(parts)
+        for draw in (remote.remote_generate_molecule, resolver.resolve):
+            with pytest.raises((resolver.NameResolutionError, ValueError)) as exc:
+                draw(text)
+            assert not abfang.aufrufe and not abfang.sockets, text
+            assert "label" in str(exc.value) or "control characters" in str(exc.value)
+        assert "label" in srv.lookup(text, "properties")
+        assert not abfang.aufrufe and not abfang.sockets, text
+
+
+def test_reine_smiles_wie_bisher_zeichnen(abfang):
+    for text in ("CCCP", "NBS", "CNS", "CCO", "CCC", "COC", "CCN", "PC", "NOS"):
+        result = resolver.resolve(text)
+        assert result.user_structure and result[0] == text
+    assert not abfang.aufrufe
+
+
+def test_eingabetrennung_und_namen(abfang, monkeypatch):
+    from chempane import remote
+
+    assert remote.remote_generate_molecule("CCO", label="ethanol").properties["formula"] == "C2H6O"
+    assert not abfang.aufrufe
+    names = []
+    monkeypatch.setattr(resolver, "resolve_name_route", lambda name: names.append(name) or ("C", ""))
+    for name in (
+        "N acetylcysteine", "N methylpyrrolidone", "O desmethyltramadol", "S adenosylmethionine",
+        "vitamin C", "vitamin B12", "coenzyme Q10", "PCP hydrochloride", "NO synthase",
+        "CO dehydrogenase", "C peptide", "omega 3",
+    ):
+        assert not resolver.resolve(name).user_structure
+        assert names[-1] == name
+    with pytest.raises(resolver.NameResolutionError, match="label"):
+        resolver.resolve("vitamin CCCCC")
+
+
+def test_weitere_trenner_und_umhuellungen(abfang):
+    for text in ("N,N-dimethylformamide,CCCCO", "lot (CCO)", "CCO/lot", "CCO—lot", "lot=CCO",
+                 "lot 'CCO'", "lot:CCO:rest", "lot-CCCCNCCCl", "lot `CCO`", "CCO_batch"):
+        with pytest.raises(resolver.NameResolutionError, match="label"):
+            resolver.resolve(text)
+        assert not abfang.aufrufe, text
+
+
+@pytest.mark.parametrize("text", ["CCO", "CCC", "COC", "CCN", "PC", "NOS"])
+def test_lookup_kurze_woerter_wie_bisher_als_namen(abfang, text):
+    srv.lookup(text, "properties")
+    assert any(f"/compound/name/{text}/" in u for _, u, _ in abfang.aufrufe)
+    abfang.aufrufe.clear()
+    srv.lookup(text, "biochem")
+    assert any("uniprot.org" in u and text in u for _, u, _ in abfang.aufrufe)
+
+
+@pytest.mark.parametrize("name", [
+    "amphotericin B", "mitomycin C", "cephalosporin C", "gramicidin S", "bisphenol S",
+    "Substance P", "N acetylglucosamine", "P cresol", "polymyxin B", "C reactive protein",
+    "protein C", "factor B", "hepatitis B vaccine", "compound B", "F actin", "I 131",
+    "N ethylmaleimide", "S nitrosoglutathione", "O acetylserine", "N N dimethylformamide",
+    "PBS buffer", "NOS inhibitor", "NO donor", "protein S", "N formylmethionine",
+    "interferon B", "CN hydrolase", "NO scavenger",
+])
+def test_namen_mit_einzelbuchstaben_oder_kuerzeln(name):
+    assert resolver.structure_notation(name) is None
+    assert srv._typed_structure(name) is None
+
+
+@pytest.mark.parametrize("name", ["protein C", "C reactive protein"])
+@pytest.mark.parametrize("tool", ["lookup", "generate_protein_or_antibody"])
+def test_proteinweg_mit_einzelbuchstabe(abfang, name, tool):
+    if tool == "lookup":
+        srv.lookup(name, "biochem")
+    else:
+        with pytest.raises(resolver.NameResolutionError):
+            srv.generate_protein_or_antibody(name)
+    assert any("uniprot.org" in u and name in u for _, u, _ in abfang.aufrufe)
+
+
+@pytest.mark.parametrize("name", sorted(GEHOSTET_NAME))
+def test_alle_gehosteten_namenswege_stoppen_etikett(abfang, gehostet, name):
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    try:
+        _gehostet_rufen(gehostet, name, _gemischt_args(name, "CCO batch-7"))
+    except ToolError as exc:
+        assert "label" in str(exc)
+    assert not abfang.aufrufe and not abfang.sockets
+
+
+def test_kennzeichnung_und_nummerierung_ueberstimmen_keine_kette(abfang):
+    for text in ("CCCCO II", "CCOCC III", "C batch-7", "CCCCO buffer", "NCCCC inhibitor", "CCOCC hydrochloride",
+                 "NO donor ELN-4", "PBS buffer lot", "CO sample", "CCCCO, C reactive protein"):
+        with pytest.raises(resolver.NameResolutionError, match="label"):
+            resolver.resolve(text)
+        assert not abfang.aufrufe, text
+
+
+@pytest.mark.parametrize("text", [
+    "SB 203580", "BI 2536", "CP 55940", "NSC 119875", "PCB 126", "BOC anhydride", "PBS solution",
+    "COS cells", "PF 429242", "ICI 182780", "PCI 32765", "SNC 80", "SN 38", "BIBP 3226", "BIBN 4096",
+    "PCC reagent", "BOP reagent", "CNO dihydrochloride", "BPO initiator", "NOS substrate",
+    "CCN hydrochloride", "RecA CO", "vitamin CCO", "CCO II", "COC III", "CCO buffer",
+    "NCC inhibitor", "COC hydrochloride", "CCO, C reactive protein", "N,N-dimethylformamide,CCO",
+    "ClCCl reference", "ClCCBr reference", "reference_CCCC",
+])
+def test_code_oder_kurze_kette_bleibt_namensteil(text):
+    assert resolver.structure_notation(text) is None
+    assert srv._typed_structure(text) is None
+
+
+@pytest.mark.parametrize("text", ["1S/C2H6O/c1-2-3/h3H,2H2,1H3", "InChI: 1S/C2H6O/c1-2-3/h3H,2H2,1H3",
+                                  "InChI =1S/C2H6O/c1-2-3/h3H,2H2,1H3", "1S/H2O/h1H2"])
+def test_unvollstaendige_inchi_bleibt_lokal(abfang, text):
+    with pytest.raises(resolver.NameResolutionError, match="InChI=1S/"):
+        resolver.resolve(text)
+    assert "InChI=1S/" in srv.lookup(text)
+    assert not abfang.aufrufe and not abfang.sockets
+
+
+def test_unterstrich_oder_etikett_auch_bei_kleinen_strukturen(abfang):
+    for text in ("c1ccccc1CCN_batch7", "batch7_c1ccccc1CCN", "reference_C=O", "C#N_reference",
+                 "CO_batch7", "sample_Cl", "ClCCCCl_reference", "reference_ClCCCCl"):
+        with pytest.raises(resolver.NameResolutionError, match="label"):
+            resolver.resolve(text)
+        assert "label" in srv.lookup(text)
+        assert not abfang.aufrufe and not abfang.sockets, text
+
+
+def test_datenschutzbeispiele_gehen_als_name_hinaus(abfang):
+    for text in ("CCO reference", "CCCCNCCClbatch7", "PhCCNMe"):
+        with pytest.raises(resolver.NameResolutionError) as err:
+            resolver.resolve(text)
+        assert err.value.kind == "not_found"
+        assert any(f"/compound/name/{text}/" in u for _, u, _ in abfang.aufrufe)

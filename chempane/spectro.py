@@ -587,7 +587,8 @@ _O_UNSATURATED = "O-[c,$(C=C)]"
 _oxygen_ester = {
     "group": "C=O (ester) — O-aryl or O-vinyl", "low": 1750, "high": 1770,
     "intensity": "strong", "shape": "sharp",
-    "hint": "An aryl or vinyl group on oxygen raises the band. Solid and solution values can differ.",
+    "hint": "An aryl or vinyl group on oxygen raises the band. This range includes that effect. "
+            "Do not raise this range again. Solid and solution values can differ.",
 }
 _prioritize("ester", f"C(=O)!@{_O_UNSATURATED}", _oxygen_ester)
 # Gegenläufige Effekte nicht addieren. Pretsch §7.11.4 S. 317 nennt
