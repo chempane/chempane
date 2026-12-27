@@ -228,10 +228,13 @@ _IR_TABLE: list[dict] = [
         "smarts": "c1ccccc1",
         "group": "C=C (aromatic ring)",
         "low": 1450,
-        "high": 1600,
+        # NIST WebBook, Coblentz 6051 (Benzophenon, CCl₄) 1602,
+        # 10194 (Zimtaldehyd, rein flüssig) 1610,9 neben 1630.
+        # Auf 5 nach außen gerundet. Gekoppelte Moden sind möglich.
+        "high": 1615,
         "intensity": "medium",
         "shape": "several bands",
-        "hint": "Usually two to four bands between 1450 and 1600.",
+        "hint": "Usually two to four bands. Ring and side-chain vibrations can overlap.",
     },
     {
         "smarts": "c[H]",
@@ -447,6 +450,29 @@ for _ring in ("Ncccc", "Ncccn", "Ncncc", "ccNcc"):
     ])
 
 
+# Exocyclische Acylgruppen an einem Pyrrol-N, einschließlich Indolen.
+# N-Aroyl: doi:10.18154/RWTH-2018-01315, 83a/c/d (ATR, 1680/1673/1694),
+# doi:10.3390/molecules23092136 Abb. 3g (Indometacin, KBr, 1691,5),
+# doi:10.1055/s-2004-829182, 2l (N-Benzoylpyrrol, KBr, 1698).
+# N-Acetyl: doi:10.1021/ja308742x.s001, 3a/3b (Öl pur 1704, CH₂Cl₂ 1703),
+# NIST WebBook 576-15-8, Index 0, N-Acetylindol (EPA, Gas, 1728,4).
+# Messhüllen nach außen auf 5 gerundet, keine Übertragung auf Lactame.
+_RING_BANDS.extend([
+    {
+        "smarts": "c-C(=O)!@n1cccc1",
+        "group": "C=O (N-aroyl pyrrole or indole)",
+        "low": 1670, "high": 1700, "intensity": "strong", "shape": "sharp",
+        "hint": "Includes fused pyrroles. The range already includes conjugation.",
+    },
+    {
+        "smarts": "[CH3]C(=O)!@n1cccc1",
+        "group": "C=O (N-acetyl pyrrole or indole)",
+        "low": 1700, "high": 1730, "intensity": "strong", "shape": "sharp",
+        "hint": "Based on indoles. The upper end includes gas-phase data. Conjugation is already included.",
+    },
+])
+
+
 _RING_GROUPS = {band["group"] for band in _RING_BANDS}
 _IR_TABLE.extend(_RING_BANDS)
 
@@ -567,6 +593,28 @@ def _prioritize(kind, smarts, band, *, reverse=True):
         _ASSIGNMENT_BANDS.append(band)
 
 
+# Engere Strukturklassen in der Rückwärtssuche nach allgemeinen Gruppen.
+# Die allgemeine Obergrenze bleibt für konjugierte Ketone erhalten.
+# NIST WebBook 6051 (Benzophenon, CCl₄) 1662 und 5134 (Norethisteron,
+# KBr) 1660. Progesteron: C3/C20 1683/1710 in CS₂ (5045), 1662/1700
+# bzw. nach Behandlung 1658/1700 im Pressling, doi:10.1208/s12249-010-9508-7
+# Tab. II. Keine Absenkung für offenkettige Enone oder einfache Acetone.
+for _pattern, _detail, _low in [
+    ("C(=O)(-c)-c", "diaryl", 1660),
+    ("C1(=O)C=C[#6][#6][#6]1", "six-membered cyclic enone", 1655),
+]:
+    _specific = _conjugated_band("ketone", _detail, _low, 1700, "Solid forms can absorb below solution values.")
+    _prioritize("ketone", _pattern, _specific)
+    _RING_GROUPS.add(_specific["group"])
+
+_methyl_ketone = {
+    "group": "C=O (methyl ketone on a cyclopentane ring)",
+    "low": 1700, "high": 1725, "intensity": "strong", "shape": "sharp",
+    "hint": "Exocyclic carbonyl. The lower limit includes solid steroid data. Crystal form matters.",
+}
+_prioritize("ketone", "C(=O)([CH3])-[CH;r5]", _methyl_ketone)
+_RING_GROUPS.add(_methyl_ketone["group"])
+
 for _kind, (_low, _high) in _DONOR_RANGES.items():
     _prioritize(_kind, _DONOR_ARYL, _conjugated_band(
         _kind, "ortho/para donor", _low, _high, _DONOR_HINT
@@ -601,9 +649,53 @@ _mixed_ester = {
 }
 _prioritize("ester", f"C(=O)(-[c,$(C=C)])!@{_O_UNSATURATED}", _mixed_ester, reverse=False)
 
+# Benzofuran-3-on vor der Donorregel. Griseofulvin: NIST WebBook
+# 5182 (KBr) 1708 neben 1660, doi:10.1248/cpb.35.769 Abb. 3 (Nujol)
+# ordnet 1715 ausdrücklich dem Fünfring zu.
+_furanone = _conjugated_band("ketone", "benzofuran-3-one", 1705, 1715,
+                            "Five-membered ring strain is already included. Based on spiro derivatives.")
+_prioritize("ketone", "C1(=O)c2ccccc2O[CX4]1", _furanone)
+_RING_GROUPS.add(_furanone["group"])
+
+# Freie Fenamate: doi:10.14201/gredos.22605 §III.2.4 (KBr, 1650),
+# doi:10.1371/journal.pone.0182011 Abb. 5–6 (KBr, 1654 bei zwei
+# Derivaten), doi:10.1155/2013/178973 Abb. 4a (reine kristalline
+# Tolfenaminsäure, 1661). Nur ortho-Ar–NH–Ar, kein allgemeiner Amin-Effekt.
+_fenamate = _conjugated_band("carboxylic acid", "fenamate", 1650, 1665)
+_fenamate["hint"] = (
+    "Solid-state examples with a possible internal N–H···O bond. Crystal form matters. "
+    "Do not shift this range again for conjugation."
+)
+_prioritize("carboxylic acid", "C(=O)-c1c([NH]-c2ccccc2)cccc1", _fenamate)
+_RING_GROUPS.add(_fenamate["group"])
+
+# Naproxen, KBr: doi:10.14201/gredos.22605 §III.2.4 und
+# doi:10.1590/S0100-40422014000100015 Abb. 1(i) (1684/1725).
+# Keine durchgehende Hüllkurve und keine pauschale Dimer-Zuordnung.
+_arylpropionic = {
+    "group": "C=O (carboxylic acid) — 2-arylpropionic acid",
+    "low": 1700, "high": 1725, "intensity": "strong", "shape": "sharp",
+    "hint": "Typical acid range. Different hydrogen bonding in a solid can give two bands "
+            "outside it (naproxen in KBr: 1686 and 1729 cm⁻¹).",
+}
+_prioritize("carboxylic acid", "C(=O)[CH]([CH3])-c", _arylpropionic, reverse=False)
+
+# In der Rückwärtssuche nur die beiden beobachteten Teilbereiche der
+# KBr-Messungen oben anbieten. Keine dritte Vorhersage für eine Struktur.
+for _low, _high in [(1684, 1686), (1725, 1729)]:
+    _pair = {
+        **_arylpropionic, "low": _low, "high": _high,
+        "group": "C=O (2-arylpropionic acid, solid-state pair)",
+        "hint": "Measured example only. Check for both bands in a solid (naproxen in KBr).",
+    }
+    _ASSIGNMENT_BANDS.append(_pair)
+    _RING_GROUPS.add(_pair["group"])
+
+# Salicylsäure, NIST WebBook 5154 (KBr 0,5 mg/200 mg) 1671.
+# Nur die Obergrenze des bisherigen Fensters auf die nächsten 5 erweitern.
 # Eine mögliche intramolekulare H-Brücke hat vor der Donorregel Vorrang.
 for _kind, _low, _high in [
-    ("aldehyde", 1645, 1670), ("carboxylic acid", 1650, 1670), ("ester", 1670, 1690),
+    ("aldehyde", 1645, 1670), ("carboxylic acid", 1650, 1675), ("ester", 1670, 1690),
 ]:
     _prioritize(_kind, "C(=O)-c1c([OX2H])cccc1", _conjugated_band(
         _kind, "possible internal H bond", _low, _high

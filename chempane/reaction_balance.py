@@ -14,7 +14,7 @@ Pfeiltext sind keine Stoffe der Gleichung und kommen hier nie an.
 
 Texte sprechen von links/rechts, nie von Edukten/Produkten — beim
 Retropfeil liest man die Gleichung andersherum, die Bilanz bleibt dieselbe.
-Keine Abhängigkeit außer RDKit und der Standardbibliothek.
+Die Molmassen stammen wie bei der Ausbeute aus molmass.
 
 Die **Atomökonomie** hängt an derselben Bilanz: Molmasse des Zielprodukts
 mal Koeffizient durch die Summe der Molmassen aller Edukte mal Koeffizient
@@ -29,9 +29,10 @@ from fractions import Fraction
 from math import gcd, lcm
 
 from rdkit import Chem
-from rdkit.Chem import Descriptors
+from rdkit.Chem import Descriptors, rdMolDescriptors
 
 from chempane.payloads import ReactionBalance
+from chempane.solution import molar_mass
 
 Counts = tuple[dict[str, int], int]  # (Element → Anzahl, Gesamtladung)
 
@@ -235,6 +236,18 @@ def _subscript(text: str) -> str:
     return text.translate(str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉"))
 
 
+def _reaction_mass(mol: Chem.Mol) -> float:
+    # Die Bilanzformel fasst Isotope zusammen, die Molmasse nicht.
+    molecular_formula = rdMolDescriptors.CalcMolFormula(
+        mol, separateIsotopes=True, abbreviateHIsotopes=False
+    )
+    try:
+        return molar_mass(molecular_formula)["mass"]
+    except ValueError:
+        # Für in molmass unbekannte Isotope bleibt die bisherige Rechnung.
+        return Descriptors.MolWt(mol)
+
+
 def atom_economy(
     left_mols: list[Chem.Mol],
     right_mols: list[Chem.Mol],
@@ -250,8 +263,8 @@ def atom_economy(
     rechts — gerechnet wird in Syntheserichtung.
     """
     n_left = len(left_mols)
-    masses = [Descriptors.MolWt(m) for m in list(left_mols) + list(right_mols)]
     mols = list(left_mols) + list(right_mols)
+    masses = [_reaction_mass(m) for m in mols]
     formulas = [formula(element_counts(m)) for m in mols]
     # Ein Stoff ohne Beschriftung (Wasser: die Zeichnung zeigt die Formel schon) heißt im Satz
     # nach seiner Formel — sonst stand dort "Atom economy for  as the desired product".

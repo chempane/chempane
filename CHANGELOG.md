@@ -19,6 +19,8 @@ this project uses [Semantic Versioning](https://semver.org/).
 - New plugin description.
 
 ### Fixed
+- IR bands: several ranges now follow measured spectra. The aromatic ring band reaches 1615 cm⁻¹; diaryl ketones start at 1660 and six-membered cyclic enones at 1655; a carbonyl on the nitrogen of a pyrrole or indole gets its own line (N-aroyl 1670–1700, N-acetyl 1700–1730); fenamates show 1650–1665 and acids with an ortho hydroxyl group reach 1675; a benzofuran-3-one shows 1705–1715. 2-Arylpropionic acids keep the usual acid range with a note that a solid can show two bands outside it.
+- `generate_reaction` now calculates the atom economy with the same molar masses as `calculate_solution` (dibenzalacetone 234.29 g/mol in both).
 - Privacy: more structures typed together with other text are now refused locally instead of being looked up as a name. This covers a letters-only SMILES of five or more heavy atoms next to other text, a SMILES of any size next to a label word such as `batch`, and an InChI that starts with `InChI:` or `1S/` instead of `InChI=`. An underscore now counts as a separator, like a space. Smaller letters-only chains next to other text (`CCO reference`), shorthand such as `PhCCNMe` and a structure glued to a label can still be sent as a name; the privacy page and docs now say so.
 - IR bands: 2-pyridone, cytosine, guanine, quinazolin-4-one and 4-quinolone now list the ring C=O (1640–1700 cm⁻¹) and the ring N–H (2840–3250 cm⁻¹); the carbonyl footnote appears only when a C=O band is listed.
 - IR bands: imidazole, benzimidazole and theophylline now list the ring N–H (2600–3150 cm⁻¹), theobromine the imide N–H (3110–3150 cm⁻¹), pyrrole and indole the ring N–H (3400–3500 cm⁻¹); N-methylated rings such as caffeine list none.

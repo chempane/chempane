@@ -78,3 +78,20 @@ def test_retropfeil_ziel_steht_links():
 def test_hinweis_auf_reagenzien_am_pfeil():
     b = _check(["CC(=O)O", "CCO"], ["CC(=O)OCC", "O"])
     assert "over the arrow" in b.atomEconomyNote
+
+
+@pytest.mark.parametrize("inputs,outputs,formulas,product,coeffs", [
+    (["CC(=O)C", "O=Cc1ccccc1"], ["O=C(/C=C/c1ccccc1)/C=C/c1ccccc1", "O"],
+     ["C3H6O", "C7H6O"], "C17H14O", [1, 2, 1, 2]),
+    (["C=CCCCCCCCC", "[H][H]"], ["CCCCCCCCCC"], ["C10H20", "H2"], "C10H22", [1, 1, 1]),
+    (["C=CCCCCCCCCCCC", "[H][H]"], ["CCCCCCCCCCCCC"], ["C13H26", "H2"], "C13H28", [1, 1, 1]),
+])
+def test_product_mass_in_both_tools(inputs, outputs, formulas, product, coeffs, monkeypatch, tmp_path):
+    from chempane import server
+
+    monkeypatch.setattr(server, "REACTION_DIR", tmp_path)
+    reaction = server.generate_reaction(inputs, outputs, coefficients=coeffs, formats=["svg"])
+    calculation = server.calculate_solution("yield", substance=product, reactants=formulas,
+                                            reactant_masses_g=[1, 1], coefficients=coeffs[:3])
+    mass = reaction.balance.atomEconomyNote.split(": ")[1].split(" /")[0]
+    assert f"· {mass} g/mol" in calculation

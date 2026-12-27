@@ -21,7 +21,7 @@ def _carbonyls(smiles):
     ("Nc1ccc(C(=O)OCC)cc1", "ester", 1675, 1715),
     ("O=C(O)c1ccccc1", "carboxylic acid", 1680, 1700),
     ("C=CC(=O)O", "carboxylic acid", 1690, 1715),
-    ("O=C(O)c1ccccc1O", "carboxylic acid", 1650, 1670),
+    ("O=C(O)c1ccccc1O", "carboxylic acid", 1650, 1675),
     ("NC(=O)c1ccccc1", "amide", 1630, 1690),
 ])
 def test_acyl_conjugation(smiles, kind, low, high):

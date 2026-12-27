@@ -308,8 +308,7 @@ typed SMILES or InChI to PubChem, ChEBI, UniProt or KEGG. Details:
 
 Apache-2.0, see [LICENSE](https://github.com/chempane/chempane/blob/main/LICENSE). Copyright 2026 jurimaxam-dotcom.
 
-Ring lactam and conjugated carbonyl IR ranges use individual experimental facts: band positions from the
-papers cited in `chempane/spectro.py` and positions read from spectra in the
+IR ranges use individual experimental facts. Band positions come from the papers and dissertations cited in `chempane/spectro.py` and positions read from spectra in the
 [NIST Chemistry WebBook](https://webbook.nist.gov/chemistry/) (NIST Standard Reference Database 69).
 No spectra, tables or figures are reproduced.
 
