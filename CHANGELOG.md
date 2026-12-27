@@ -19,6 +19,10 @@ this project uses [Semantic Versioning](https://semver.org/).
 ### Fixed
 - IR bands: 2-pyridone, cytosine, guanine, quinazolin-4-one and 4-quinolone now list the ring C=O (1640–1700 cm⁻¹) and the ring N–H (2840–3250 cm⁻¹); the carbonyl footnote appears only when a C=O band is listed.
 - IR bands: imidazole, benzimidazole and theophylline now list the ring N–H (2600–3150 cm⁻¹), theobromine the imide N–H (3110–3150 cm⁻¹), pyrrole and indole the ring N–H (3400–3500 cm⁻¹); N-methylated rings such as caffeine list none.
+- IR bands: uracil, thymine, pyrazole, indazole, 1H-1,2,4-triazole, 1H-benzotriazole, 1H-tetrazole, 2-benzimidazolone and uric acid now list a ring N–H band; an N–D ring lists none.
+- `predict_spectrum` with a wavenumber lists general groups before specific ring systems.
+- Functional groups: "Aromatic ring" no longer carries the formula C₆, which was wrong for heteroaromatic rings.
+- "2-benzimidazolone" resolves to the structure with both N–H.
 - Functional groups: non-aromatic C=C bonds are listed as "Alkene", or "Alkene (carbonyl-conjugated)" next to a C=O.
 - Titration curves: an equivalence point without a visible pH jump (third step of phosphoric acid in water) is drawn dotted and labelled "no visible jump in water", in the figure and in the notes.
 - Calibration: samples, LOD and LOQ carry the unit of the standards from the axis label; the sample value is rounded to the residual scatter and both limits to two significant figures.
