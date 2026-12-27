@@ -152,3 +152,11 @@ def _pubchem_drossel_ohne_warten(monkeypatch):
     from chempane import outbound
 
     monkeypatch.setattr(outbound, "PUBCHEM", outbound.StartSpacer(0.0, 0.0))
+
+
+@pytest.fixture(autouse=True)
+def _frisches_3d_budget(monkeypatch):
+    """Große Konformere dürfen das CPU-Budget nachfolgender Tests nicht verbrauchen."""
+    from chempane import remote
+
+    monkeypatch.setattr(remote, "_EMBED_BUDGET", remote._EmbeddingBudget())

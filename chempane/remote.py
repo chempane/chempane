@@ -660,10 +660,46 @@ def _has_open_stereo(mol):
     )
 
 
+# Ein langer Aufruf darf nur einen der gemeinsamen Rechenplätze halten.
+# Kein Warten in der 3D-Schlange: Auch Wartende würden einen Platz belegen.
+_3D_SLOT = threading.Lock()
+# Eine CPU-Sekunde pro Minute im Mittel für neue Einbettungen. Auf einer
+# geteilten CPU bleiben so Reserven für HTTP, Auflösung und andere Werkzeuge.
+_EMBED_CPU_PER_MINUTE = 1.0
+
+
+@dataclass
+class _EmbeddingBudget:
+    """Pro Prozess, nur unter _3D_SLOT. Auch Fehlversuche verbrauchen CPU."""
+
+    credit: float = _EMBED_CPU_PER_MINUTE
+    last: float = 0.0
+
+    def embed(self, mol):
+        from chempane.structure3d import embed_3d
+
+        now = time.monotonic()
+        rate = _EMBED_CPU_PER_MINUTE / 60
+        self.credit = min(_EMBED_CPU_PER_MINUTE, self.credit + (now - self.last) * rate)
+        self.last = now
+        if self.credit <= 0:
+            seconds = int(-self.credit / rate) + 1
+            raise ToolError(f"3D embedding is busy. Please retry in about {seconds} seconds.")
+        # RDKit rechnet hier im aufrufenden Thread. Wartezeit und andere
+        # Werkzeuge nicht belasten. Eine laufende Einbettung darf überziehen,
+        # der Überzug verzögert den nächsten Start auch über Minuten hinweg.
+        start = time.thread_time()
+        try:
+            return embed_3d(mol, timeout_s=EMBED_TIMEOUT_S, fallback_timeout_s=EMBED_FALLBACK_TIMEOUT_S)
+        finally:
+            self.credit -= time.thread_time() - start
+
+
+_EMBED_BUDGET = _EmbeddingBudget()
+
+
 def _conformer(mol, typed: bool) -> Molecule3DPayload:
     from rdkit import Chem
-
-    from chempane.structure3d import embed_3d
 
     # Der Standard-InChIKey allein vereinigt u. a. Tautomere.
     try:
@@ -676,11 +712,11 @@ def _conformer(mol, typed: bool) -> Molecule3DPayload:
             if key in _CONFORMERS:
                 return _CONFORMERS[key][1]
 
-    # Netzwerk und Einbettung halten keine Sperre.
+    # Netzwerk und Einbettung halten keine Cache-Sperre.
     mol3d = None if typed else _pubchem_3d_mol(mol)
     source = "PubChem 3D" if mol3d is not None else "RDKit 3D"
     if mol3d is None:
-        mol3d = embed_3d(mol, timeout_s=EMBED_TIMEOUT_S, fallback_timeout_s=EMBED_FALLBACK_TIMEOUT_S)
+        mol3d = _EMBED_BUDGET.embed(mol)
     payload = _conformer_payload("", mol3d)
     payload.subtitle = f"{source} · Computed conformer"
     if _has_open_stereo(mol):
@@ -708,13 +744,18 @@ def remote_generate_3d(name_or_smiles: str, label: str = "") -> RemoteMolecule3D
         name_or_smiles: English/IUPAC compound name or SMILES string (max 500 chars).
         label: Optional display name (max 120 chars).
     """
-    clean_label = _check_text(label, "Label")
-    resolved = _limited_resolver(MAX_3D_HEAVY_ATOMS)(name_or_smiles)
-    _, mol = resolved
-    payload = _conformer(mol, typed=getattr(resolved, "user_structure", True))
-    result = _remote(RemoteMolecule3DPayload, payload)
-    result.name = clean_label or _shown_name(name_or_smiles.strip())
-    return result
+    if not _3D_SLOT.acquire(blocking=False):
+        raise ToolError("3D generation is busy. Please retry shortly.")
+    try:
+        clean_label = _check_text(label, "Label")
+        resolved = _limited_resolver(MAX_3D_HEAVY_ATOMS)(name_or_smiles)
+        _, mol = resolved
+        payload = _conformer(mol, typed=getattr(resolved, "user_structure", True))
+        result = _remote(RemoteMolecule3DPayload, payload)
+        result.name = clean_label or _shown_name(name_or_smiles.strip())
+        return result
+    finally:
+        _3D_SLOT.release()
 
 
 def remote_generate_reaction(

@@ -352,6 +352,6 @@ def test_konformer_trennt_tautomere_und_verfaellt(monkeypatch):
         remote.remote_generate_3d(s)
     assert embed.call_count == 2
     now = remote.time.monotonic()
-    monkeypatch.setattr(remote, "time", Mock(monotonic=lambda: now + 301))
+    monkeypatch.setattr(remote, "time", Mock(wraps=remote.time, monotonic=lambda: now + 301))
     remote.remote_generate_3d("Oc1ccccn1")
     assert embed.call_count == 3

@@ -71,6 +71,16 @@ use up the budget of users who come through Claude. A POST body must arrive comp
 `CHEMPANE_REMOTE_BODY_TIMEOUT` seconds (default 5, else `408`) and within the body size limit (else `413`)
 before the request takes one of the concurrent slots.
 
+When enabled, `generate_3d` runs one request at a time per process, including name resolution.
+Other 3D calls that reach the tool while it is busy get a retry message immediately.
+The HTTP queue and rate limits above still apply to every request.
+
+New RDKit embeddings share a budget of one CPU second per minute per process. The budget
+starts full. An embedding that starts with credit can finish even if it runs over budget.
+The server charges time spent on failed attempts too. It reports an estimated retry delay
+while the balance recovers. Cached conformers and PubChem matches remain available during
+that recovery. This budget excludes HTTP processing, name resolution and PubChem retrieval.
+
 Usage: once an hour the server logs one line per tool, for example
 `usage hour=2026-12-11T19Z tool=generate_molecule ok=12 error=1 crash=0 limited=0 error_kinds=not_found:1`.
 `error` counts tool errors the user sees, `crash` unexpected exceptions, `limited` the requests refused with 429.
