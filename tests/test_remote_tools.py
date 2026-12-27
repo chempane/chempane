@@ -48,9 +48,7 @@ SNAPSHOT_DIR = Path(__file__).parent / "__snapshots__" / "remote"
 FROZEN = SNAPSHOT_DIR / "tools.json"
 SNAPSHOT_LIVE = SNAPSHOT_DIR / "tools-live.json"
 SNAPSHOT_ALL = SNAPSHOT_DIR / "tools-all.json"
-# Rückfallliste ohne generate_3d, so wie der Betreiber sie als Kommaliste setzt. Bis 27.12.2026 war sie
-# die Ausrollliste des öffentlichen Servers; seither steht in fly.toml dieselbe Liste plus generate_3d
-# (test_fly_toml_liste_ist_der_eingefrorene_stand).
+# Rückfallliste ohne die drei letzten Einträge der Ausrollliste in fly.toml.
 SNAPSHOT_OHNE_3D = SNAPSHOT_DIR / "tools-ohne-3d.json"
 UPDATE_HINT = (
     "Bewusst neu segnen mit:  UPDATE_REMOTESNAP_ALL=1 uv run pytest tests/test_remote_tools.py   "
@@ -60,8 +58,8 @@ UPDATE_HINT = (
 GESAMT_MAX = 120_000
 EXTRA = tuple(n for n in REMOTE_TOOL_NAMES if n != "generate_molecule")
 NEU = ("compare_molecules", "generate_mechanism")
-LIVE = tuple(n for n in REMOTE_TOOL_NAMES if n not in NEU)
-OHNE_3D = tuple(n for n in LIVE if n != "generate_3d")
+VORHER = tuple(n for n in REMOTE_TOOL_NAMES if n not in NEU)
+OHNE_3D = tuple(n for n in VORHER if n != "generate_3d")
 AUSROLLLISTE = ",".join(OHNE_3D)
 PANEL_TOOLS = (
     *NEU,
@@ -251,18 +249,34 @@ def test_ausrollliste_ohne_3d_ist_eingefroren(monkeypatch):
     assert [t["name"] for t in json.loads(actual)] == list(OHNE_3D)
 
 
-def test_fly_toml_liste_ist_der_eingefrorene_stand(monkeypatch):
-    """Die Liste des öffentlichen Servers steht in fly.toml. Sie liefert genau tools-live.json, und ohne den
-    letzten Eintrag generate_3d ist sie die Rückfallliste: der Rückweg ist das Streichen eines Eintrags."""
-    datei = Path(__file__).parent.parent / "fly.toml"
-    if not datei.is_file():
+@pytest.fixture
+def fly_liste(monkeypatch):
+    import tomllib
+
+    path = Path(__file__).parent.parent / "fly.toml"
+    if not path.is_file():
         pytest.skip("fly.toml liegt nur im Repo, nicht im Paket")
-    liste = re.search(r'^\s*CHEMPANE_REMOTE_TOOLS = "([^"]*)"', datei.read_text(encoding="utf-8"), re.M).group(1)
-    assert liste == AUSROLLLISTE + ",generate_3d"
+    liste = tomllib.loads(path.read_text(encoding="utf-8"))["env"]["CHEMPANE_REMOTE_TOOLS"]
     monkeypatch.setenv("CHEMPANE_REMOTE_TOOLS", liste)
-    assert RemoteConfig.from_env().tools == LIVE
-    assert len(LIVE) == 17
+    return liste
+
+
+def test_fly_toml_liste_ist_der_eingefrorene_stand(fly_liste):
+    """Die letzten drei Einträge lassen sich für den Rückfall auf 16 Werkzeuge streichen."""
+    assert fly_liste == AUSROLLLISTE + ",generate_3d,compare_molecules,generate_mechanism"
+    tools = RemoteConfig.from_env().tools
+    assert len(tools) == 19
+    assert tools == (*VORHER, *NEU)
     assert _serialize(_tool_list(create_remote_server())) == SNAPSHOT_LIVE.read_text(encoding="utf-8")
+
+
+def test_fly_starts_comparison_and_mechanism_with_disclosure(fly_liste):
+    tools = RemoteConfig.from_env().tools
+    server = create_remote_server()
+    assert [p.name for p in asyncio.run(server.list_prompts())] == list(STARTBEISPIELE)
+    privacy = _datenschutzseite(tools)
+    for field in ("comparison labels", "mechanism family", "step number"):
+        assert field in privacy
 
 
 def test_ausrollliste_instructions_nennen_kein_3d(ohne_3d):
@@ -285,7 +299,7 @@ def test_ausrollliste_panel_ergebnis_ohne_generate_3d(ohne_3d, name):
 def test_generate_molecule_beschreibung_nur_um_aktiven_vergleich_ergaenzt(alle):
     frozen = json.loads(FROZEN.read_text(encoding="utf-8"))[0]
     mit = next(t for t in _tool_list(alle) if t["name"] == "generate_molecule")
-    assert _tool_list(create_remote_server(LIVE))[0]["description"] == frozen["description"]
+    assert _tool_list(create_remote_server(VORHER))[0]["description"] == frozen["description"]
     assert mit["description"] == frozen["description"] + (
         "Not this tool for: two structures side by side — use compare_molecules.\n"
     )
@@ -878,14 +892,14 @@ def test_karl_fischer_beschreibung_nennt_den_titer(alle):
 # ein Panel öffnet. Es darf nur ein Werkzeug nennen, das gerade registriert ist, und nimmt keine
 # Argumente: sonst erreichte über prompts/get eine Eingabe den Server, die /privacy nicht nennt.
 
-LIVE_BEISPIELE = {
+BASIS_BEISPIELE = {
     "draw_caffeine": "generate_molecule",
     "plot_acetic_acid_titration": "generate_titration_curve",
     "draw_esterification": "generate_reaction",
     "plot_phosphoric_acid_species": "generate_species_distribution",
 }
 # Der Aufruf, den der Text des Beispiels beschreibt — mit SMILES statt Namen, damit der Test kein Netz braucht.
-STARTBEISPIELE = {**LIVE_BEISPIELE, "compare_alcohols": "compare_molecules", "show_sn2": "generate_mechanism"}
+STARTBEISPIELE = {**BASIS_BEISPIELE, "compare_alcohols": "compare_molecules", "show_sn2": "generate_mechanism"}
 STARTAUFRUFE = {
     "compare_alcohols": {"structures": ["CCO", "CCCO"]},
     "show_sn2": FAELLE["generate_mechanism"],
@@ -913,7 +927,7 @@ def _beispieltext(server, name: str) -> str:
         (("generate_molecule",), ["draw_caffeine"]),
         (("calculate_ph",), ["draw_caffeine"]),
         (("generate_reaction",), ["draw_caffeine", "draw_esterification"]),
-        (OHNE_3D, list(LIVE_BEISPIELE)),
+        (OHNE_3D, list(BASIS_BEISPIELE)),
         (("all",), list(STARTBEISPIELE)),
     ],
 )
@@ -952,7 +966,7 @@ def test_startbeispiele_nehmen_keine_argumente_und_beschreiben_statt_zu_werben(a
 
 @pytest.mark.parametrize("name", list(STARTBEISPIELE))
 def test_startbeispiel_aufruf_oeffnet_ein_panel(alle, ohne_3d, name):
-    host = ohne_3d if name in LIVE_BEISPIELE else alle
+    host = ohne_3d if name in BASIS_BEISPIELE else alle
     # Gelistet auf dem ausgerollten Server, und der Aufruf, den sein Text beschreibt, liefert ein Panel.
     assert name in _beispiele(host)
     assert STARTBEISPIELE[name] in _beispieltext(host, name)
@@ -980,7 +994,7 @@ def test_instructions_nennen_zustaendigkeit_und_den_blossen_stoffnamen(alle, ohn
 
 def test_http_liefert_die_startbeispiele():
     headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
-    for cfg, erwartet in ((RemoteConfig(tools=OHNE_3D, rate_limit_requests=100), list(LIVE_BEISPIELE)),
+    for cfg, erwartet in ((RemoteConfig(tools=OHNE_3D, rate_limit_requests=100), list(BASIS_BEISPIELE)),
                           (RemoteConfig(), ["draw_caffeine"])):
         with TestClient(create_remote_app(cfg)) as client:
             antwort = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "prompts/list"}, headers=headers)
@@ -1035,6 +1049,20 @@ def test_headerwarnung_ohne_eingabe(caplog):
     assert "ELN-4711" not in caplog.text
 
 
+def test_hosted_comparison_describes_limits(alle):
+    text = next(t["description"] for t in _tool_list(alle) if t["name"] == "compare_molecules")
+    assert "stereochemistry" in text
+    assert "no partial" in text
+    assert text.count("Not this tool for:") == 2
+
+
+def test_hosted_sn2_names_starter_partner(alle):
+    text = next(t["description"] for t in _tool_list(alle) if t["name"] == "generate_mechanism")
+    sn2 = text.split("SN2")[-1]
+    assert "hydroxide" in sn2 and "phenoxide" in sn2
+    assert text.count("Not this tool for:") == 2
+
+
 ZAEUNE = {
     "generate_molecule": {"compare_molecules"},
     "generate_reaction": {"compare_molecules", "generate_mechanism"},
@@ -1058,8 +1086,8 @@ def test_grenzen_nennen_nur_aktive_gegenstuecke(alle, name):
     ("generate_mechanism", "mechanism", "mechanism family"),
 ])
 def test_opt_in_changes_only_its_own_text(name, word, field):
-    assert word not in create_remote_server(LIVE).instructions
-    assert field not in _datenschutzseite(LIVE)
+    assert word not in create_remote_server(VORHER).instructions
+    assert field not in _datenschutzseite(VORHER)
     assert word in create_remote_server((name,)).instructions
     assert field in _datenschutzseite(("generate_molecule", name))
 
@@ -1068,7 +1096,7 @@ def test_mechanismus_knopf_nur_fuer_lieferbare_familien(alle):
     def molecule(host, text):
         return asyncio.run(host.call_tool("generate_molecule", {"name_or_smiles": text})).structured_content
 
-    assert not molecule(create_remote_server(LIVE), "CCBr").get("followUpMechanisms")
+    assert not molecule(create_remote_server(VORHER), "CCBr").get("followUpMechanisms")
     assert "sn2" in molecule(alle, "CCBr")["followUpMechanisms"]
     assert not molecule(alle, "C" * 24 + "Br").get("followUpMechanisms")
 
@@ -1250,3 +1278,13 @@ def test_preview_stops_after_time_allowance(monkeypatch):
     assert calls == ["sn2"]
     assert not remote._hosted_follow_ups("C" * 28 + "Br", REMOTE_TOOL_NAMES)
     assert calls == ["sn2"]
+
+
+def test_sn2_starter_uses_two_standalone_structures(fly_liste):
+    server = create_remote_server()
+    text = _beispieltext(server, "show_sn2")
+    substrates = re.findall(r"`([^`]+)`", text)
+    assert substrates == ["CCBr", "[OH-]"]
+    assert "concerted" in text
+    result = asyncio.run(server.call_tool("generate_mechanism", {"reaction_type": "sn2", "substrates": substrates}))
+    assert len(result.structured_content["steps"]) == 3

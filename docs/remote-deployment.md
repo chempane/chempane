@@ -107,16 +107,17 @@ Empty or unset: the server is exactly the one-tool server above (frozen in
 `generate_molecule` is always included; an unknown name stops the server at startup. The list is
 set in `fly.toml` for the public server (the rollout list below); for your own deployment setting it is a deliberate operator step.
 
-Rollout list in this checkout (verify the live deployment separately): 17 tools, frozen in
-`tests/__snapshots__/remote/tools-live.json`. Without its last entry, `generate_3d`, it is the fallback
-list of 16 tools, frozen in `tests/__snapshots__/remote/tools-ohne-3d.json`:
+The rollout list in this checkout contains 19 tools and is frozen in
+`tests/__snapshots__/remote/tools-live.json`. Verify the live deployment separately.
 
 ```text
-generate_molecule,generate_reaction,generate_energy_profile,generate_titration_curve,generate_species_distribution,predict_spectrum,calculate_ph,generate_spectrum,generate_tlc,generate_calibration_curve,generate_pk_curve,generate_dose_response,calculate_solution,calculate_content,calculate_pharmacokinetics,calculate_lab,generate_3d
+generate_molecule,generate_reaction,generate_energy_profile,generate_titration_curve,generate_species_distribution,predict_spectrum,calculate_ph,generate_spectrum,generate_tlc,generate_calibration_curve,generate_pk_curve,generate_dose_response,calculate_solution,calculate_content,calculate_pharmacokinetics,calculate_lab,generate_3d,compare_molecules,generate_mechanism
 ```
 
-The `all` setting also enables `compare_molecules` and `generate_mechanism` (19 tools,
-`tests/__snapshots__/remote/tools-all.json`). Each can also be added separately.
+Remove the last two entries to return to the previous 17 tools. Remove `generate_3d` as well
+for the 16-tool fallback frozen in `tests/__snapshots__/remote/tools-ohne-3d.json`.
+The explicit list keeps future additions disabled until reviewed. The `all` setting enables
+every supported tool, currently the same 19, frozen separately in `tests/__snapshots__/remote/tools-all.json`.
 
 | Tool | Limits per call (on top of the 500/120-character input limits) |
 |---|---|
@@ -184,7 +185,7 @@ The rollout and fallback snapshots remain separate.
 The server lists MCP prompts as one-click examples, each a fixed user message that names one panel tool:
 `draw_caffeine` (`generate_molecule`), `plot_acetic_acid_titration` (`generate_titration_curve`),
 `draw_esterification` (`generate_reaction`) and `plot_phosphoric_acid_species` (`generate_species_distribution`).
-The two optional examples are `compare_alcohols` (`compare_molecules`) and `show_sn2` (`generate_mechanism`).
+The two other examples in the rollout list are `compare_alcohols` (`compare_molecules`) and `show_sn2` (`generate_mechanism`).
 A prompt is listed only when its tool is active, so without `CHEMPANE_REMOTE_TOOLS` only `draw_caffeine` remains.
 Prompts take no arguments: `prompts/get` carries no user input, and the privacy page stays complete.
 

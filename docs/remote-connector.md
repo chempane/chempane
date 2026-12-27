@@ -1,7 +1,7 @@
 # chempane as a connector in Claude
 
-The hosted chempane connector draws chemical structures, reaction schemes and lab graphics inside a Claude
-conversation and does lab calculations with the working shown. It needs no
+The hosted chempane connector draws chemical structures, compares pairs of molecules and shows reaction
+schemes and mechanisms inside a Claude conversation. It also draws lab graphics and shows the steps in lab calculations. It needs no
 installation, no account and no API key. For the local server with all tools, see the
 [README](../README.md).
 
@@ -32,6 +32,8 @@ hides the name so you can quiz yourself, and the buttons under the structure con
 
 The other tools work from what you give them:
 
+- `Compare ethanol and propan-1-ol side by side and highlight the differences.`
+- `Show the SN2 mechanism of bromoethane and hydroxide with curved arrows.`
 - `Show menthol as a rotatable 3D model.`
 - `Draw the esterification of acetic acid with ethanol as a reaction scheme.`
 - `Draw an energy profile: reactants 0, transition state 85, products -40 kJ/mol.`
@@ -45,7 +47,7 @@ The other tools work from what you give them:
 
 | Area | Tools |
 |---|---|
-| Draw | Draw a structure · Show a 3D structure · Draw a reaction scheme |
+| Draw | Draw a structure · Show a 3D structure · Compare two structures · Draw a reaction scheme · Draw a reaction mechanism |
 | Lab graphics | Draw an energy profile · Plot a titration curve · Plot a species distribution · Draw a spectrum · Draw a TLC plate · Plot a calibration curve · Plot a concentration-time curve · Plot a dose-response curve |
 | Look up | Predict IR bands and NMR signals |
 | Calculate | Calculate a pH · Calculate a solution · Calculate a content · Calculate pharmacokinetics · Analyze quantitative lab measurements (60 methods) |
@@ -55,7 +57,7 @@ every step.
 
 ## What it does and does not do
 
-- Seventeen tools, all read-only: the server writes nothing to your computer. **Export PNG** in the panel
+- Nineteen tools, all read-only: the server writes nothing to your computer. **Export PNG** in the panel
   copies the picture to the clipboard or, where Claude allows it, offers a download.
 - Compound names should be English or IUPAC; Claude translates other languages before calling.
 - Structures above 200 heavy atoms are refused. The other tools have limits per call as well
@@ -70,7 +72,13 @@ every step.
   A large calculation can use several minutes of credit. If that happens the message gives
   an estimated wait. A separate server-wide limit protects other tools during sustained load.
   Reusing a cached model or fetching a matching PubChem model costs no calculation credit.
-- The hosted connector has no mechanisms, side-by-side comparison, database lookup,
+- A comparison takes two structures with up to 60 explicit atoms each. The search for a common
+  scaffold stops after one second. When possible, the drawings align on that scaffold.
+  Highlights show changes in connectivity and bond order. Check stereochemistry separately.
+- A mechanism takes two substrates with at most 30 heavy atoms in total and 30 explicit atoms each.
+  Supported families are SN1, SN2, E1, E2, HX addition to an alkene, Fischer esterification and
+  basic ester hydrolysis. Both comparisons and mechanisms must fit in a result under 110,000 characters.
+- The hosted connector has no database lookup,
   proteins, SVG or CDXML files or Anki export. Those are in the local server.
 
 ## Limits
@@ -82,7 +90,7 @@ reached it answers with an error and Claude tells you to try again later.
 
 What the server receives, sends on and stores is described at
 <https://mcp.chempane.com/privacy>. A structure entered on its own as SMILES or InChI is sent to no other service.
-Keep labels separate. Mixed input may be sent in full as a compound name to PubChem,
+Keep labels separate. Comparison labels, the mechanism family and the selected step stay on the server. Mixed input may be sent in full as a compound name to PubChem,
 the NCI Chemical Identifier Resolver and UniProt. The server keeps no drawings in a database or file.
 
 ## Unofficial

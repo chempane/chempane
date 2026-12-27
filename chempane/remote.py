@@ -843,10 +843,10 @@ def remote_compare_molecules(
 ) -> RemotePlotPayload:
     """Compare two molecular structures side by side and highlight differences.
 
-    The common scaffold stays neutral. For two cyclic structures, ring bonds
-    match only ring bonds. The search on the server stops after one second. The complete
-    result must be under 110,000 characters. Read-only, no files.
-    Not this tool for: drawing one molecule or a reaction equation.
+    Highlights show connectivity and bond-order changes. Check stereochemistry
+    separately. For two cyclic structures, ring bonds match only ring bonds.
+    The scaffold search on the server times out after one second and returns no partial
+    comparison. The result must be under 110,000 characters. Read-only, no files.
 
     Args:
         structures: Exactly two English/IUPAC names or SMILES, up to 500 characters
@@ -878,7 +878,6 @@ def remote_generate_mechanism(
 
     Built on the server for the supplied pair. The complete result must be
     under 110,000 characters. Unsupported pairs are refused. Read-only, no files.
-    Not this tool for: the net reaction equation or an energy profile.
 
     Args:
         reaction_type: sn2 or sn1 substitution, e2 or e1 elimination, addition_hx
@@ -887,7 +886,8 @@ def remote_generate_mechanism(
         substrates: Exactly two English/IUPAC names or SMILES, at most 500 characters
             each and 30 heavy atoms in total (up to 30 explicit atoms per
             structure). For substitution and elimination, give the alkyl halide
-            and its partner. SN2 also accepts phenoxide.
+            and its partner. SN2 accepts hydroxide, cyanide, iodide, bromide,
+            alkoxide, phenoxide, azide, thiolate or hydrosulfide.
         current_step: 0 for the overview or a step number starting at 1.
     """
     if not _MECHANISM_SLOT.acquire(blocking=False):

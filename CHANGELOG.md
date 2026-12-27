@@ -8,6 +8,8 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The hosted connector adds `compare_molecules` for two structures and `generate_mechanism` for reaction steps with curved arrows. Two starter prompts compare alcohols and show an SN2 mechanism.
+
 - The public hosted connector now offers `generate_3d`: a rotatable 3D model for structures of up to 80 heavy atoms. The server builds one model at a time; other 3D requests that arrive while it is busy get a message to retry shortly.
 
 - When enabled, hosted `generate_3d` tries PubChem coordinates for compound names and labels the source. Typed structures and missing matches use RDKit on the server.
@@ -21,6 +23,8 @@ this project uses [Semantic Versioning](https://semver.org/).
 - New plugin description.
 
 ### Fixed
+
+- Local and hosted two-molecule comparisons align drawings on the common scaffold where possible and highlight changes in bond order between shared atoms.
 - Hosted 3D calculations now use separate CPU credit per network (IPv4 address or IPv6 /64). A large calculation can delay the next one from the same network. A separate server-wide limit protects other tools during sustained load.
 - IR bands: several ranges now follow measured spectra. The aromatic ring band reaches 1615 cm⁻¹; diaryl ketones without an ortho or para donor start at 1660 and six-membered cyclic enones at 1655; N-aroyl and N-acetyl derivatives of pyrrole and indole get their own C=O bands (1670–1700 and 1700–1730); free fenamic acids show 1650–1665 unless an ortho hydroxyl group is present, and 2-hydroxybenzoic acids show 1650–1675; a benzofuran-3-one shows 1705–1715. 2-Arylpropionic acids keep the usual acid range with a note that a solid can show two bands outside it.
 - `generate_reaction` now uses the same molar mass calculation as `calculate_solution` for the atom economy whenever possible (234.29 g/mol for dibenzalacetone in both).
