@@ -14,6 +14,8 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 - The hosted connector names its logo, title and website, for hosts that show them.
 
+- `generate_mechanism` draws SN2 with phenoxide as the nucleophile (Williamson ether synthesis, for example benzyl bromide and phenoxide). Neutral phenol is still refused.
+
 ### Changed
 
 - New plugin description.
