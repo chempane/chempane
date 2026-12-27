@@ -24,6 +24,7 @@ import os
 import threading
 import time
 from collections import deque
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
@@ -685,36 +686,68 @@ def _has_open_stereo(mol):
 # Ein langer Aufruf darf nur einen der gemeinsamen Rechenplätze halten.
 # Kein Warten in der 3D-Schlange: Auch Wartende würden einen Platz belegen.
 _3D_SLOT = threading.Lock()
-# Eine CPU-Sekunde pro Minute im Mittel für neue Einbettungen. Auf einer
-# geteilten CPU bleiben so Reserven für HTTP, Auflösung und andere Werkzeuge.
-_EMBED_CPU_PER_MINUTE = 1.0
+# Derselbe Schlüssel wie beim HTTP-Limit, nur als prozesslokaler Hash.
+# Der stateless MCP-Task und sein Worker erben den Kontext der Anfrage.
+_EMBED_NETWORK: ContextVar[int | None] = ContextVar("embed_network", default=None)
+_MAX_ACCOUNTS = 4096
+
+
+@dataclass
+class _Credit:
+    capacity: float
+    per_minute: float
+    spent: float = 0.0
+    last: float = 0.0
+
+    def outstanding(self, now):
+        return max(0.0, self.spent - (now - self.last) * self.per_minute / 60)
+
+    def check(self, now, reason):
+        self.spent = self.outstanding(now)
+        self.last = now
+        if self.spent >= self.capacity:
+            seconds = int((self.spent - self.capacity) * 60 / self.per_minute) + 1
+            raise ToolError(f"3D embedding: {reason}. Please retry in about {seconds} seconds.")
 
 
 @dataclass
 class _EmbeddingBudget:
-    """Pro Prozess, nur unter _3D_SLOT. Auch Fehlversuche verbrauchen CPU."""
+    """Nur unter _3D_SLOT. Auch Fehlversuche verbrauchen CPU."""
 
-    credit: float = _EMBED_CPU_PER_MINUTE
-    last: float = 0.0
+    accounts: dict[int | None, _Credit] = field(default_factory=dict)
+    # https://fly.io/docs/machines/cpu-performance/ — shared-cpu-1x nach Burst:
+    # 5 ms je 80 ms. Lokale cgroup mit dieser Quote unter Dauerlast:
+    # 1,874 CPU-s in 30 s, 375/375 Perioden gedrosselt. Von 3,75 CPU-s/min
+    # bleiben bei 2 für neue Einbettungen rechnerisch 1,75 für den
+    # Rest. Puffer 16 s: selbst nach beiden RDKit-Fristen (10 + 5 s) bleibt
+    # noch Platz für den nächsten Anschluss. Kein Warten auf freie Kapazität.
+    emergency: _Credit = field(default_factory=lambda: _Credit(16, 2))
+
+    def purge(self, now):
+        self.accounts = {k: v for k, v in self.accounts.items() if v.outstanding(now) > 0}
 
     def embed(self, mol):
         from chempane.structure3d import embed_3d
 
         now = time.monotonic()
-        rate = _EMBED_CPU_PER_MINUTE / 60
-        self.credit = min(_EMBED_CPU_PER_MINUTE, self.credit + (now - self.last) * rate)
-        self.last = now
-        if self.credit <= 0:
-            seconds = int(-self.credit / rate) + 1
-            raise ToolError(f"3D embedding is busy. Please retry in about {seconds} seconds.")
-        # RDKit rechnet hier im aufrufenden Thread. Wartezeit und andere
-        # Werkzeuge nicht belasten. Eine laufende Einbettung darf überziehen,
-        # der Überzug verzögert den nächsten Start auch über Minuten hinweg.
+        self.purge(now)
+        key = _EMBED_NETWORK.get()
+        account = self.accounts.get(key)
+        if account is None:
+            if len(self.accounts) >= _MAX_ACCOUNTS:
+                raise ToolError("3D accounting is at capacity. Please retry later.")
+            account = _Credit(1, 1)
+        account.check(now, "your network has used its CPU credit")
+        self.emergency.check(now, "server-wide CPU limit reached")
+        self.accounts[key] = account
+        # Nur die CPU-Zeit dieses Threads belasten, auch bei einem Abbruch.
         start = time.thread_time()
         try:
             return embed_3d(mol, timeout_s=EMBED_TIMEOUT_S, fallback_timeout_s=EMBED_FALLBACK_TIMEOUT_S)
         finally:
-            self.credit -= time.thread_time() - start
+            elapsed = time.thread_time() - start
+            account.spent += elapsed
+            self.emergency.spent += elapsed
 
 
 _EMBED_BUDGET = _EmbeddingBudget()
@@ -767,7 +800,7 @@ def remote_generate_3d(name_or_smiles: str, label: str = "") -> RemoteMolecule3D
         label: Optional display name (max 120 chars).
     """
     if not _3D_SLOT.acquire(blocking=False):
-        raise ToolError("3D generation is busy. Please retry shortly.")
+        raise ToolError("The 3D slot is busy. Please retry shortly.")
     try:
         clean_label = _check_text(label, "Label")
         resolved = _limited_resolver(MAX_3D_HEAVY_ATOMS)(name_or_smiles)
@@ -2132,6 +2165,14 @@ class _WithholdInput(logging.Filter):
         self.registered = frozenset(registered)
 
     def filter(self, record: logging.LogRecord) -> bool:
+        if record.name == "uvicorn.access":
+            # Uvicorn formatiert fünf Felder. Bei unbekanntem Format keine
+            # ungeprüfte Zugriffszeile mit möglicher Clientadresse ausgeben.
+            if not isinstance(record.args, tuple) or len(record.args) != 5:
+                return False
+            _, method, path, version, status = record.args
+            record.args = ("[withheld]", method, str(path).partition("?")[0], version, status)
+            return True
         if record.name == __name__ or not record.name.startswith(_INPUT_BEARING_LOGGERS):
             return True
         args = record.args if isinstance(record.args, tuple) else ((record.args,) if record.args else ())
@@ -2157,11 +2198,15 @@ class _WithholdInput(logging.Filter):
 def install_log_privacy(tools: tuple[str, ...] | None = None):
     """Hängt den Filter an alle Handler des Root-Loggers; gibt eine Funktion zum Entfernen zurück."""
     log_filter = _WithholdInput(active_remote_tools() if tools is None else tools)
+    # Uvicorn setzt beim Start eigene Handler und propagiert nicht zum Root.
+    access = logging.getLogger("uvicorn.access")
+    access.addFilter(log_filter)
     handlers = list(logging.getLogger().handlers)
     for handler in handlers:
         handler.addFilter(log_filter)
 
     def remove() -> None:
+        access.removeFilter(log_filter)
         for handler in handlers:
             handler.removeFilter(log_filter)
 
@@ -2304,7 +2349,10 @@ def _privacy_fields(tools: tuple[str, ...]) -> dict[str, str]:
             "belongs to. This includes structures you typed. They are stored without your label and "
             "without a network address. Expired models are removed at the next automatic health check "
             "(normally every 30 seconds) or when the next 3D model is built, and all of them when "
-            "the server restarts."
+            "the server restarts. Separately, the server tracks 3D CPU credit in memory by a hash of "
+            "the network address (IPv4 address or IPv6 /64), without the structure. Once credit is "
+            "fully restored, the entry is removed on the next new embedding or idle 3D health check. "
+            "These entries are never logged or written to disk and disappear on restart."
             if "generate_3d" in tools else ""
         ),
         "conformers": (
@@ -2355,6 +2403,11 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
         # Dieselbe Abfrage hält die Zusage „höchstens 24 Stunden“ ein, wenn kein Name mehr nachgeschlagen wird.
         purge_expired_routes()
         _purge_conformers()
+        if _3D_SLOT.acquire(blocking=False):
+            try:
+                _EMBED_BUDGET.purge(time.monotonic())
+            finally:
+                _3D_SLOT.release()
         return JSONResponse(
             {
                 "status": "ok",
@@ -2498,9 +2551,11 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
                 waiting[0] -= 1
         else:
             await semaphore.acquire()
+        token = _EMBED_NETWORK.set(hash(_limit_key(ip)))
         try:
             return await call_next(request)
         finally:
+            _EMBED_NETWORK.reset(token)
             semaphore.release()
 
     app.add_middleware(BaseHTTPMiddleware, dispatch=pilot_guards)

@@ -76,11 +76,20 @@ When enabled, `generate_3d` runs one request at a time per process, including na
 Other 3D calls that reach the tool while it is busy get a retry message immediately.
 The HTTP queue and rate limits above still apply to every request.
 
-New RDKit embeddings share a budget of one CPU second per minute per process. The budget
-starts full. An embedding that starts with credit can finish even if it runs over budget.
-The server charges time spent on failed attempts too. It reports an estimated retry delay
-while the balance recovers. Cached conformers and PubChem matches remain available during
-that recovery. This budget excludes HTTP processing, name resolution and PubChem retrieval.
+New RDKit embeddings get one CPU second of credit per minute per network per process,
+starting with one second. The key uses the same trusted proxy rules as the HTTP limiter
+(IPv4 address or IPv6 /64), even for clients in shared egress ranges. Users behind the
+same egress address can therefore share a balance. Up to 4,096 balances are held in memory
+under hashed keys, separate from structures. Full balances expire on the next embedding
+or health check with the 3D slot free. If the table fills, new networks must retry later.
+
+A separate process-wide emergency reserve starts at 16 CPU seconds and recovers at two
+CPU seconds per minute. Each new embedding needs positive credit in both balances to start.
+Both are charged for the calling thread's actual CPU time, including failed attempts.
+A running job can overdraw both balances. A refusal identifies the depleted balance and
+estimates when it will be positive again. The estimate assumes no further use.
+Cache hits and matching PubChem models bypass both balances but still need the free 3D slot.
+HTTP processing, name resolution and PubChem retrieval do not spend embedding credit.
 
 Usage: once an hour the server logs one line per tool, for example
 `usage hour=2026-12-11T19Z tool=generate_molecule ok=12 error=1 crash=0 limited=0 error_kinds=not_found:1`.

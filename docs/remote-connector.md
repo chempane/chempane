@@ -65,6 +65,11 @@ every step.
   schematic template without numbers). The server measures nothing and looks up no spectra.
 - A 3D model is built for structures of up to 80 heavy atoms. The server builds one model at a time;
   other 3D requests that arrive while it is busy get a message to retry shortly.
+  New calculations have a separate allowance per network (IPv4 address or IPv6 /64).
+  People using the same outgoing address, including through a shared service, share that allowance.
+  A large calculation can use several minutes of credit. If that happens the message gives
+  an estimated wait. A separate server-wide limit protects other tools during sustained load.
+  Reusing a cached model or fetching a matching PubChem model costs no calculation credit.
 - The hosted connector has no mechanisms, side-by-side comparison, database lookup,
   proteins, SVG or CDXML files or Anki export. Those are in the local server.
 

@@ -84,3 +84,103 @@ def test_cpu_debt_charged_even_on_failure_but_cached_geometry_stays_available(mo
     assert len(calls) == 2
     clock.wall += 2
     assert remote.remote_generate_3d("CCN").formula == "C2H7N"
+
+
+@pytest.fixture
+def metered(monkeypatch):
+    clock = SimpleNamespace(wall=1000.0, cpu=0.0, cost=3.0)
+    monkeypatch.setattr(remote, "_CONFORMERS", {})
+    monkeypatch.setattr(remote, "time", SimpleNamespace(
+        monotonic=lambda: clock.wall, thread_time=lambda: clock.cpu,
+    ))
+    embed = structure3d.embed_3d
+
+    def costly(mol, **kw):
+        clock.cpu += clock.cost
+        return embed(mol, **kw)
+
+    monkeypatch.setattr(structure3d, "embed_3d", costly)
+    return clock
+
+
+def _model(client, text, ip, proxy="192.0.2.1"):
+    req = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+           "params": {"name": "generate_3d", "arguments": {"name_or_smiles": text}}}
+    response = client.post("/mcp", json=req, headers={
+        "Accept": "application/json, text/event-stream", "Fly-Client-IP": proxy, "CF-Connecting-IP": ip,
+    })
+    return response.json()["result"]
+
+
+def _app():
+    return remote.create_remote_app(remote.RemoteConfig(
+        tools=("generate_molecule", "generate_3d"), trust_proxy=True, proxy_ranges=("192.0.2.0/24",),
+    ))
+
+
+def test_separate_credits_through_trusted_proxy(metered):
+    with TestClient(_app()) as client:
+        a, b = "198.51.100.1", "198.51.100.2"
+        assert not _model(client, "CCO", a)["isError"]
+        assert not _model(client, "CCN", b)["isError"]
+        assert not _model(client, "CCO", a)["isError"]
+        error = _model(client, "CCC", a)["content"][0]["text"]
+        assert "your network" in error and "121 seconds" in error
+        metered.wall += 121
+        assert not _model(client, "CCC", a)["isError"]
+
+
+@pytest.mark.parametrize("proxy", ["192.0.2.1", "203.0.113.1"])
+def test_same_ipv6_prefix_or_untrusted_forwarder_share_credit(metered, proxy):
+    with TestClient(_app()) as client:
+        assert not _model(client, "CCO", "2001:db8::1", proxy)["isError"]
+        other = "2001:db8::2" if proxy == "192.0.2.1" else "2001:db8:1::1"
+        assert "your network" in _model(client, "CCC", other, proxy)["content"][0]["text"]
+
+
+def test_emergency_limit_spares_next_network_and_recovers(metered):
+    with TestClient(_app()) as client:
+        metered.cost = 15
+        assert not _model(client, "CCO", "198.51.100.1")["isError"]
+        metered.cost = 2
+        assert not _model(client, "CCN", "198.51.100.2")["isError"]
+        assert "server-wide" in _model(client, "CCC", "198.51.100.3")["content"][0]["text"]
+        assert not _model(client, "CCO", "198.51.100.3")["isError"]
+        metered.wall += 31
+        assert not _model(client, "CCC", "198.51.100.3")["isError"]
+
+
+def test_bounded_accounts_expire_without_evicting_debt(metered, monkeypatch):
+    monkeypatch.setattr(remote, "_MAX_ACCOUNTS", 1, raising=False)
+    with TestClient(_app()) as client:
+        assert not _model(client, "CCO", "198.51.100.1")["isError"]
+        assert "capacity" in _model(client, "CCC", "198.51.100.2")["content"][0]["text"]
+        assert "your network" in _model(client, "CCC", "198.51.100.1")["content"][0]["text"]
+        assert "198.51.100" not in repr(remote._EMBED_BUDGET)
+        metered.wall += 181
+        client.get("/healthz")
+        assert not remote._EMBED_BUDGET.accounts
+        assert not _model(client, "CCC", "198.51.100.2")["isError"]
+
+
+def test_3d_privacy_explains_network_credit_only_when_enabled():
+    for active in (True, False):
+        cfg = remote.RemoteConfig(operator="example", contact="contact",
+                                  tools=("generate_molecule", "generate_3d") if active else ("generate_molecule",))
+        with TestClient(remote.create_remote_app(cfg)) as client:
+            assert ("3D CPU credit" in client.get("/privacy").text) is active
+
+
+def test_access_log_keeps_status_but_omits_address_and_query():
+    import logging
+
+    logger = logging.getLogger("uvicorn.access")
+    remove = remote.install_log_privacy()
+    try:
+        record = logger.makeRecord(logger.name, logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d',
+                                   ("198.51.100.1:42", "POST", "/mcp?ip=198.51.100.1", "1.1", 200), None)
+        assert logger.filter(record)
+        assert "198.51.100.1" not in record.getMessage()
+        assert "POST /mcp HTTP/1.1" in record.getMessage() and "200" in record.getMessage()
+    finally:
+        remove()
