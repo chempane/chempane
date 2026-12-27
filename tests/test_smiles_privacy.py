@@ -517,6 +517,8 @@ _TEXT = "Probe batch-7"
 
 # Name → Liste von Argumenten, die keine Netzanfrage auslösen dürfen (Struktur getippt oder nur Zahlen/Texte).
 GEHOSTET_OHNE_NETZ = {
+    "compare_molecules": [{"structures": ["CCO", "CCN"], "labels": ["A", "B"], "title": _TEXT}],
+    "generate_mechanism": [{"reaction_type": "sn2", "substrates": ["CCBr", "[OH-]"]}],
     "generate_molecule": [{"name_or_smiles": BROMID, "label": _TEXT}, {"name_or_smiles": _inchi(AMID)},
                           {"name_or_smiles": CHIRAL, "stereo_variants": True}],
     "generate_3d": [{"name_or_smiles": AMID, "label": _TEXT}],
@@ -550,6 +552,8 @@ GEHOSTET_OHNE_NETZ = {
 }
 # Werkzeuge, die einen Namen über resolve() auflösen: Name → Argumente.
 GEHOSTET_NAME = {
+    "compare_molecules": {"structures": ["Koffein", "CCN"]},
+    "generate_mechanism": {"reaction_type": "sn2", "substrates": ["Koffein", "[OH-]"]},
     "generate_molecule": {"name_or_smiles": "Koffein"},
     "generate_3d": {"name_or_smiles": "Koffein"},
     "generate_reaction": {"reactants": ["Koffein"], "products": ["O"]},
@@ -626,6 +630,8 @@ def test_gehostet_name_tools_sind_genau_die_offenen():
 # Gemischte Schreibweisen, die lokal schon einmal hinausgingen (E8, E12): Struktur mit Etikett, Genkürzel
 # oder Proteinwort davor, Reaktions-SMILES. Ein Fehler ist erlaubt, hinausgehen darf die Struktur nicht.
 GEHOSTET_GEMISCHT = {
+    "compare_molecules": ["CCO batch-7", "batch7_c1ccccc1CCN"],
+    "generate_mechanism": ["CCBr batch-7", "CCCCNCCCl ELN-4711"],
     "generate_molecule": [BROMID + " batch-7", "(S)-" + BROMID, "batch-7 " + BROMID, "RecA " + BROMID,
                           "lysozyme " + BROMID, BROMID + ">>" + ALKOHOL, AMID + " |$;;;;;;;;;;;;;;;;;;;;;;$|"],
     "generate_3d": ["LipA " + AMID, "lysozyme " + BROMID, AMID + " batch-7", BROMID + ">>" + ALKOHOL],
@@ -635,6 +641,10 @@ GEHOSTET_GEMISCHT = {
 
 
 def _gemischt_args(name: str, text: str) -> dict:
+    if name == "compare_molecules":
+        return {"structures": ["CCN", text]}
+    if name == "generate_mechanism":
+        return {"reaction_type": "sn2", "substrates": [text, "[OH-]"]}
     if name == "generate_reaction":
         return {"reactants": [text, "[OH-]"], "products": [ALKOHOL]}
     if name == "predict_spectrum":
@@ -793,3 +803,16 @@ def test_datenschutzbeispiele_gehen_als_name_hinaus(abfang):
             resolver.resolve(text)
         assert err.value.kind == "not_found"
         assert any(f"/compound/name/{text}/" in u for _, u, _ in abfang.aufrufe)
+
+
+@pytest.mark.parametrize("name", ["compare_molecules", "generate_mechanism"])
+@pytest.mark.parametrize("index", [0, 1])
+def test_mixed_pair_refused_before_any_name_lookup(abfang, gehostet, name, index):
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    pair = ["Koffein", "Koffein"]
+    pair[index] = "CCO batch-7"
+    args = {"structures": pair} if name == "compare_molecules" else {"reaction_type": "sn2", "substrates": pair}
+    with pytest.raises(ToolError, match="label"):
+        _gehostet_rufen(gehostet, name, args)
+    assert not abfang.aufrufe

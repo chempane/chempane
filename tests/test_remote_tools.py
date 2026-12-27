@@ -46,6 +46,7 @@ from chempane.remote import (
 
 SNAPSHOT_DIR = Path(__file__).parent / "__snapshots__" / "remote"
 FROZEN = SNAPSHOT_DIR / "tools.json"
+SNAPSHOT_LIVE = SNAPSHOT_DIR / "tools-live.json"
 SNAPSHOT_ALL = SNAPSHOT_DIR / "tools-all.json"
 # Rückfallliste ohne generate_3d, so wie der Betreiber sie als Kommaliste setzt. Bis 27.12.2026 war sie
 # die Ausrollliste des öffentlichen Servers; seither steht in fly.toml dieselbe Liste plus generate_3d
@@ -58,9 +59,12 @@ UPDATE_HINT = (
 
 GESAMT_MAX = 120_000
 EXTRA = tuple(n for n in REMOTE_TOOL_NAMES if n != "generate_molecule")
-OHNE_3D = tuple(n for n in REMOTE_TOOL_NAMES if n != "generate_3d")
+NEU = ("compare_molecules", "generate_mechanism")
+LIVE = tuple(n for n in REMOTE_TOOL_NAMES if n not in NEU)
+OHNE_3D = tuple(n for n in LIVE if n != "generate_3d")
 AUSROLLLISTE = ",".join(OHNE_3D)
 PANEL_TOOLS = (
+    *NEU,
     "generate_molecule",
     "generate_3d",
     "generate_reaction",
@@ -76,11 +80,13 @@ PANEL_TOOLS = (
 TEXT_TOOLS = ("predict_spectrum", "calculate_ph", "calculate_solution", "calculate_content",
               "calculate_pharmacokinetics", "calculate_lab")
 # Werkzeuge, die einen Namen über resolve() nach außen auflösen können.
-ONLINE = {"generate_molecule", "generate_3d", "generate_reaction", "predict_spectrum"}
+ONLINE = {*NEU, "generate_molecule", "generate_3d", "generate_reaction", "predict_spectrum"}
 
 ASPIRIN = "CC(=O)Oc1ccccc1C(=O)O"
 # Je Werkzeug ein Alltagsfall, der eine getippte Struktur annimmt (wo es eine annimmt).
 FAELLE = {
+    "compare_molecules": {"structures": ["CCO", "CCN"]},
+    "generate_mechanism": {"reaction_type": "sn2", "substrates": ["CCBr", "[OH-]"]},
     "generate_molecule": {"name_or_smiles": ASPIRIN},
     "generate_3d": {"name_or_smiles": "Cn1c(=O)c2c(ncn2C)n(C)c1=O"},
     "generate_reaction": {"reactants": ["CC(=O)O", "CCO"], "products": ["CC(=O)OCC", "O"], "conditions": "H2SO4"},
@@ -180,7 +186,7 @@ def test_alter_variablenname_wird_gelesen(monkeypatch):
     assert active_remote_tools() == ("generate_molecule", "generate_3d")
 
 
-@pytest.mark.parametrize("wert", ["generate_3d,lookup", "compare_molecules", "generate_mechanism", "save_png", "3d"])
+@pytest.mark.parametrize("wert", ["generate_3d,lookup", "compare_unknown", "save_png", "3d"])
 def test_unbekannter_name_ist_ein_startfehler(monkeypatch, wert):
     monkeypatch.setenv("CHEMPANE_REMOTE_TOOLS", wert)
     with pytest.raises(ValueError, match="CHEMPANE_REMOTE_TOOLS: unknown tool") as exc:
@@ -195,8 +201,7 @@ def test_positivliste_ohne_datenbank_und_dateiwerkzeuge():
     Die drei Rechenwerkzeuge des Pharma-Profils standen hier bis 12.12.2026; seitdem sind sie gehostet
     (nur Zahlen und Formeln, kein Netz, kleine Textantworten)."""
     for name in ("lookup", "lookup_molecule_data", "batch_generate", "generate_scope_table",
-                 "generate_protein_or_antibody", "export_anki_deck", "save_png", "load_panel_part",
-                 "compare_molecules", "generate_mechanism"):
+                 "generate_protein_or_antibody", "export_anki_deck", "save_png", "load_panel_part"):
         assert name not in REMOTE_TOOL_NAMES
 
 
@@ -207,6 +212,7 @@ def test_positivliste_in_fester_reihenfolge():
         "generate_titration_curve", "generate_species_distribution", "predict_spectrum", "calculate_ph",
         "generate_spectrum", "generate_tlc", "generate_calibration_curve", "generate_pk_curve",
         "generate_dose_response", "calculate_solution", "calculate_content", "calculate_pharmacokinetics", "calculate_lab",
+        *NEU,
     )
     assert set(PANEL_TOOLS) | set(TEXT_TOOLS) == set(REMOTE_TOOL_NAMES)
     assert set(FAELLE) == set(REMOTE_TOOL_NAMES)
@@ -246,7 +252,7 @@ def test_ausrollliste_ohne_3d_ist_eingefroren(monkeypatch):
 
 
 def test_fly_toml_liste_ist_der_eingefrorene_stand(monkeypatch):
-    """Die Liste des öffentlichen Servers steht in fly.toml. Sie liefert genau tools-all.json, und ohne den
+    """Die Liste des öffentlichen Servers steht in fly.toml. Sie liefert genau tools-live.json, und ohne den
     letzten Eintrag generate_3d ist sie die Rückfallliste: der Rückweg ist das Streichen eines Eintrags."""
     datei = Path(__file__).parent.parent / "fly.toml"
     if not datei.is_file():
@@ -254,8 +260,9 @@ def test_fly_toml_liste_ist_der_eingefrorene_stand(monkeypatch):
     liste = re.search(r'^\s*CHEMPANE_REMOTE_TOOLS = "([^"]*)"', datei.read_text(encoding="utf-8"), re.M).group(1)
     assert liste == AUSROLLLISTE + ",generate_3d"
     monkeypatch.setenv("CHEMPANE_REMOTE_TOOLS", liste)
-    assert RemoteConfig.from_env().tools == REMOTE_TOOL_NAMES
-    assert _serialize(_tool_list(create_remote_server())) == SNAPSHOT_ALL.read_text(encoding="utf-8")
+    assert RemoteConfig.from_env().tools == LIVE
+    assert len(LIVE) == 17
+    assert _serialize(_tool_list(create_remote_server())) == SNAPSHOT_LIVE.read_text(encoding="utf-8")
 
 
 def test_ausrollliste_instructions_nennen_kein_3d(ohne_3d):
@@ -265,7 +272,7 @@ def test_ausrollliste_instructions_nennen_kein_3d(ohne_3d):
     assert "Structures:" in text and "2D" in text
 
 
-@pytest.mark.parametrize("name", [n for n in PANEL_TOOLS if n != "generate_3d"])
+@pytest.mark.parametrize("name", [n for n in PANEL_TOOLS if n in OHNE_3D])
 def test_ausrollliste_panel_ergebnis_ohne_generate_3d(ohne_3d, name):
     result = asyncio.run(ohne_3d.call_tool(name, FAELLE[name]))
     assert not result.is_error
@@ -275,10 +282,14 @@ def test_ausrollliste_panel_ergebnis_ohne_generate_3d(ohne_3d, name):
     assert "generate_3d" not in data["remoteTools"]
 
 
-def test_generate_molecule_beschreibung_bleibt_mit_schalter_dieselbe(alle):
+def test_generate_molecule_beschreibung_nur_um_aktiven_vergleich_ergaenzt(alle):
     frozen = json.loads(FROZEN.read_text(encoding="utf-8"))[0]
     mit = next(t for t in _tool_list(alle) if t["name"] == "generate_molecule")
-    for key in ("description", "inputSchema", "annotations", "title", "_meta"):
+    assert _tool_list(create_remote_server(LIVE))[0]["description"] == frozen["description"]
+    assert mit["description"] == frozen["description"] + (
+        "Not this tool for: two structures side by side — use compare_molecules.\n"
+    )
+    for key in ("inputSchema", "annotations", "title", "_meta"):
         assert mit[key] == frozen[key], key
     assert "remoteTools" in mit["outputSchema"]["properties"]
     assert "remoteTools" not in frozen["outputSchema"]["properties"]
@@ -298,7 +309,7 @@ def test_beschreibung_haengt_nicht_an_der_python_version(alle, name):
     )
     assert wie_311.__doc__ != gesendet
     assert remote._tool_description(wie_311) == gesendet
-    assert remote._tool_description(fn) == gesendet
+    assert gesendet.startswith(remote._tool_description(fn))
 
 
 @pytest.mark.parametrize("name", EXTRA)
@@ -309,9 +320,10 @@ def test_beschreibung_ist_sachlich_und_ohne_fremde_werkzeuge(alle, name):
         assert wort not in text, wort
     assert "on the server" in text
     assert len(text.encode("utf-8")) < 2048
-    # Kein Verweis auf ein Werkzeug: welche es gibt, entscheidet der Betreiber.
+    # Nur die aktiven Gegenstücke zur Abgrenzung nennen.
     for anderes in REMOTE_TOOL_NAMES + ("lookup", "save_png", "generate_spectrum"):
-        assert anderes not in text, anderes
+        if anderes not in ZAEUNE.get(name, ()):
+            assert anderes not in text, anderes
 
 
 @pytest.mark.parametrize("name", REMOTE_TOOL_NAMES)
@@ -866,14 +878,17 @@ def test_karl_fischer_beschreibung_nennt_den_titer(alle):
 # ein Panel öffnet. Es darf nur ein Werkzeug nennen, das gerade registriert ist, und nimmt keine
 # Argumente: sonst erreichte über prompts/get eine Eingabe den Server, die /privacy nicht nennt.
 
-STARTBEISPIELE = {
+LIVE_BEISPIELE = {
     "draw_caffeine": "generate_molecule",
     "plot_acetic_acid_titration": "generate_titration_curve",
     "draw_esterification": "generate_reaction",
     "plot_phosphoric_acid_species": "generate_species_distribution",
 }
 # Der Aufruf, den der Text des Beispiels beschreibt — mit SMILES statt Namen, damit der Test kein Netz braucht.
+STARTBEISPIELE = {**LIVE_BEISPIELE, "compare_alcohols": "compare_molecules", "show_sn2": "generate_mechanism"}
 STARTAUFRUFE = {
+    "compare_alcohols": {"structures": ["CCO", "CCCO"]},
+    "show_sn2": FAELLE["generate_mechanism"],
     "draw_caffeine": {"name_or_smiles": "Cn1c(=O)c2c(ncn2C)n(C)c1=O", "label": "Caffeine"},
     "plot_acetic_acid_titration": {
         "substance": "Acetic acid with NaOH", "pka_values": [4.76], "c_acid": 0.1, "v_acid_ml": 25, "c_titrant": 0.1},
@@ -898,7 +913,7 @@ def _beispieltext(server, name: str) -> str:
         (("generate_molecule",), ["draw_caffeine"]),
         (("calculate_ph",), ["draw_caffeine"]),
         (("generate_reaction",), ["draw_caffeine", "draw_esterification"]),
-        (OHNE_3D, list(STARTBEISPIELE)),
+        (OHNE_3D, list(LIVE_BEISPIELE)),
         (("all",), list(STARTBEISPIELE)),
     ],
 )
@@ -936,11 +951,12 @@ def test_startbeispiele_nehmen_keine_argumente_und_beschreiben_statt_zu_werben(a
 
 
 @pytest.mark.parametrize("name", list(STARTBEISPIELE))
-def test_startbeispiel_aufruf_oeffnet_ein_panel(ohne_3d, name):
+def test_startbeispiel_aufruf_oeffnet_ein_panel(alle, ohne_3d, name):
+    host = ohne_3d if name in LIVE_BEISPIELE else alle
     # Gelistet auf dem ausgerollten Server, und der Aufruf, den sein Text beschreibt, liefert ein Panel.
-    assert name in _beispiele(ohne_3d)
-    assert STARTBEISPIELE[name] in _beispieltext(ohne_3d, name)
-    result = asyncio.run(ohne_3d.call_tool(STARTBEISPIELE[name], STARTAUFRUFE[name]))
+    assert name in _beispiele(host)
+    assert STARTBEISPIELE[name] in _beispieltext(host, name)
+    result = asyncio.run(host.call_tool(STARTBEISPIELE[name], STARTAUFRUFE[name]))
     assert not result.is_error, name
     assert result.structured_content["remote"] is True
 
@@ -964,7 +980,7 @@ def test_instructions_nennen_zustaendigkeit_und_den_blossen_stoffnamen(alle, ohn
 
 def test_http_liefert_die_startbeispiele():
     headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
-    for cfg, erwartet in ((RemoteConfig(tools=OHNE_3D, rate_limit_requests=100), list(STARTBEISPIELE)),
+    for cfg, erwartet in ((RemoteConfig(tools=OHNE_3D, rate_limit_requests=100), list(LIVE_BEISPIELE)),
                           (RemoteConfig(), ["draw_caffeine"])):
         with TestClient(create_remote_app(cfg)) as client:
             antwort = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "prompts/list"}, headers=headers)
@@ -1017,3 +1033,165 @@ def test_headerwarnung_ohne_eingabe(caplog):
         remove()
     assert "Failed to parse headers" in caplog.text
     assert "ELN-4711" not in caplog.text
+
+
+ZAEUNE = {
+    "generate_molecule": {"compare_molecules"},
+    "generate_reaction": {"compare_molecules", "generate_mechanism"},
+    "generate_energy_profile": {"generate_mechanism"},
+    "compare_molecules": {"generate_molecule", "generate_reaction"},
+    "generate_mechanism": {"generate_reaction", "generate_energy_profile"},
+}
+
+
+@pytest.mark.parametrize("name", list(ZAEUNE))
+def test_grenzen_nennen_nur_aktive_gegenstuecke(alle, name):
+    for host in (alle, create_remote_server((name,))):
+        desc = {t["name"]: t["description"] for t in _tool_list(host)}
+        for other in ZAEUNE[name]:
+            assert (other in desc[name]) == (other in desc)
+        assert len(desc[name].encode()) < 2048
+
+
+@pytest.mark.parametrize("name,word,field", [
+    ("compare_molecules", "comparison", "comparison labels"),
+    ("generate_mechanism", "mechanism", "mechanism family"),
+])
+def test_opt_in_changes_only_its_own_text(name, word, field):
+    assert word not in create_remote_server(LIVE).instructions
+    assert field not in _datenschutzseite(LIVE)
+    assert word in create_remote_server((name,)).instructions
+    assert field in _datenschutzseite(("generate_molecule", name))
+
+
+def test_mechanismus_knopf_nur_fuer_lieferbare_familien(alle):
+    def molecule(host, text):
+        return asyncio.run(host.call_tool("generate_molecule", {"name_or_smiles": text})).structured_content
+
+    assert not molecule(create_remote_server(LIVE), "CCBr").get("followUpMechanisms")
+    assert "sn2" in molecule(alle, "CCBr")["followUpMechanisms"]
+    assert not molecule(alle, "C" * 24 + "Br").get("followUpMechanisms")
+
+
+@pytest.mark.parametrize("name,args,reason", [
+    ("compare_molecules", {"structures": ["C"] * 3}, "exactly two"),
+    ("compare_molecules", {"structures": ["C" * 25, "C"]}, "24 heavy"),
+    ("compare_molecules", {"structures": ["CC", "C"], "labels": ["A"]}, "label"),
+    ("compare_molecules", {"structures": ["CC", "C"], "labels": ["A" * 41, "B"]}, "40"),
+    ("compare_molecules", {"structures": ["CC", "C"], "title": "a" * 121}, "120"),
+    ("generate_mechanism", {"reaction_type": "sn2", "substrates": []}, "exactly two"),
+    ("generate_mechanism", {"reaction_type": "sn2", "substrates": ["C" * 11 + "Br", "[OH-]"]}, "12"),
+    ("generate_mechanism", {"reaction_type": "sn2", "substrates": ["CCBr", "[OH-]"], "current_step": -1},
+     "current_step"),
+])
+def test_paargrenzen(alle, name, args, reason):
+    with pytest.raises(ToolError, match=reason):
+        asyncio.run(alle.call_tool(name, args))
+
+
+@pytest.mark.parametrize("family,pair", [
+    ("sn2", ["CCBr", "[OH-]"]), ("sn1", ["CC(C)(C)Br", "O"]),
+    ("e2", ["CCBr", "[OH-]"]), ("e1", ["CC(C)(C)Br", "O"]),
+    ("addition_hx", ["CC=C", "Br"]), ("fischer_ester", ["CC(=O)O", "CCO"]),
+    ("ester_hydrolysis_base", ["CC(=O)OCC", "[OH-]"]),
+])
+def test_gehostete_schritte_bleiben_vollstaendig(alle, family, pair, netz_gesperrt):
+    from chempane.mechanism_substrate import build_steps
+
+    result = asyncio.run(alle.call_tool("generate_mechanism", {"reaction_type": family, "substrates": pair}))
+    data = result.structured_content
+    assert data["substrates_drawn"] and not data["fallback_reason"]
+    assert len(data["steps"]) == len(build_steps(family, pair))
+    assert all("<svg" in step["svg"] for step in data["steps"])
+    assert _leitung(result) < 110_000
+    assert not netz_gesperrt
+
+
+def test_abgebrochene_suche_zeigt_keinen_teiltreffer(alle, monkeypatch):
+    from types import SimpleNamespace
+
+    from rdkit.Chem import rdFMCS
+
+    from chempane import image_export
+
+    def stop(mols, timeout):
+        assert timeout == 1
+        return SimpleNamespace(canceled=True, smartsString="C")
+
+    monkeypatch.setattr(image_export, "_MCS_LAST", [])
+    monkeypatch.setattr(rdFMCS, "FindMCS", stop)
+    with pytest.raises(ToolError, match="timed out"):
+        asyncio.run(alle.call_tool("compare_molecules", FAELLE["compare_molecules"]))
+    assert not image_export._MCS_LAST
+
+
+def test_keine_vorlage_bei_fehler(alle, monkeypatch):
+    from chempane import mechanism_substrate
+
+    def fail(*args):
+        raise RuntimeError("private path")
+
+    monkeypatch.setattr(mechanism_substrate, "build_steps", fail)
+    with pytest.raises(ToolError, match="could not be drawn") as exc:
+        asyncio.run(alle.call_tool("generate_mechanism", FAELLE["generate_mechanism"]))
+    assert "private path" not in str(exc.value)
+
+
+@pytest.mark.parametrize("name,field", [("compare_molecules", "structures"), ("generate_mechanism", "substrates")])
+def test_struktur_mit_etikett_auch_mit_klammern_lokal_abgelehnt(alle, name, field, netz_gesperrt):
+    args = {**FAELLE[name], field: ["CC(=O)O sample 3", "CCO"]}
+    with pytest.raises(ToolError, match="label"):
+        asyncio.run(alle.call_tool(name, args))
+    assert not netz_gesperrt
+
+
+@pytest.mark.parametrize("name", NEU)
+def test_kein_abschneiden_ueber_dem_limit(name, monkeypatch):
+    monkeypatch.setattr(remote, "MAX_RESULT_CHARS", 500)
+    with pytest.raises(ToolError, match="too large"):
+        asyncio.run(create_remote_server(("all",)).call_tool(name, FAELLE[name]))
+
+
+def test_vergleich_ohne_geteilten_cache(alle, monkeypatch):
+    from chempane import image_export
+
+    monkeypatch.setattr(image_export, "_MCS_LAST", [])
+    result = asyncio.run(alle.call_tool("compare_molecules", {"structures": ["CCO", "CCN"], "labels": ["Öl", "B"]}))
+    assert "<svg" in result.structured_content["svg"]
+    assert not image_export._MCS_LAST
+
+
+def test_no_button_for_oversized_fischer_steps(alle, netz_gesperrt):
+    with pytest.raises(ToolError, match="too large"):
+        asyncio.run(alle.call_tool("generate_mechanism", {
+            "reaction_type": "fischer_ester", "substrates": ["CC(=O)O", "CCCCCCO"]}))
+    alcohol = asyncio.run(alle.call_tool("generate_molecule", {"name_or_smiles": "CCCCCCO"}))
+    assert "fischer_ester:alcohol" not in alcohol.structured_content.get("followUpMechanisms", [])
+    assert not netz_gesperrt
+
+
+@pytest.mark.parametrize("name", NEU)
+def test_limit_is_exclusive(name, alle, monkeypatch):
+    args = FAELLE[name]
+    exact = _leitung(asyncio.run(alle.call_tool(name, args)))
+    monkeypatch.setattr(remote, "MAX_RESULT_CHARS", exact)
+    with pytest.raises(ToolError, match="too large"):
+        asyncio.run(create_remote_server(("all",)).call_tool(name, args))
+
+
+@pytest.mark.parametrize("name", NEU)
+def test_explicit_hydrogen_graph_is_bounded(alle, name):
+    key = "substrates" if name == "generate_mechanism" else "structures"
+    args = {**FAELLE[name], key: [".".join(["[2H]"] * 30), "CC"]}
+    with pytest.raises(ToolError, match="explicit atoms"):
+        asyncio.run(alle.call_tool(name, args))
+
+
+@pytest.mark.parametrize("name,args", [
+    ("compare_molecules", {"structures": ["N" * 24, "O" * 24], "labels": ["1" * 40, "2" * 40], "title": "T" * 120}),
+    ("generate_mechanism", {"reaction_type": "fischer_ester", "substrates": ["CC(=O)O", "CCCCCCCO"]}),
+])
+def test_pair_at_atom_limit(alle, name, args):
+    result = asyncio.run(alle.call_tool(name, args))
+    assert not result.is_error and _leitung(result) < 110_000
+    assert result.structured_content == json.loads(result.content[0].text)

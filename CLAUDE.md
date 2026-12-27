@@ -322,7 +322,7 @@ handler) and does not render at all without the host capability `message`; its s
 `utils/followUps.js` and offer only what the server can deliver. Mechanism buttons come only from the payload's
 `followUpMechanisms`, which the server computes with the partner each sentence names
 (`mechanism_substrate.follow_up_mechanisms`); `tests/test_mechanism_follow_ups.py` runs the real buttons for real
-compounds through `build_steps`. No list (data sheet, hosted, older payload) means no mechanism button. `ModelContext.jsx` is the **single owner** of
+compounds through `build_steps`. No list (data sheet, older payload) means no mechanism button. `ModelContext.jsx` is the **single owner** of
 `app.updateModelContext`: views only report their text (`utils/modelContext.js`), the provider sends the full
 state, debounced, because the host keeps only the last update — a second sender would overwrite the first. A
 view that is hidden (parent structure behind the stereo-variant list) must report `""`, and the view that
@@ -356,17 +356,18 @@ proves the reassembled payload equals the original; `test:host` runs a 20-molecu
 (`tests/test_prompts.py`).
 
 **Hosted server (`chempane/remote.py`).** Without `CHEMPANE_REMOTE_TOOLS` it serves only `generate_molecule`, frozen
-in `tests/__snapshots__/remote/tools.json`; the switch (list or `all`) adds tools from `REMOTE_TOOL_NAMES` (17 with
-`generate_molecule`), frozen in `tools-all.json`; the rollout list of the public server, set in `fly.toml` (all except `generate_3d`, 16) is frozen in
+in `tests/__snapshots__/remote/tools.json`; the switch (list or `all`) adds tools from `REMOTE_TOOL_NAMES` (19 with
+`generate_molecule`), frozen in `tools-all.json`; the rollout list of the public server, set in `fly.toml` (17 tools) is frozen in
+`tools-live.json`. The 16-tool fallback without `generate_3d` is frozen in
 `tools-ohne-3d.json`. The panel shows a tool-calling button only when the payload's `remoteTools` lists that tool
 (`ui/src/utils/remoteTools.js`). A new hosted tool needs its own description in `remote.py`, per-call limits whose
 largest case stays under 110,000 characters (refused above, never cut), a builder in `server.py` that writes no
 files, an entry in `_RECEIVES` (what the privacy page says it receives) and a case in `tests/test_smiles_privacy.py`,
-and both re-blessed snapshots — `tests/test_remote_tools.py` checks each (`docs/remote-deployment.md`).
+and a reviewed `all` snapshot (keep rollout and fallback frozen) — `tests/test_remote_tools.py` checks each (`docs/remote-deployment.md`).
 The hosted `generate_molecule` (both modes) goes through `chempane/remote_budget.py`: compact SVG and text block,
 then visible steps (2D on click, no atom lists, skeletal instead of view, refusal), each under 110,000 characters;
 `tests/test_remote_size.py` measures the real HTTP body over a molecule series up to the input limits.
-Starter prompts (`chempane/remote_prompts.py`, 15.12.2026): four examples, each tied to one panel tool and registered
+Starter prompts (`chempane/remote_prompts.py`, 15.12.2026): six examples, each tied to one panel tool and registered
 only when that tool is active (without the switch: `draw_caffeine` alone), no arguments (an argument would reach the server via `prompts/get`,
 which `/privacy` does not list), the text names exactly that tool (`tests/test_remote_tools.py`).
 

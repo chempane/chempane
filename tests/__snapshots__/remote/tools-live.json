@@ -1,0 +1,6231 @@
+[
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "Draw a structure"
+    },
+    "description": "Draw one compound as an interactive 2D chemical structure with functional groups.\n\nRenders a 2D skeletal formula (or requested projection) on the server with RDKit\nand returns an interactive panel showing the drawing, formula, molar mass and\nhighlighted functional groups. Read-only: writes no files.\n\nInput is an English or IUPAC compound name or a SMILES string; a name in another\nlanguage belongs in `label`.\n\nArgs:\n    name_or_smiles: English/IUPAC compound name or SMILES string (max 500 chars).\n    label: Optional display name below the structure (may be localized).\n    annotate_stereo: True prints CIP stereodescriptors (R/S, E/Z).\n    abbreviate_groups: True contracts common substituents (Ph, OAc, Boc).\n    render_style: \"\", \"compact\", \"presentation\" or \"grayscale\".\n    stereo_variants: True lists stereoisomers (max 3 open centers) as a pick list.\n    view: Optional view (\"all_h\", \"fischer\", \"haworth\", \"chair\").\n",
+    "inputSchema": {
+      "properties": {
+        "abbreviate_groups": {
+          "default": false,
+          "title": "Abbreviate Groups",
+          "type": "boolean"
+        },
+        "annotate_stereo": {
+          "default": false,
+          "title": "Annotate Stereo",
+          "type": "boolean"
+        },
+        "label": {
+          "default": "",
+          "title": "Label",
+          "type": "string"
+        },
+        "name_or_smiles": {
+          "title": "Name Or Smiles",
+          "type": "string"
+        },
+        "render_style": {
+          "default": "",
+          "title": "Render Style",
+          "type": "string"
+        },
+        "stereo_variants": {
+          "default": false,
+          "title": "Stereo Variants",
+          "type": "boolean"
+        },
+        "view": {
+          "default": "",
+          "title": "View",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name_or_smiles"
+      ],
+      "title": "remote_generate_moleculeArguments",
+      "type": "object"
+    },
+    "name": "generate_molecule",
+    "outputSchema": {
+      "$defs": {
+        "AtomData": {
+          "properties": {
+            "charge": {
+              "default": 0,
+              "title": "Charge",
+              "type": "integer"
+            },
+            "el": {
+              "title": "El",
+              "type": "string"
+            },
+            "hCount": {
+              "default": 0,
+              "title": "Hcount",
+              "type": "integer"
+            },
+            "idx": {
+              "title": "Idx",
+              "type": "integer"
+            },
+            "x": {
+              "title": "X",
+              "type": "number"
+            },
+            "y": {
+              "title": "Y",
+              "type": "number"
+            }
+          },
+          "required": [
+            "idx",
+            "el",
+            "x",
+            "y"
+          ],
+          "title": "AtomData",
+          "type": "object"
+        },
+        "FunctionalGroup": {
+          "properties": {
+            "atomIndices": {
+              "default": [],
+              "items": {
+                "type": "integer"
+              },
+              "title": "Atomindices",
+              "type": "array"
+            },
+            "color": {
+              "default": "#999999",
+              "title": "Color",
+              "type": "string"
+            },
+            "count": {
+              "default": 1,
+              "title": "Count",
+              "type": "integer"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "title": "FunctionalGroup",
+          "type": "object"
+        },
+        "IsomerCandidate": {
+          "description": "One structure a family name (\"xylene\", \"Glucose\") can mean.",
+          "properties": {
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "name": {
+              "default": "",
+              "title": "Name",
+              "type": "string"
+            },
+            "smiles": {
+              "title": "Smiles",
+              "type": "string"
+            },
+            "svg": {
+              "default": "",
+              "title": "Svg",
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "smiles"
+          ],
+          "title": "IsomerCandidate",
+          "type": "object"
+        },
+        "LipinskiData": {
+          "properties": {
+            "hba": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Hba"
+            },
+            "hbd": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Hbd"
+            },
+            "logP": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Logp"
+            },
+            "mw": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Mw"
+            },
+            "passes": {
+              "default": false,
+              "title": "Passes",
+              "type": "boolean"
+            },
+            "violations": {
+              "default": 0,
+              "title": "Violations",
+              "type": "integer"
+            }
+          },
+          "title": "LipinskiData",
+          "type": "object"
+        },
+        "ProteinView": {
+          "description": "Protein cartoon for the panel (backbone N/Cα/O, secondary structure, bound groups).",
+          "properties": {
+            "chains": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Chains",
+              "type": "array"
+            },
+            "citation": {
+              "default": "",
+              "title": "Citation",
+              "type": "string"
+            },
+            "colorBy": {
+              "default": "ss",
+              "title": "Colorby",
+              "type": "string"
+            },
+            "identifier": {
+              "default": "",
+              "title": "Identifier",
+              "type": "string"
+            },
+            "ligands": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Ligands",
+              "type": "array"
+            },
+            "plddtMean": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Plddtmean"
+            },
+            "scheme": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Scheme"
+            },
+            "source": {
+              "default": "",
+              "title": "Source",
+              "type": "string"
+            },
+            "ssSource": {
+              "default": "deposited",
+              "title": "Sssource",
+              "type": "string"
+            },
+            "subtitle": {
+              "default": "",
+              "title": "Subtitle",
+              "type": "string"
+            },
+            "title": {
+              "default": "",
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "title": "ProteinView",
+          "type": "object"
+        },
+        "StereoWarning": {
+          "description": "Ein Stereoelement, dessen Konfiguration die Eingabe offen lässt.",
+          "properties": {
+            "atoms": {
+              "default": [],
+              "items": {
+                "type": "integer"
+              },
+              "title": "Atoms",
+              "type": "array"
+            },
+            "kind": {
+              "title": "Kind",
+              "type": "string"
+            },
+            "label": {
+              "default": "",
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "title": "StereoWarning",
+          "type": "object"
+        }
+      },
+      "description": "2D structure for the panel, with the tools this server offers (panel buttons follow them).",
+      "properties": {
+        "atoms": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AtomData"
+          },
+          "title": "Atoms",
+          "type": "array"
+        },
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/IsomerCandidate"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "cdxml_path": {
+          "default": "",
+          "title": "Cdxml Path",
+          "type": "string"
+        },
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "foundAs": {
+          "default": "",
+          "title": "Foundas",
+          "type": "string"
+        },
+        "functionalGroups": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FunctionalGroup"
+          },
+          "title": "Functionalgroups",
+          "type": "array"
+        },
+        "initialView": {
+          "default": "",
+          "title": "Initialview",
+          "type": "string"
+        },
+        "lipinski": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LipinskiData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "message": {
+          "default": "",
+          "title": "Message",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "projectionNote": {
+          "default": "",
+          "title": "Projectionnote",
+          "type": "string"
+        },
+        "properties": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Properties",
+          "type": "object"
+        },
+        "protein": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProteinView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "stereoNote": {
+          "default": "",
+          "title": "Stereonote",
+          "type": "string"
+        },
+        "stereoWarnings": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/StereoWarning"
+          },
+          "title": "Stereowarnings",
+          "type": "array"
+        },
+        "subtitle": {
+          "default": "",
+          "title": "Subtitle",
+          "type": "string"
+        },
+        "svg": {
+          "default": "",
+          "title": "Svg",
+          "type": "string"
+        },
+        "type": {
+          "default": "molecule",
+          "title": "Type",
+          "type": "string"
+        },
+        "viewAtoms": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AtomData"
+          },
+          "title": "Viewatoms",
+          "type": "array"
+        },
+        "viewRequest": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Viewrequest",
+          "type": "object"
+        },
+        "viewSvg": {
+          "default": "",
+          "title": "Viewsvg",
+          "type": "string"
+        },
+        "views": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Views",
+          "type": "array"
+        }
+      },
+      "title": "RemoteMoleculeToolsPayload",
+      "type": "object"
+    },
+    "title": "Draw a structure"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "Show a 3D structure"
+    },
+    "description": "Generate a 3D conformer of one compound, shown as a rotatable ball-and-stick model.\n\nFor names, tries a computed PubChem conformer by InChIKey. For typed\nstructures or a missing match, uses RDKit on the server. Returns atoms and\nbonds with explicit hydrogens. Read-only: writes no files.\n\nInput is an English or IUPAC compound name or a SMILES string; a name in another\nlanguage belongs in `label`. Small molecules only, up to 80 heavy atoms; the\nembedding stops after 15 seconds.\n\nArgs:\n    name_or_smiles: English/IUPAC compound name or SMILES string (max 500 chars).\n    label: Optional display name (max 120 chars).\n",
+    "inputSchema": {
+      "properties": {
+        "label": {
+          "default": "",
+          "title": "Label",
+          "type": "string"
+        },
+        "name_or_smiles": {
+          "title": "Name Or Smiles",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name_or_smiles"
+      ],
+      "title": "remote_generate_3dArguments",
+      "type": "object"
+    },
+    "name": "generate_3d",
+    "outputSchema": {
+      "$defs": {
+        "ProteinView": {
+          "description": "Protein cartoon for the panel (backbone N/Cα/O, secondary structure, bound groups).",
+          "properties": {
+            "chains": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Chains",
+              "type": "array"
+            },
+            "citation": {
+              "default": "",
+              "title": "Citation",
+              "type": "string"
+            },
+            "colorBy": {
+              "default": "ss",
+              "title": "Colorby",
+              "type": "string"
+            },
+            "identifier": {
+              "default": "",
+              "title": "Identifier",
+              "type": "string"
+            },
+            "ligands": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Ligands",
+              "type": "array"
+            },
+            "plddtMean": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Plddtmean"
+            },
+            "scheme": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Scheme"
+            },
+            "source": {
+              "default": "",
+              "title": "Source",
+              "type": "string"
+            },
+            "ssSource": {
+              "default": "deposited",
+              "title": "Sssource",
+              "type": "string"
+            },
+            "subtitle": {
+              "default": "",
+              "title": "Subtitle",
+              "type": "string"
+            },
+            "title": {
+              "default": "",
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "title": "ProteinView",
+          "type": "object"
+        }
+      },
+      "description": "3D conformer from the hosted server (atoms and bonds only, no files).",
+      "properties": {
+        "atoms": {
+          "default": [],
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Atoms",
+          "type": "array"
+        },
+        "bonds": {
+          "default": [],
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Bonds",
+          "type": "array"
+        },
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "formula": {
+          "default": "",
+          "title": "Formula",
+          "type": "string"
+        },
+        "message": {
+          "default": "",
+          "title": "Message",
+          "type": "string"
+        },
+        "molar_mass": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Molar Mass"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "protein": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProteinView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "subtitle": {
+          "default": "",
+          "title": "Subtitle",
+          "type": "string"
+        },
+        "type": {
+          "default": "molecule3d",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "RemoteMolecule3DPayload",
+      "type": "object"
+    },
+    "title": "Show a 3D structure"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "Draw a reaction scheme"
+    },
+    "description": "Draw a reaction scheme (reactants → products) in the interactive panel.\n\nDraws each species on the server with RDKit, the arrow with conditions above\nand below it, checks the atom and charge balance of the equation as drawn and\ngives the atom economy for the first product.\nRead-only: writes no files.\n\nReactants and products are English or IUPAC names or SMILES strings. At most\n6 species with 60 heavy atoms in total. A drawing too large to display\n(over 110,000 characters) is refused, not shortened.\n\nArgs:\n    reactants: English/IUPAC reactant names or SMILES (max 500 chars each).\n    products: English/IUPAC product names or SMILES (max 500 chars each).\n    conditions: Text above the arrow, e.g. \"H2SO4, 0-5 °C\" (max 200 chars).\n    name: Optional display name (max 120 chars).\n    abbreviate_groups: True draws common substituents as labels (Ph, OAc, tBu).\n    render_style: \"\", \"compact\", \"presentation\" or \"grayscale\".\n    arrow: \"forward\" (→), \"equilibrium\" (⇌) or \"retro\" (⇒).\n    conditions_below: Text under the arrow, e.g. \"reflux, 2 h\" (max 200 chars).\n    coefficients: One whole number per species, reactants then products.\n",
+    "inputSchema": {
+      "properties": {
+        "abbreviate_groups": {
+          "default": false,
+          "title": "Abbreviate Groups",
+          "type": "boolean"
+        },
+        "arrow": {
+          "default": "forward",
+          "enum": [
+            "forward",
+            "equilibrium",
+            "retro"
+          ],
+          "title": "Arrow",
+          "type": "string"
+        },
+        "coefficients": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Coefficients"
+        },
+        "conditions": {
+          "default": "",
+          "title": "Conditions",
+          "type": "string"
+        },
+        "conditions_below": {
+          "default": "",
+          "title": "Conditions Below",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "products": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Products",
+          "type": "array"
+        },
+        "reactants": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reactants",
+          "type": "array"
+        },
+        "render_style": {
+          "default": "",
+          "title": "Render Style",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reactants",
+        "products"
+      ],
+      "title": "remote_generate_reactionArguments",
+      "type": "object"
+    },
+    "name": "generate_reaction",
+    "outputSchema": {
+      "$defs": {
+        "MolEntry": {
+          "properties": {
+            "coefficient": {
+              "default": 1,
+              "title": "Coefficient",
+              "type": "integer"
+            },
+            "name": {
+              "default": "",
+              "title": "Name",
+              "type": "string"
+            },
+            "svg": {
+              "default": "",
+              "title": "Svg",
+              "type": "string"
+            }
+          },
+          "title": "MolEntry",
+          "type": "object"
+        },
+        "ReactionBalance": {
+          "description": "Atom and charge balance of the equation as drawn (all coefficients 1).",
+          "properties": {
+            "atomEconomy": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Atomeconomy"
+            },
+            "atomEconomyNote": {
+              "default": "",
+              "title": "Atomeconomynote",
+              "type": "string"
+            },
+            "balanced": {
+              "title": "Balanced",
+              "type": "boolean"
+            },
+            "chargeDifference": {
+              "default": 0,
+              "title": "Chargedifference",
+              "type": "integer"
+            },
+            "difference": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "default": {},
+              "title": "Difference",
+              "type": "object"
+            },
+            "formulas": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Formulas",
+              "type": "array"
+            },
+            "note": {
+              "default": "",
+              "title": "Note",
+              "type": "string"
+            },
+            "suggestedCoefficients": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Suggestedcoefficients"
+            },
+            "suggestedEquation": {
+              "default": "",
+              "title": "Suggestedequation",
+              "type": "string"
+            },
+            "summary": {
+              "default": "",
+              "title": "Summary",
+              "type": "string"
+            }
+          },
+          "required": [
+            "balanced"
+          ],
+          "title": "ReactionBalance",
+          "type": "object"
+        }
+      },
+      "description": "Reaction scheme from the hosted server (no files).",
+      "properties": {
+        "arrow": {
+          "default": "forward",
+          "title": "Arrow",
+          "type": "string"
+        },
+        "balance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReactionBalance"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cdxml_path": {
+          "default": "",
+          "title": "Cdxml Path",
+          "type": "string"
+        },
+        "coefficients": {
+          "default": [],
+          "items": {
+            "type": "integer"
+          },
+          "title": "Coefficients",
+          "type": "array"
+        },
+        "conditions": {
+          "default": "",
+          "title": "Conditions",
+          "type": "string"
+        },
+        "conditions_below": {
+          "default": "",
+          "title": "Conditions Below",
+          "type": "string"
+        },
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "products": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/MolEntry"
+          },
+          "title": "Products",
+          "type": "array"
+        },
+        "reactants": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/MolEntry"
+          },
+          "title": "Reactants",
+          "type": "array"
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "request": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Request",
+          "type": "object"
+        },
+        "type": {
+          "default": "reaction",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "RemoteReactionPayload",
+      "type": "object"
+    },
+    "title": "Draw a reaction scheme"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Draw an energy profile"
+    },
+    "description": "Draw a reaction's energy profile: energy against the reaction coordinate.\n\nReactants, transition states (‡) and intermediates joined by a smooth curve,\nwith each step's activation energy and the overall change as labelled arrows;\nnames the rate-determining step. Optionally a catalyzed path next to the\nuncatalyzed one. Drawn on the server; read-only, writes no files.\n\nGive either `energies` (the stationary points in order, reactants first and\nproducts last, maxima and minima alternating; at most 9 points) or a\n`template` for a schematic textbook shape without numbers.\n\nArgs:\n    energies: Relative energy of each stationary point, in order.\n    labels: One name per point (max 40 chars each); default Reactants, TS1, I1, …, Products.\n    template: \"exothermic\", \"endothermic\", \"sn1_e1\", \"sn2_e2\" or \"catalysis\".\n    catalyzed_energies: A catalyzed path with the same first and last value.\n    quantity: \"E\" potential energy, \"H\" enthalpy or \"G\" Gibbs energy.\n    unit: Energy unit of the values (max 40 chars).\n    title: Display name (max 120 chars).\n",
+    "inputSchema": {
+      "properties": {
+        "catalyzed_energies": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Catalyzed Energies"
+        },
+        "energies": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Energies"
+        },
+        "labels": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Labels"
+        },
+        "quantity": {
+          "default": "E",
+          "enum": [
+            "E",
+            "H",
+            "G"
+          ],
+          "title": "Quantity",
+          "type": "string"
+        },
+        "template": {
+          "anyOf": [
+            {
+              "enum": [
+                "exothermic",
+                "endothermic",
+                "sn1_e1",
+                "sn2_e2",
+                "catalysis"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Template"
+        },
+        "title": {
+          "default": "",
+          "title": "Title",
+          "type": "string"
+        },
+        "unit": {
+          "default": "kJ/mol",
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "title": "remote_generate_energy_profileArguments",
+      "type": "object"
+    },
+    "name": "generate_energy_profile",
+    "outputSchema": {
+      "description": "Rendered diagram from the hosted server (no files).",
+      "properties": {
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "notes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "subtitle": {
+          "default": "",
+          "title": "Subtitle",
+          "type": "string"
+        },
+        "svg": {
+          "default": "",
+          "title": "Svg",
+          "type": "string"
+        },
+        "type": {
+          "default": "plot",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "RemotePlotPayload",
+      "type": "object"
+    },
+    "title": "Draw an energy profile"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Plot a titration curve"
+    },
+    "description": "Draw a titration curve: weak (or polyprotic) acid against a strong base.\n\nComputes pH against titrant volume from the exact charge balance on the server\nand marks the equivalence points, the buffer points (pH = pKa at\nhalf-equivalence) and optionally an indicator's transition range. Read-only:\nwrites no files. The pKa values and concentrations are supplied by the caller.\n\nArgs:\n    substance: Display name, e.g. \"Acetic acid with NaOH\" (max 120 chars).\n    pka_values: pKa per protolysis step, ascending (1-6 values).\n    c_acid: Acid concentration in mol/L.\n    v_acid_ml: Initial acid volume in mL.\n    c_titrant: Titrant (strong base) concentration in mol/L.\n    indicator: Optional {\"name\": \"...\", \"ph_range\": [low, high]} (name max 40 chars).\n",
+    "inputSchema": {
+      "properties": {
+        "c_acid": {
+          "title": "C Acid",
+          "type": "number"
+        },
+        "c_titrant": {
+          "title": "C Titrant",
+          "type": "number"
+        },
+        "indicator": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Indicator"
+        },
+        "pka_values": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Pka Values",
+          "type": "array"
+        },
+        "substance": {
+          "title": "Substance",
+          "type": "string"
+        },
+        "v_acid_ml": {
+          "title": "V Acid Ml",
+          "type": "number"
+        }
+      },
+      "required": [
+        "substance",
+        "pka_values",
+        "c_acid",
+        "v_acid_ml",
+        "c_titrant"
+      ],
+      "title": "remote_generate_titration_curveArguments",
+      "type": "object"
+    },
+    "name": "generate_titration_curve",
+    "outputSchema": {
+      "description": "Rendered diagram from the hosted server (no files).",
+      "properties": {
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "notes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "subtitle": {
+          "default": "",
+          "title": "Subtitle",
+          "type": "string"
+        },
+        "svg": {
+          "default": "",
+          "title": "Svg",
+          "type": "string"
+        },
+        "type": {
+          "default": "plot",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "RemotePlotPayload",
+      "type": "object"
+    },
+    "title": "Plot a titration curve"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Plot a species distribution"
+    },
+    "description": "Draw the species distribution of an acid over pH (Henderson-Hasselbalch).\n\nPlots the fraction α of every protonation species against pH with the pKa\nvalues marked, computed on the server. Read-only: writes no files. The pKa\nvalues are supplied by the caller.\n\nArgs:\n    substance: Display name, e.g. \"Phosphoric acid\" (max 120 chars).\n    pka_values: pKa per protolysis step, ascending (1-6 values).\n    labels: Optional species labels, most protonated first\n        (len = len(pka_values) + 1, max 40 chars each).\n",
+    "inputSchema": {
+      "properties": {
+        "labels": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Labels"
+        },
+        "pka_values": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Pka Values",
+          "type": "array"
+        },
+        "substance": {
+          "title": "Substance",
+          "type": "string"
+        }
+      },
+      "required": [
+        "substance",
+        "pka_values"
+      ],
+      "title": "remote_generate_species_distributionArguments",
+      "type": "object"
+    },
+    "name": "generate_species_distribution",
+    "outputSchema": {
+      "description": "Rendered diagram from the hosted server (no files).",
+      "properties": {
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "notes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "subtitle": {
+          "default": "",
+          "title": "Subtitle",
+          "type": "string"
+        },
+        "svg": {
+          "default": "",
+          "title": "Svg",
+          "type": "string"
+        },
+        "type": {
+          "default": "plot",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "RemotePlotPayload",
+      "type": "object"
+    },
+    "title": "Plot a species distribution"
+  },
+  {
+    "_meta": null,
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "Predict IR bands and NMR signals"
+    },
+    "description": "Say what an IR or ¹H NMR spectrum of a structure should show, or assign a measured IR band.\n\n- \"ir_bands\": expected IR bands for `structure`, with range, intensity and band\n  shape, high wavenumber first.\n- \"assign_wavenumber\": which groups absorb at `wavenumber` (cm⁻¹), best match first.\n- \"nmr_signals\": number of ¹H signals of `structure` and their integral ratio.\n\nDeterministic and computed on the server: bands come from a curated table\nmatched to the structure, signals from the topological equivalence of the\nprotons. It does not predict chemical shifts in ppm.\n\nArgs:\n    topic: \"ir_bands\", \"assign_wavenumber\" or \"nmr_signals\".\n    structure: English/IUPAC name or SMILES (max 500 chars, 200 heavy atoms).\n    wavenumber: Measured band position in cm⁻¹ (\"assign_wavenumber\").\n",
+    "inputSchema": {
+      "properties": {
+        "structure": {
+          "default": "",
+          "title": "Structure",
+          "type": "string"
+        },
+        "topic": {
+          "enum": [
+            "ir_bands",
+            "assign_wavenumber",
+            "nmr_signals"
+          ],
+          "title": "Topic",
+          "type": "string"
+        },
+        "wavenumber": {
+          "default": 0.0,
+          "title": "Wavenumber",
+          "type": "number"
+        }
+      },
+      "required": [
+        "topic"
+      ],
+      "title": "remote_predict_spectrumArguments",
+      "type": "object"
+    },
+    "name": "predict_spectrum",
+    "outputSchema": {
+      "properties": {
+        "result": {
+          "title": "Result",
+          "type": "string"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "remote_predict_spectrumOutput",
+      "type": "object"
+    },
+    "title": "Predict IR bands and NMR signals"
+  },
+  {
+    "_meta": null,
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Calculate a pH"
+    },
+    "description": "Calculate pH, buffer composition and buffer recipes, with the working.\n\nSolves the exact charge balance on the server and puts the textbook\napproximation next to it; where the two disagree, the answer says so. The pKa\nvalues are supplied by the caller.\n\nTopics and their inputs:\n- \"weak_acid\": concentration and pka (or pka_values, up to 6, for a polyprotic acid).\n- \"weak_base\": concentration and pkb, or pka of the conjugate acid.\n- \"strong_acid\" / \"strong_base\": concentration (includes water autoprotolysis).\n- \"buffer\": acid_concentration, base_concentration, pka.\n- \"buffer_recipe\": target_ph, pka, total_concentration, volume_ml; molar masses\n  turn moles into masses.\n- \"ionisation\": pka, target_ph, drug_type \"acid\" or \"base\".\n\nArgs:\n    topic: Which case to solve.\n    concentration: Concentration in mol/L.\n    pka: pKa of the acid, or of the conjugate acid of a base.\n    pkb: pKb of the base.\n    pka_values: All pKa values of a polyprotic acid, in order.\n    acid_concentration: [HA] in mol/L.\n    base_concentration: [A⁻] in mol/L.\n    target_ph: Wanted pH (\"buffer_recipe\") or medium pH (\"ionisation\").\n    total_concentration: [HA] + [A⁻] in mol/L.\n    volume_ml: Buffer volume in mL.\n    acid_molar_mass: Acid component, g/mol.\n    base_molar_mass: Base component, g/mol.\n    drug_type: \"acid\" or \"base\" (\"ionisation\").\n",
+    "inputSchema": {
+      "properties": {
+        "acid_concentration": {
+          "default": 0.0,
+          "title": "Acid Concentration",
+          "type": "number"
+        },
+        "acid_molar_mass": {
+          "default": 0.0,
+          "title": "Acid Molar Mass",
+          "type": "number"
+        },
+        "base_concentration": {
+          "default": 0.0,
+          "title": "Base Concentration",
+          "type": "number"
+        },
+        "base_molar_mass": {
+          "default": 0.0,
+          "title": "Base Molar Mass",
+          "type": "number"
+        },
+        "concentration": {
+          "default": 0.0,
+          "title": "Concentration",
+          "type": "number"
+        },
+        "drug_type": {
+          "default": "acid",
+          "enum": [
+            "acid",
+            "base"
+          ],
+          "title": "Drug Type",
+          "type": "string"
+        },
+        "pka": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pka"
+        },
+        "pka_values": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pka Values"
+        },
+        "pkb": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pkb"
+        },
+        "target_ph": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Ph"
+        },
+        "topic": {
+          "enum": [
+            "weak_acid",
+            "weak_base",
+            "strong_acid",
+            "strong_base",
+            "buffer",
+            "buffer_recipe",
+            "ionisation"
+          ],
+          "title": "Topic",
+          "type": "string"
+        },
+        "total_concentration": {
+          "default": 0.0,
+          "title": "Total Concentration",
+          "type": "number"
+        },
+        "volume_ml": {
+          "default": 0.0,
+          "title": "Volume Ml",
+          "type": "number"
+        }
+      },
+      "required": [
+        "topic"
+      ],
+      "title": "remote_calculate_phArguments",
+      "type": "object"
+    },
+    "name": "calculate_ph",
+    "outputSchema": {
+      "properties": {
+        "result": {
+          "title": "Result",
+          "type": "string"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "remote_calculate_phOutput",
+      "type": "object"
+    },
+    "title": "Calculate a pH"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Draw a spectrum"
+    },
+    "description": "Draw a schematic spectrum from a peak list in the interactive panel.\n\nIR, NIR, Raman, UV/Vis, fluorescence, ORD, CD, ¹H/¹³C NMR or mass spectrum,\ndrawn on the server from exactly the peaks it is given; it predicts nothing.\nAxis conventions follow the type (IR: inverted wavenumber axis with\ntransmission dips; NMR: ppm right to left; MS: bars; ORD/CD: signed curve).\nRead-only: writes no files. The peak positions are supplied by the caller.\n\nNot this tool for: working out which bands a structure should show, or what\na measured wavenumber belongs to — that answer is a list of bands, not a\ndrawing; nor for the structure formula itself.\n\nAt most 20 peaks, labels up to 40 characters.\n\nArgs:\n    spectrum_type: \"ir\", \"nir\", \"raman\", \"uv_vis\", \"fluorescence\", \"ord\",\n        \"cd\", \"nmr_1h\", \"nmr_13c\" or \"ms\".\n    peaks: position in the type's unit (cm⁻¹, nm, ppm or m/z), intensity\n        (relative; negative only for ord/cd), optional width (half-width in\n        x units) and label (e.g. \"C=O\").\n    title: Display name (max 120 chars).\n",
+    "inputSchema": {
+      "$defs": {
+        "SpectrumPeak": {
+          "properties": {
+            "intensity": {
+              "default": 1.0,
+              "title": "Intensity",
+              "type": "number"
+            },
+            "label": {
+              "default": "",
+              "title": "Label",
+              "type": "string"
+            },
+            "position": {
+              "title": "Position",
+              "type": "number"
+            },
+            "width": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Width"
+            }
+          },
+          "required": [
+            "position"
+          ],
+          "title": "SpectrumPeak",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "peaks": {
+          "items": {
+            "$ref": "#/$defs/SpectrumPeak"
+          },
+          "title": "Peaks",
+          "type": "array"
+        },
+        "spectrum_type": {
+          "title": "Spectrum Type",
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "spectrum_type",
+        "peaks"
+      ],
+      "title": "remote_generate_spectrumArguments",
+      "type": "object"
+    },
+    "name": "generate_spectrum",
+    "outputSchema": {
+      "description": "Schematic spectrum from the hosted server (no files).",
+      "properties": {
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "spectrum_type": {
+          "title": "Spectrum Type",
+          "type": "string"
+        },
+        "svg": {
+          "default": "",
+          "title": "Svg",
+          "type": "string"
+        },
+        "type": {
+          "default": "spectrum",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "spectrum_type"
+      ],
+      "title": "RemoteSpectrumPayload",
+      "type": "object"
+    },
+    "title": "Draw a spectrum"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Draw a TLC plate"
+    },
+    "description": "Draw a thin-layer chromatography (TLC) plate sketch from Rf values.\n\nThe plate reads from the bottom: start line at Rf 0, solvent front at Rf 1.\nOne lane is one application point with its own caption; a co-spot lane\nsimply carries two spots. Every spot is annotated with its Rf value.\nDrawn on the server from exactly the values given; read-only, writes no\nfiles.\n\nNot this tool for: the reaction scheme of the reaction being monitored, or a\nspectrum.\n\nAt most 6 lanes and 12 spots in total; lane names and spot labels up to\n20 characters.\n\nArgs:\n    lanes: Lanes from left to right, e.g. [{\"name\": \"Educt\", \"spots\":\n        [{\"rf\": 0.30, \"label\": \"acid\"}]}, {\"name\": \"Co-spot\", \"spots\":\n        [{\"rf\": 0.30}, {\"rf\": 0.65}]}]. rf lies between 0 and 1;\n        intensity (0-1, default 1) draws a faint spot fainter.\n    title: Display name (max 120 chars).\n    solvent: Mobile phase, e.g. \"Toluene/ethyl acetate 8:2\" (max 40 chars).\n    detection: How spots were made visible, e.g. \"UV 254 nm\" (max 40 chars).\n",
+    "inputSchema": {
+      "$defs": {
+        "TlcLane": {
+          "description": "One application point on the plate, e.g. \"Edukt\" or \"Co-Spot\".",
+          "properties": {
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "spots": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/TlcSpot"
+              },
+              "title": "Spots",
+              "type": "array"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "title": "TlcLane",
+          "type": "object"
+        },
+        "TlcSpot": {
+          "description": "One spot on a TLC lane. rf is the ratio substance/front (0…1).",
+          "properties": {
+            "intensity": {
+              "default": 1.0,
+              "title": "Intensity",
+              "type": "number"
+            },
+            "label": {
+              "default": "",
+              "title": "Label",
+              "type": "string"
+            },
+            "rf": {
+              "title": "Rf",
+              "type": "number"
+            }
+          },
+          "required": [
+            "rf"
+          ],
+          "title": "TlcSpot",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "detection": {
+          "default": "",
+          "title": "Detection",
+          "type": "string"
+        },
+        "lanes": {
+          "items": {
+            "$ref": "#/$defs/TlcLane"
+          },
+          "title": "Lanes",
+          "type": "array"
+        },
+        "solvent": {
+          "default": "",
+          "title": "Solvent",
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "lanes"
+      ],
+      "title": "remote_generate_tlcArguments",
+      "type": "object"
+    },
+    "name": "generate_tlc",
+    "outputSchema": {
+      "$defs": {
+        "TlcLane": {
+          "description": "One application point on the plate, e.g. \"Edukt\" or \"Co-Spot\".",
+          "properties": {
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "spots": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/TlcSpot"
+              },
+              "title": "Spots",
+              "type": "array"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "title": "TlcLane",
+          "type": "object"
+        },
+        "TlcSpot": {
+          "description": "One spot on a TLC lane. rf is the ratio substance/front (0…1).",
+          "properties": {
+            "intensity": {
+              "default": 1.0,
+              "title": "Intensity",
+              "type": "number"
+            },
+            "label": {
+              "default": "",
+              "title": "Label",
+              "type": "string"
+            },
+            "rf": {
+              "title": "Rf",
+              "type": "number"
+            }
+          },
+          "required": [
+            "rf"
+          ],
+          "title": "TlcSpot",
+          "type": "object"
+        }
+      },
+      "description": "TLC plate sketch from the hosted server (no files).",
+      "properties": {
+        "detection": {
+          "default": "",
+          "title": "Detection",
+          "type": "string"
+        },
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "lanes": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TlcLane"
+          },
+          "title": "Lanes",
+          "type": "array"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "solvent": {
+          "default": "",
+          "title": "Solvent",
+          "type": "string"
+        },
+        "svg": {
+          "default": "",
+          "title": "Svg",
+          "type": "string"
+        },
+        "type": {
+          "default": "tlc",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "RemoteTlcPayload",
+      "type": "object"
+    },
+    "title": "Draw a TLC plate"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Plot a calibration curve"
+    },
+    "description": "Draw a calibration line and read unknown samples off it.\n\nLeast squares on the server for measured standards, including HPLC/GC areas.\nExternal or internal standard, blank correction, standard addition.\nReports R², extrapolation and ICH Q2 LOD/LOQ estimates where applicable.\nA reading outside the range or below estimated LOQ blocks assay content.\n\nNot this tool for: known titration factor, specific absorbance,\nsingle-point methods, mean response factors or instrument-specific optical readouts.\n\nArgs:\n    concentrations: Analyte concentrations, at least three points.\n    signals: Paired raw signals. Subtract blank_signal from all readings.\n    unknown_signals: Separate samples without preparation. Omit for assay.\n    assay: Standard unit and samples (20 readings total). Group repeats in\n        readings. dilution_factors are final/aliquot ratios. stock_ml is\n        original solution volume, sample_mg gives % and mg/g, tablets gives\n        mg/tablet for whole tablets. For recovery give reference or both\n        spike_added and unspiked in measured-solution units.\n        For internal standard (IS) give assay.internal_standard concentrations,\n        signals and optional IS blank, then is_concentration and paired\n        is_readings per sample. Fits signal ratio vs concentration ratio.\n    standard_addition: One sample, equal aliquots. concentrations are added\n        levels at final volume including zero. Give unit, aliquot_ml, final_ml\n        (one or per point) and optional prior dilution_factor. No assay,\n        unknown_signals or through_origin.\n    diagnostics: Residual plot and approximate 95% inverse intervals for\n        ordinary samples (calibration only).\n    through_origin: Only with a known zero intercept.\n    x_label: Leave at default with assay or standard addition.\n",
+    "inputSchema": {
+      "$defs": {
+        "AssaySample": {
+          "additionalProperties": false,
+          "description": "Repeat readings of one preparation, in measurement order.",
+          "properties": {
+            "dilution_factors": {
+              "items": {
+                "minimum": 1,
+                "type": "number"
+              },
+              "maxItems": 10,
+              "title": "Dilution Factors",
+              "type": "array"
+            },
+            "is_concentration": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Is Concentration"
+            },
+            "is_readings": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 20,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Is Readings"
+            },
+            "readings": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "title": "Readings",
+              "type": "array"
+            },
+            "reference": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Reference"
+            },
+            "sample_mg": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Sample Mg"
+            },
+            "spike_added": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Spike Added"
+            },
+            "stock_ml": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Stock Ml"
+            },
+            "tablets": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 1000000,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Tablets"
+            },
+            "unspiked": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Unspiked"
+            }
+          },
+          "required": [
+            "readings"
+          ],
+          "title": "AssaySample",
+          "type": "object"
+        },
+        "CalibrationAssay": {
+          "additionalProperties": false,
+          "description": "Standard concentration unit and separate sample preparations.",
+          "properties": {
+            "internal_standard": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/InternalStandard"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "samples": {
+              "items": {
+                "$ref": "#/$defs/AssaySample"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "title": "Samples",
+              "type": "array"
+            },
+            "unit": {
+              "enum": [
+                "mg/L",
+                "µg/mL",
+                "ug/mL",
+                "mg/mL",
+                "g/L"
+              ],
+              "title": "Unit",
+              "type": "string"
+            }
+          },
+          "required": [
+            "unit",
+            "samples"
+          ],
+          "title": "CalibrationAssay",
+          "type": "object"
+        },
+        "InternalStandard": {
+          "additionalProperties": false,
+          "description": "Internal-standard levels and responses paired with each calibration point.",
+          "properties": {
+            "blank": {
+              "default": 0,
+              "title": "Blank",
+              "type": "number"
+            },
+            "concentrations": {
+              "items": {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              "title": "Concentrations",
+              "type": "array"
+            },
+            "signals": {
+              "items": {
+                "type": "number"
+              },
+              "title": "Signals",
+              "type": "array"
+            }
+          },
+          "required": [
+            "concentrations",
+            "signals"
+          ],
+          "title": "InternalStandard",
+          "type": "object"
+        },
+        "StandardAddition": {
+          "additionalProperties": false,
+          "description": "Equal aliquots, added concentrations at final volume, one final volume or one per point.",
+          "properties": {
+            "aliquot_ml": {
+              "exclusiveMinimum": 0,
+              "title": "Aliquot Ml",
+              "type": "number"
+            },
+            "dilution_factor": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Dilution Factor",
+              "type": "number"
+            },
+            "final_ml": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                }
+              ],
+              "title": "Final Ml"
+            },
+            "unit": {
+              "enum": [
+                "mg/L",
+                "µg/mL",
+                "ug/mL",
+                "mg/mL",
+                "g/L",
+                "mol/L",
+                "mmol/L",
+                "µmol/L"
+              ],
+              "title": "Unit",
+              "type": "string"
+            }
+          },
+          "required": [
+            "unit",
+            "aliquot_ml",
+            "final_ml"
+          ],
+          "title": "StandardAddition",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "assay": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CalibrationAssay"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "blank_signal": {
+          "default": 0,
+          "title": "Blank Signal",
+          "type": "number"
+        },
+        "concentrations": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Concentrations",
+          "type": "array"
+        },
+        "diagnostics": {
+          "default": false,
+          "title": "Diagnostics",
+          "type": "boolean"
+        },
+        "signals": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Signals",
+          "type": "array"
+        },
+        "standard_addition": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StandardAddition"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "substance": {
+          "default": "",
+          "title": "Substance",
+          "type": "string"
+        },
+        "through_origin": {
+          "default": false,
+          "title": "Through Origin",
+          "type": "boolean"
+        },
+        "unknown_signals": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unknown Signals"
+        },
+        "x_label": {
+          "default": "Concentration",
+          "title": "X Label",
+          "type": "string"
+        },
+        "y_label": {
+          "default": "Signal",
+          "title": "Y Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "concentrations",
+        "signals"
+      ],
+      "title": "remote_generate_calibration_curveArguments",
+      "type": "object"
+    },
+    "name": "generate_calibration_curve",
+    "outputSchema": {
+      "description": "Rendered diagram from the hosted server (no files).",
+      "properties": {
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "notes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "subtitle": {
+          "default": "",
+          "title": "Subtitle",
+          "type": "string"
+        },
+        "svg": {
+          "default": "",
+          "title": "Svg",
+          "type": "string"
+        },
+        "type": {
+          "default": "plot",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "RemotePlotPayload",
+      "type": "object"
+    },
+    "title": "Plot a calibration curve"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Plot a concentration-time curve"
+    },
+    "description": "Draw plasma concentration over time for a dose (one-compartment model).\n\nA single dose, or repeated doses every tau_h hours with the build-up to\nsteady state; oral when ka_per_h is given, otherwise an i.v. bolus. Minimal\neffective and toxic concentrations draw as a therapeutic window. Computed\nand drawn on the server; read-only, writes no files. The parameters are\nsupplied by the caller: Vd plus one of ke, half-life or clearance.\n\nNot this tool for: the numbers with their working (half-life, Cmax, steady\nstate, loading dose); this one draws the curve.\n\nArgs:\n    dose_mg: Dose in mg.\n    vd_l: Volume of distribution in L.\n    ke_per_h: Elimination rate constant in 1/h.\n    half_life_h: Elimination half-life in h.\n    clearance_l_per_h: Clearance in L/h.\n    ka_per_h: Absorption rate constant in 1/h; leave empty for i.v.\n    bioavailability: Fraction F absorbed (0-1), oral only.\n    tau_h: Dosing interval in h for repeated doses.\n    mec_mg_per_l: Minimal effective concentration in mg/L.\n    mtc_mg_per_l: Minimal toxic concentration in mg/L.\n    drug: Display name (max 120 chars).\n",
+    "inputSchema": {
+      "properties": {
+        "bioavailability": {
+          "default": 1.0,
+          "title": "Bioavailability",
+          "type": "number"
+        },
+        "clearance_l_per_h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clearance L Per H"
+        },
+        "dose_mg": {
+          "title": "Dose Mg",
+          "type": "number"
+        },
+        "drug": {
+          "default": "",
+          "title": "Drug",
+          "type": "string"
+        },
+        "half_life_h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Half Life H"
+        },
+        "ka_per_h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ka Per H"
+        },
+        "ke_per_h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ke Per H"
+        },
+        "mec_mg_per_l": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mec Mg Per L"
+        },
+        "mtc_mg_per_l": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mtc Mg Per L"
+        },
+        "tau_h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tau H"
+        },
+        "vd_l": {
+          "title": "Vd L",
+          "type": "number"
+        }
+      },
+      "required": [
+        "dose_mg",
+        "vd_l"
+      ],
+      "title": "remote_generate_pk_curveArguments",
+      "type": "object"
+    },
+    "name": "generate_pk_curve",
+    "outputSchema": {
+      "description": "Rendered diagram from the hosted server (no files).",
+      "properties": {
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "notes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "subtitle": {
+          "default": "",
+          "title": "Subtitle",
+          "type": "string"
+        },
+        "svg": {
+          "default": "",
+          "title": "Svg",
+          "type": "string"
+        },
+        "type": {
+          "default": "plot",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "RemotePlotPayload",
+      "type": "object"
+    },
+    "title": "Plot a concentration-time curve"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Plot a dose-response curve"
+    },
+    "description": "Draw a dose-response curve of an agonist, optionally with a competitive antagonist.\n\nResponse against the logarithm of the concentration (Hill equation) with\nEC50 marked. With an antagonist concentration and its KB the curve shifts\nparallel to the right by the dose ratio r = 1 + [B]/KB while Emax stays.\nDrawn on the server; read-only, writes no files. EC50, [B] and KB are\nsupplied by the caller.\n\nNot this tool for: fractions of protonation species over pH, or a\ntitration — those sigmoids sit on a pH axis, this one on a concentration\naxis.\n\nArgs:\n    ec50: Agonist concentration for the half-maximal response.\n    unit: Concentration unit of all values, e.g. \"nM\" (max 40 chars).\n    emax: Maximal response (100 means percent).\n    hill: Hill coefficient (slope), 1 by default.\n    antagonist_concentration: Competitive antagonist [B], same unit.\n    antagonist_kb: Antagonist dissociation constant KB, same unit.\n    drug: Display name (max 120 chars).\n",
+    "inputSchema": {
+      "properties": {
+        "antagonist_concentration": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Antagonist Concentration"
+        },
+        "antagonist_kb": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Antagonist Kb"
+        },
+        "drug": {
+          "default": "",
+          "title": "Drug",
+          "type": "string"
+        },
+        "ec50": {
+          "title": "Ec50",
+          "type": "number"
+        },
+        "emax": {
+          "default": 100.0,
+          "title": "Emax",
+          "type": "number"
+        },
+        "hill": {
+          "default": 1.0,
+          "title": "Hill",
+          "type": "number"
+        },
+        "unit": {
+          "default": "nM",
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ec50"
+      ],
+      "title": "remote_generate_dose_responseArguments",
+      "type": "object"
+    },
+    "name": "generate_dose_response",
+    "outputSchema": {
+      "description": "Rendered diagram from the hosted server (no files).",
+      "properties": {
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "notes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "subtitle": {
+          "default": "",
+          "title": "Subtitle",
+          "type": "string"
+        },
+        "svg": {
+          "default": "",
+          "title": "Svg",
+          "type": "string"
+        },
+        "type": {
+          "default": "plot",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "RemotePlotPayload",
+      "type": "object"
+    },
+    "title": "Plot a dose-response curve"
+  },
+  {
+    "_meta": null,
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Calculate a solution"
+    },
+    "description": "Do the bench maths before an experiment, with the full working shown.\n\nComputed on the server; every step comes back with formula, substituted\nnumbers and result. Pick the `topic`:\n\n- \"weigh_in\": substance, concentration (mol/L), volume_ml → mass to weigh.\n- \"concentration\": substance, mass_g, volume_ml; `target` adds the deviation.\n- \"dilution\": C₁V₁ = C₂V₂ — give exactly three of stock_concentration,\n  stock_volume_ml, final_concentration, final_volume_ml.\n- \"mixing\": mixing cross; high, low and target in the same unit, `total`\n  scales the parts. Diluting with water is low=0.\n- \"molar_mass\": molar mass with element breakdown; handles hydrates.\n- \"yield\": limiting reactant, theoretical and percent yield; reactants\n  (formulas) with reactant_masses_g, the product formula as `substance`,\n  mass_g = product obtained, coefficients if not all 1.\n\n`substance` takes a chemical formula (\"NaOH\", \"CuSO4·5H2O\"), not a trivial\nname; without a clean formula pass `molar_mass_g`.\n\nNot this tool for: a content determination from titration or photometry,\nor pH and buffers.\n\nArgs:\n    topic: Which calculation to run.\n    substance: Formula (max 120 chars); the product for \"yield\".\n    concentration: Wanted concentration, mol/L (\"weigh_in\").\n    volume_ml: Volume being prepared, mL.\n    mass_g: Mass weighed or obtained, g.\n    molar_mass_g: Molar mass in g/mol if there is no usable formula.\n    target: Target concentration or content.\n    reactants: Reactant formulas (\"yield\", at most 6).\n    reactant_masses_g: Reactant masses in g, same order.\n    coefficients: Reactants in order, then the product (\"yield\").\n",
+    "inputSchema": {
+      "properties": {
+        "coefficients": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Coefficients"
+        },
+        "concentration": {
+          "default": 0.0,
+          "title": "Concentration",
+          "type": "number"
+        },
+        "final_concentration": {
+          "default": 0.0,
+          "title": "Final Concentration",
+          "type": "number"
+        },
+        "final_volume_ml": {
+          "default": 0.0,
+          "title": "Final Volume Ml",
+          "type": "number"
+        },
+        "high": {
+          "default": 0.0,
+          "title": "High",
+          "type": "number"
+        },
+        "low": {
+          "default": 0.0,
+          "title": "Low",
+          "type": "number"
+        },
+        "mass_g": {
+          "default": 0.0,
+          "title": "Mass G",
+          "type": "number"
+        },
+        "molar_mass_g": {
+          "default": 0.0,
+          "title": "Molar Mass G",
+          "type": "number"
+        },
+        "reactant_masses_g": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reactant Masses G"
+        },
+        "reactants": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reactants"
+        },
+        "stock_concentration": {
+          "default": 0.0,
+          "title": "Stock Concentration",
+          "type": "number"
+        },
+        "stock_volume_ml": {
+          "default": 0.0,
+          "title": "Stock Volume Ml",
+          "type": "number"
+        },
+        "substance": {
+          "default": "",
+          "title": "Substance",
+          "type": "string"
+        },
+        "target": {
+          "default": 0.0,
+          "title": "Target",
+          "type": "number"
+        },
+        "topic": {
+          "enum": [
+            "weigh_in",
+            "concentration",
+            "dilution",
+            "mixing",
+            "molar_mass",
+            "yield"
+          ],
+          "title": "Topic",
+          "type": "string"
+        },
+        "total": {
+          "default": 0.0,
+          "title": "Total",
+          "type": "number"
+        },
+        "volume_ml": {
+          "default": 0.0,
+          "title": "Volume Ml",
+          "type": "number"
+        }
+      },
+      "required": [
+        "topic"
+      ],
+      "title": "remote_calculate_solutionArguments",
+      "type": "object"
+    },
+    "name": "calculate_solution",
+    "outputSchema": {
+      "properties": {
+        "result": {
+          "title": "Result",
+          "type": "string"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "remote_calculate_solutionOutput",
+      "type": "object"
+    },
+    "title": "Calculate a solution"
+  },
+  {
+    "_meta": null,
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Calculate a content"
+    },
+    "description": "Calculate content with monograph factors or specific absorbance.\nExcludes molar absorptivity and stoichiometric titration.\n\nComputed on the server in protocol order: content per measurement → Grubbs\noutlier check → mean and spread → t-test against the declared content,\neach step with formula, substituted numbers and result.\n\nMethods:\n- \"titration\": weights_mg, measurements (mL), factor_mg_per_ml; a\n  reference titration determines the titer first.\n- \"photometry\": weights_mg, measurements (absorbance), a1_1cm,\n  flask_volume_ml, dilution_factor.\n- \"acid_value\" (mg KOH/g), \"saponification_value\" (mg KOH/g),\n  \"iodine_value\" (g I₂/100 g): need titrant_concentration; for the two\n  back titrations blank_ml is the reference reading.\n- \"water_kf\" (Karl Fischer, %): needs titer_mg_per_ml; blank_ml is the\n  drift.\n\nweights_mg is in mg for every method. At most 20 measurements.\n\nNot this tool for: preparing or diluting a solution, drawing a titration\ncurve, or quantifying against a measured series of standards.\n\nArgs:\n    method: One of the methods above.\n    weights_mg: Weighed portions, mg, one per measurement.\n    measurements: mL titrant or absorbance, order of weights_mg.\n    factor_mg_per_ml: Titration factor from the monograph.\n    titer: Titer of the volumetric solution; 1.0 if exact.\n    blank_ml: Blank, mL (reference reading for back titrations).\n    a1_1cm: Specific absorbance A(1%,1cm).\n    path_length_cm: Cuvette path length, normally 1.\n    dilution_factor: Dilution of the measured solution.\n    flask_volume_ml: Volumetric flask, mL.\n    reference_weights_mg, reference_volumes_ml: Reference titration (at most 20).\n    declared_content: Declared content, %; the t-test uses it.\n    titrant_concentration: mol/L, for fat characteristics.\n    titer_mg_per_ml: Karl Fischer titer, mg water/mL.\n    known_acid_value: Adds the ester value to saponification.\n",
+    "inputSchema": {
+      "properties": {
+        "a1_1cm": {
+          "default": 0.0,
+          "title": "A1 1Cm",
+          "type": "number"
+        },
+        "blank_ml": {
+          "default": 0.0,
+          "title": "Blank Ml",
+          "type": "number"
+        },
+        "declared_content": {
+          "default": 100.0,
+          "title": "Declared Content",
+          "type": "number"
+        },
+        "dilution_factor": {
+          "default": 1.0,
+          "title": "Dilution Factor",
+          "type": "number"
+        },
+        "factor_mg_per_ml": {
+          "default": 0.0,
+          "title": "Factor Mg Per Ml",
+          "type": "number"
+        },
+        "flask_volume_ml": {
+          "default": 0.0,
+          "title": "Flask Volume Ml",
+          "type": "number"
+        },
+        "known_acid_value": {
+          "default": 0.0,
+          "title": "Known Acid Value",
+          "type": "number"
+        },
+        "measurements": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Measurements",
+          "type": "array"
+        },
+        "method": {
+          "enum": [
+            "titration",
+            "photometry",
+            "acid_value",
+            "saponification_value",
+            "iodine_value",
+            "water_kf"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "path_length_cm": {
+          "default": 1.0,
+          "title": "Path Length Cm",
+          "type": "number"
+        },
+        "reference_volumes_ml": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference Volumes Ml"
+        },
+        "reference_weights_mg": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference Weights Mg"
+        },
+        "titer": {
+          "default": 1.0,
+          "title": "Titer",
+          "type": "number"
+        },
+        "titer_mg_per_ml": {
+          "default": 0.0,
+          "title": "Titer Mg Per Ml",
+          "type": "number"
+        },
+        "titrant_concentration": {
+          "default": 0.0,
+          "title": "Titrant Concentration",
+          "type": "number"
+        },
+        "weights_mg": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Weights Mg",
+          "type": "array"
+        }
+      },
+      "required": [
+        "method",
+        "weights_mg",
+        "measurements"
+      ],
+      "title": "remote_calculate_contentArguments",
+      "type": "object"
+    },
+    "name": "calculate_content",
+    "outputSchema": {
+      "properties": {
+        "result": {
+          "title": "Result",
+          "type": "string"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "remote_calculate_contentOutput",
+      "type": "object"
+    },
+    "title": "Calculate a content"
+  },
+  {
+    "_meta": null,
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Calculate pharmacokinetics"
+    },
+    "description": "Calculate pharmacokinetics in a one-compartment model, with the working.\n\nHalf-life, concentration over time, AUC, peak after an oral dose, steady\nstate and loading dose, computed on the server. Give Vd plus any one of\nke, half-life or clearance; the others follow, and values that contradict\neach other are named. The parameters are supplied by the caller.\n\nTopics:\n- \"half_life\": Vd plus ke, half_life_h or clearance_l_per_h.\n- \"iv_bolus\": dose_mg plus the above; time_h adds the concentration then.\n- \"oral\": as iv_bolus plus ka_per_h; gives tmax, Cmax and AUC (set\n  bioavailability F below 1 if not fully absorbed).\n- \"steady_state\": dose_mg, tau_h plus the above; accumulation, average\n  level, time to 90 % of steady state.\n- \"loading_dose\": target_mg_per_l plus the above; loading dose and\n  maintenance rate.\n\nNot this tool for: drawing the concentration-time curve, preparing a\nsolution, or pH and ionisation.\n\nArgs:\n    topic: Which case to solve.\n    dose_mg: Dose in mg.\n    bioavailability: Fraction F that reaches the circulation (0-1).\n    vd_l: Volume of distribution in L.\n    ke_per_h: Elimination rate constant in 1/h.\n    half_life_h: Elimination half-life in h.\n    clearance_l_per_h: Clearance in L/h.\n    ka_per_h: Absorption rate constant in 1/h (\"oral\").\n    tau_h: Dosing interval in h (\"steady_state\").\n    time_h: Time after the dose in h.\n    target_mg_per_l: Target plasma concentration in mg/L (\"loading_dose\").\n",
+    "inputSchema": {
+      "properties": {
+        "bioavailability": {
+          "default": 1.0,
+          "title": "Bioavailability",
+          "type": "number"
+        },
+        "clearance_l_per_h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clearance L Per H"
+        },
+        "dose_mg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dose Mg"
+        },
+        "half_life_h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Half Life H"
+        },
+        "ka_per_h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ka Per H"
+        },
+        "ke_per_h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ke Per H"
+        },
+        "target_mg_per_l": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Mg Per L"
+        },
+        "tau_h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tau H"
+        },
+        "time_h": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time H"
+        },
+        "topic": {
+          "enum": [
+            "half_life",
+            "iv_bolus",
+            "oral",
+            "steady_state",
+            "loading_dose"
+          ],
+          "title": "Topic",
+          "type": "string"
+        },
+        "vd_l": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vd L"
+        }
+      },
+      "required": [
+        "topic"
+      ],
+      "title": "remote_calculate_pharmacokineticsArguments",
+      "type": "object"
+    },
+    "name": "calculate_pharmacokinetics",
+    "outputSchema": {
+      "properties": {
+        "result": {
+          "title": "Result",
+          "type": "string"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "remote_calculate_pharmacokineticsOutput",
+      "type": "object"
+    },
+    "title": "Calculate pharmacokinetics"
+  },
+  {
+    "_meta": null,
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Analyze quantitative lab measurements"
+    },
+    "description": "Analyze quantitative lab measurements on the server with formulas and units.\n\nSelect analysis.method. Enter measured values in the units of its fields.\nStoichiometric direct or back titration, standardization, gravimetry,\nash, drying loss, Kjeldahl, water hardness and alkalinity. UV/Vis molar\nabsorptivity and mixtures, qNMR, polarimetry, Nernst, ion-selective\nelectrodes, coulometry, conductivity. HPLC or GC peak integration,\narea normalization, single-point external or internal standards,\nresolution, plate count and tailing. No file uploads.\n\nFluorimetry, AAS, flame photometry, quantitative IR, derivative\nspectroscopy, HPLC/GC mean response factors, retention indices\n(Kováts or programmed GC) and system suitability with supplied limits.\n\nAlso supports titration endpoints (first or second derivative, intersection, Gran),\nkinetics and Arrhenius fits, partition and extraction, solubility product,\ngas volumetry, calorimetry, colligative properties, density, pycnometry,\nviscosity, mass-balance purity, replicate statistics, t-tests, two-sided F-tests, Grubbs, control limits and\nuncertainty propagation.\n\nNot this tool for: calibration plots, generic regression, standard addition, monograph\ntitration factors, specific absorbance A(1%,1cm) or Karl Fischer.\n",
+    "inputSchema": {
+      "$defs": {
+        "Alkalinity": {
+          "additionalProperties": false,
+          "description": "Cumulative net acid volumes to the first and total endpoints.",
+          "properties": {
+            "acid_eq_l": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "first_ml": {
+              "maximum": 1000000000000.0,
+              "minimum": 0,
+              "type": "number"
+            },
+            "method": {
+              "const": "alkalinity",
+              "type": "string"
+            },
+            "sample_ml": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "total_ml": {
+              "maximum": 1000000000000.0,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "sample_ml",
+            "acid_eq_l",
+            "first_ml",
+            "total_ml"
+          ],
+          "type": "object"
+        },
+        "AreaPercent": {
+          "additionalProperties": false,
+          "description": "One area per component. Relative sensitivities divide areas.",
+          "properties": {
+            "areas": {
+              "items": {
+                "maximum": 1e+20,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "type": "array"
+            },
+            "method": {
+              "const": "area_percent",
+              "type": "string"
+            },
+            "response_factors": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 1e+20,
+                    "minimum": 1e-20,
+                    "type": "number"
+                  },
+                  "maxItems": 20,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "method",
+            "areas"
+          ],
+          "type": "object"
+        },
+        "ArrheniusSeries": {
+          "additionalProperties": false,
+          "description": "Rate constants for the same reaction in consistent units.",
+          "properties": {
+            "method": {
+              "const": "arrhenius",
+              "type": "string"
+            },
+            "rate_constants": {
+              "items": {
+                "maximum": 1e+30,
+                "minimum": 1e-20,
+                "type": "number"
+              },
+              "maxItems": 200,
+              "minItems": 2,
+              "type": "array"
+            },
+            "temperature_k": {
+              "items": {
+                "maximum": 1000000.0,
+                "minimum": 0.001,
+                "type": "number"
+              },
+              "maxItems": 200,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "method",
+            "temperature_k",
+            "rate_constants"
+          ],
+          "type": "object"
+        },
+        "BackTitration": {
+          "additionalProperties": false,
+          "description": "Initial reagent less excess assayed with a second titrant. Use net volumes.",
+          "properties": {
+            "aliquot_factor": {
+              "default": 1,
+              "maximum": 1000000000000.0,
+              "minimum": 1,
+              "type": "number"
+            },
+            "analyte_g_mol": {
+              "anyOf": [
+                {
+                  "maximum": 1000000000000.0,
+                  "minimum": 1e-12,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "analyte_per_reagent": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "back_ml": {
+              "maximum": 1000000000000.0,
+              "minimum": 0,
+              "type": "number"
+            },
+            "back_mol_l": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "method": {
+              "const": "back_titration",
+              "type": "string"
+            },
+            "reagent_ml": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "reagent_mol_l": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "reagent_per_back": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "sample_mg": {
+              "anyOf": [
+                {
+                  "maximum": 1000000000000.0,
+                  "minimum": 1e-12,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "sample_ml": {
+              "anyOf": [
+                {
+                  "maximum": 1000000000000.0,
+                  "minimum": 1e-12,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "method",
+            "reagent_mol_l",
+            "reagent_ml",
+            "back_mol_l",
+            "back_ml",
+            "reagent_per_back",
+            "analyte_per_reagent"
+          ],
+          "type": "object"
+        },
+        "BeerLambert": {
+          "additionalProperties": false,
+          "description": "Single absorber. Supply absorbance or percent transmittance and the matching blank.",
+          "properties": {
+            "absorbance": {
+              "anyOf": [
+                {
+                  "maximum": 1e+30,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "blank_absorbance": {
+              "anyOf": [
+                {
+                  "maximum": 1e+30,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "blank_transmittance_pct": {
+              "anyOf": [
+                {
+                  "maximum": 100,
+                  "minimum": 1e-30,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "dilution_factor": {
+              "default": 1,
+              "maximum": 1000000000000.0,
+              "minimum": 1,
+              "type": "number"
+            },
+            "epsilon_l_mol_cm": {
+              "maximum": 1e+30,
+              "minimum": 1e-30,
+              "type": "number"
+            },
+            "method": {
+              "const": "beer_lambert",
+              "type": "string"
+            },
+            "molar_mass_g_mol": {
+              "anyOf": [
+                {
+                  "maximum": 1e+30,
+                  "minimum": 1e-30,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "path_cm": {
+              "maximum": 1e+30,
+              "minimum": 1e-30,
+              "type": "number"
+            },
+            "transmittance_pct": {
+              "anyOf": [
+                {
+                  "maximum": 100,
+                  "minimum": 1e-30,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "method",
+            "epsilon_l_mol_cm",
+            "path_cm"
+          ],
+          "type": "object"
+        },
+        "Calorimetry": {
+          "additionalProperties": false,
+          "description": "Constant-pressure experiment with solution and vessel at the same initial temperature.",
+          "properties": {
+            "calorimeter_j_k": {
+              "default": 0,
+              "maximum": 1000000000000.0,
+              "minimum": 0,
+              "type": "number"
+            },
+            "final_c": {
+              "exclusiveMinimum": -273.15,
+              "maximum": 1000000.0,
+              "type": "number"
+            },
+            "initial_c": {
+              "exclusiveMinimum": -273.15,
+              "maximum": 1000000.0,
+              "type": "number"
+            },
+            "method": {
+              "const": "calorimetry",
+              "type": "string"
+            },
+            "reaction_mol": {
+              "anyOf": [
+                {
+                  "maximum": 1000000000000.0,
+                  "minimum": 1e-12,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "solution_g": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "specific_heat_j_g_k": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "solution_g",
+            "specific_heat_j_g_k",
+            "initial_c",
+            "final_c"
+          ],
+          "type": "object"
+        },
+        "ChromatographyMetrics": {
+          "additionalProperties": false,
+          "description": "Ordered peak times and full widths, one width convention throughout.",
+          "properties": {
+            "column_mm": {
+              "anyOf": [
+                {
+                  "maximum": 1e+20,
+                  "minimum": 1e-20,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "dead_time_min": {
+              "anyOf": [
+                {
+                  "maximum": 1e+20,
+                  "minimum": 1e-20,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "method": {
+              "const": "chromatography_metrics",
+              "type": "string"
+            },
+            "retention_min": {
+              "items": {
+                "maximum": 1e+20,
+                "minimum": 1e-20,
+                "type": "number"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "type": "array"
+            },
+            "width_at": {
+              "enum": [
+                "base",
+                "half_height"
+              ],
+              "type": "string"
+            },
+            "widths_min": {
+              "items": {
+                "maximum": 1e+20,
+                "minimum": 1e-20,
+                "type": "number"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "method",
+            "retention_min",
+            "widths_min",
+            "width_at"
+          ],
+          "type": "object"
+        },
+        "ColligativeMass": {
+          "additionalProperties": false,
+          "description": "Use positive solvent constant Kf or Kb and solvent mass alone.",
+          "properties": {
+            "constant_k_kg_mol": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "method": {
+              "enum": [
+                "cryoscopy",
+                "ebullioscopy"
+              ],
+              "type": "string"
+            },
+            "solute_g": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "solution_c": {
+              "exclusiveMinimum": -273.15,
+              "maximum": 1000000.0,
+              "type": "number"
+            },
+            "solvent_c": {
+              "exclusiveMinimum": -273.15,
+              "maximum": 1000000.0,
+              "type": "number"
+            },
+            "solvent_g": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "vant_hoff": {
+              "default": 1,
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "solvent_c",
+            "solution_c",
+            "constant_k_kg_mol",
+            "solvent_g",
+            "solute_g"
+          ],
+          "type": "object"
+        },
+        "CompareMeans": {
+          "additionalProperties": false,
+          "description": "Matched pairs in order or independent samples for Welch.",
+          "properties": {
+            "method": {
+              "enum": [
+                "paired_t",
+                "welch_t"
+              ],
+              "type": "string"
+            },
+            "other": {
+              "items": {
+                "maximum": 1e+30,
+                "minimum": -1e+30,
+                "type": "number"
+              },
+              "maxItems": 100,
+              "minItems": 2,
+              "type": "array"
+            },
+            "values": {
+              "items": {
+                "maximum": 1e+30,
+                "minimum": -1e+30,
+                "type": "number"
+              },
+              "maxItems": 100,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "method",
+            "values",
+            "other"
+          ],
+          "type": "object"
+        },
+        "Conductivity": {
+          "additionalProperties": false,
+          "description": "Conductivity from cell constant and resistance or conductance.",
+          "properties": {
+            "blank_ms_cm": {
+              "default": 0,
+              "maximum": 1e+30,
+              "minimum": 0,
+              "type": "number"
+            },
+            "cell_constant_cm_inv": {
+              "maximum": 1e+30,
+              "minimum": 1e-30,
+              "type": "number"
+            },
+            "concentration_mol_l": {
+              "anyOf": [
+                {
+                  "maximum": 1e+30,
+                  "minimum": 1e-30,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "conductance_ms": {
+              "anyOf": [
+                {
+                  "maximum": 1e+30,
+                  "minimum": 1e-30,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "method": {
+              "const": "conductivity",
+              "type": "string"
+            },
+            "resistance_ohm": {
+              "anyOf": [
+                {
+                  "maximum": 1e+30,
+                  "minimum": 1e-30,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "method",
+            "cell_constant_cm_inv"
+          ],
+          "type": "object"
+        },
+        "ControlChart": {
+          "additionalProperties": false,
+          "description": "Individual observations with a fixed target and independent baseline SD.",
+          "properties": {
+            "control_sd": {
+              "maximum": 1e+30,
+              "minimum": 1e-30,
+              "type": "number"
+            },
+            "method": {
+              "const": "control_chart",
+              "type": "string"
+            },
+            "target": {
+              "maximum": 1e+30,
+              "minimum": -1e+30,
+              "type": "number"
+            },
+            "values": {
+              "items": {
+                "maximum": 1e+30,
+                "minimum": -1e+30,
+                "type": "number"
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "method",
+            "values",
+            "target",
+            "control_sd"
+          ],
+          "type": "object"
+        },
+        "Coulometry": {
+          "additionalProperties": false,
+          "description": "Charge magnitude or constant current magnitude and time. Electrons per analyte unit.",
+          "properties": {
+            "blank_c": {
+              "default": 0,
+              "maximum": 1e+30,
+              "minimum": 0,
+              "type": "number"
+            },
+            "charge_c": {
+              "anyOf": [
+                {
+                  "maximum": 1e+30,
+                  "minimum": 1e-30,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "current_ma": {
+              "anyOf": [
+                {
+                  "maximum": 1e+30,
+                  "minimum": 1e-30,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "efficiency_pct": {
+              "default": 100,
+              "maximum": 100,
+              "minimum": 1e-30,
+              "type": "number"
+            },
+            "electrons": {
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "method": {
+              "const": "coulometry",
+              "type": "string"
+            },
+            "molar_mass_g_mol": {
+              "anyOf": [
+                {
+                  "maximum": 1e+30,
+                  "minimum": 1e-30,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "time_s": {
+              "anyOf": [
+                {
+                  "maximum": 1e+30,
+                  "minimum": 1e-30,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "volume_ml": {
+              "anyOf": [
+                {
+                  "maximum": 1e+30,
+                  "minimum": 1e-30,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "method",
+            "electrons"
+          ],
+          "type": "object"
+        },
+        "Density": {
+          "additionalProperties": false,
+          "properties": {
+            "mass_g": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "method": {
+              "const": "density",
+              "type": "string"
+            },
+            "volume_ml": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "mass_g",
+            "volume_ml"
+          ],
+          "type": "object"
+        },
+        "DerivativeSpectrum": {
+          "additionalProperties": false,
+          "description": "Three adjacent points in wavelength order. Derivatives at the central point.",
+          "properties": {
+            "absorbances": {
+              "items": {
+                "maximum": 1e+30,
+                "minimum": -1e+30,
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "method": {
+              "const": "derivative_spectroscopy",
+              "type": "string"
+            },
+            "wavelengths_nm": {
+              "items": {
+                "maximum": 1e+30,
+                "minimum": 1e-30,
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          },
+          "required": [
+            "method",
+            "wavelengths_nm",
+            "absorbances"
+          ],
+          "type": "object"
+        },
+        "DirectTitration": {
+          "additionalProperties": false,
+          "description": "Use actual titrant concentration and mol analyte per mol titrant.",
+          "properties": {
+            "aliquot_factor": {
+              "default": 1,
+              "maximum": 1000000000000.0,
+              "minimum": 1,
+              "type": "number"
+            },
+            "analyte_g_mol": {
+              "anyOf": [
+                {
+                  "maximum": 1000000000000.0,
+                  "minimum": 1e-12,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "analyte_per_titrant": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "blank_ml": {
+              "default": 0,
+              "maximum": 1000000000000.0,
+              "minimum": 0,
+              "type": "number"
+            },
+            "method": {
+              "const": "direct_titration",
+              "type": "string"
+            },
+            "sample_mg": {
+              "anyOf": [
+                {
+                  "maximum": 1000000000000.0,
+                  "minimum": 1e-12,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "sample_ml": {
+              "anyOf": [
+                {
+                  "maximum": 1000000000000.0,
+                  "minimum": 1e-12,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "titrant_ml": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "titrant_mol_l": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "titrant_mol_l",
+            "titrant_ml",
+            "analyte_per_titrant"
+          ],
+          "type": "object"
+        },
+        "ExternalStandard": {
+          "additionalProperties": false,
+          "description": "One-point external standard, blank-corrected areas.",
+          "properties": {
+            "dilution_factor": {
+              "default": 1,
+              "maximum": 1e+20,
+              "minimum": 1,
+              "type": "number"
+            },
+            "method": {
+              "const": "external_standard",
+              "type": "string"
+            },
+            "sample_area": {
+              "maximum": 1e+20,
+              "minimum": 0,
+              "type": "number"
+            },
+            "standard_area": {
+              "maximum": 1e+20,
+              "minimum": 1e-20,
+              "type": "number"
+            },
+            "standard_mg_l": {
+              "maximum": 1e+20,
+              "minimum": 1e-20,
+              "type": "number"
+            }
+          },
+          "required": [
+            "standard_area",
+            "sample_area",
+            "standard_mg_l",
+            "method"
+          ],
+          "type": "object"
+        },
+        "Extraction": {
+          "additionalProperties": false,
+          "description": "Successive fresh organic portions. D = organic / aqueous concentration.",
+          "properties": {
+            "aqueous_ml": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "distribution_ratio": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "initial_mg": {
+              "anyOf": [
+                {
+                  "maximum": 1000000000000.0,
+                  "minimum": 1e-12,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "method": {
+              "const": "extraction",
+              "type": "string"
+            },
+            "portions_ml": {
+              "items": {
+                "maximum": 1000000000000.0,
+                "minimum": 1e-12,
+                "type": "number"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "method",
+            "distribution_ratio",
+            "aqueous_ml",
+            "portions_ml"
+          ],
+          "type": "object"
+        },
+        "GasVolumetry": {
+          "additionalProperties": false,
+          "description": "Absolute gas pressure, including vapor. Supply dry analyte mass for molar mass.",
+          "properties": {
+            "gas_ml": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "mass_g": {
+              "anyOf": [
+                {
+                  "maximum": 1000000000000.0,
+                  "minimum": 1e-12,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "method": {
+              "const": "gas_volumetry",
+              "type": "string"
+            },
+            "temperature_k": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "total_kpa": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "vapor_kpa": {
+              "default": 0,
+              "maximum": 1000000000000.0,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "gas_ml",
+            "total_kpa",
+            "temperature_k"
+          ],
+          "type": "object"
+        },
+        "GranTitration": {
+          "additionalProperties": false,
+          "description": "Pre-equivalence Gran extrapolation in a selected linear range.",
+          "properties": {
+            "branch": {
+              "enum": [
+                "strong_acid",
+                "strong_base",
+                "weak_acid"
+              ],
+              "type": "string"
+            },
+            "initial_ml": {
+              "maximum": 1e+30,
+              "minimum": 1e-20,
+              "type": "number"
+            },
+            "method": {
+              "const": "gran_titration",
+              "type": "string"
+            },
+            "ph": {
+              "items": {
+                "maximum": 25,
+                "minimum": -5,
+                "type": "number"
+              },
+              "maxItems": 200,
+              "minItems": 3,
+              "type": "array"
+            },
+            "volumes_ml": {
+              "items": {
+                "maximum": 1000000000000.0,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 200,
+              "minItems": 3,
+              "type": "array"
+            },
+            "window_ml": {
+              "items": {
+                "maximum": 1000000000000.0,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "volumes_ml",
+            "method",
+            "branch",
+            "ph",
+            "initial_ml",
+            "window_ml"
+          ],
+          "type": "object"
+        },
+        "Gravimetry": {
+          "additionalProperties": false,
+          "description": "Final mass includes the vessel or electrode. Ratio in mol per mol.",
+          "properties": {
+            "aliquot_factor": {
+              "default": 1,
+              "maximum": 1000000000000.0,
+              "minimum": 1,
+              "type": "number"
+            },
+            "analyte_g_mol": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "analyte_per_product": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "blank_mg": {
+              "default": 0,
+              "maximum": 1000000000000.0,
+              "minimum": 0,
+              "type": "number"
+            },
+            "final_mg": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "method": {
+              "const": "gravimetry",
+              "type": "string"
+            },
+            "product_g_mol": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "sample_mg": {
+              "anyOf": [
+                {
+                  "maximum": 1000000000000.0,
+                  "minimum": 1e-12,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "sample_ml": {
+              "anyOf": [
+                {
+                  "maximum": 1000000000000.0,
+                  "minimum": 1e-12,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "tare_mg": {
+              "maximum": 1000000000000.0,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "required": [
+            "analyte_g_mol",
+            "method",
+            "tare_mg",
+            "final_mg",
+            "product_g_mol",
+            "analyte_per_product"
+          ],
+          "type": "object"
+        },
+        "GrubbsCheck": {
+          "additionalProperties": false,
+          "properties": {
+            "method": {
+              "const": "grubbs",
+              "type": "string"
+            },
+            "values": {
+              "items": {
+                "maximum": 1e+30,
+                "minimum": -1e+30,
+                "type": "number"
+              },
+              "maxItems": 100,
+              "minItems": 3,
+              "type": "array"
+            }
+          },
+          "required": [
+            "method",
+            "values"
+          ],
+          "type": "object"
+        },
+        "InternalStandard": {
+          "additionalProperties": false,
+          "description": "One-point internal standard (IS). Give both vials' IS levels and areas.",
+          "properties": {
+            "dilution_factor": {
+              "default": 1,
+              "maximum": 1e+20,
+              "minimum": 1,
+              "type": "number"
+            },
+            "method": {
+              "const": "internal_standard",
+              "type": "string"
+            },
+            "sample_area": {
+              "maximum": 1e+20,
+              "minimum": 0,
+              "type": "number"
+            },
+            "sample_is_area": {
+              "maximum": 1e+20,
+              "minimum": 1e-20,
+              "type": "number"
+            },
+            "sample_is_mg_l": {
+              "maximum": 1e+20,
+              "minimum": 1e-20,
+              "type": "number"
+            },
+            "standard_area": {
+              "maximum": 1e+20,
+              "minimum": 1e-20,
+              "type": "number"
+            },
+            "standard_is_area": {
+              "maximum": 1e+20,
+              "minimum": 1e-20,
+              "type": "number"
+            },
+            "standard_is_mg_l": {
+              "maximum": 1e+20,
+              "minimum": 1e-20,
+              "type": "number"
+            },
+            "standard_mg_l": {
+              "maximum": 1e+20,
+              "minimum": 1e-20,
+              "type": "number"
+            }
+          },
+          "required": [
+            "standard_area",
+            "sample_area",
+            "standard_mg_l",
+            "method",
+            "standard_is_area",
+            "sample_is_area",
+            "standard_is_mg_l",
+            "sample_is_mg_l"
+          ],
+          "type": "object"
+        },
+        "IonSelectiveElectrode": {
+          "additionalProperties": false,
+          "description": "Matched matrix. Give either signed slope or signed ion charge for an ideal electrode.",
+          "properties": {
+            "dilution_factor": {
+              "default": 1,
+              "maximum": 1000000000000.0,
+              "minimum": 1,
+              "type": "number"
+            },
+            "ion_charge": {
+              "anyOf": [
+                {
+                  "maximum": 100,
+                  "minimum": -100,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "method": {
+              "const": "ion_selective",
+              "type": "string"
+            },
+            "sample_mv": {
+              "maximum": 1e+30,
+              "minimum": -1e+30,
+              "type": "number"
+            },
+            "slope_mv_decade": {
+              "anyOf": [
+                {
+                  "maximum": 1e+30,
+                  "minimum": -1e+30,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "standard_mol_l": {
+              "maximum": 1e+30,
+              "minimum": 1e-30,
+              "type": "number"
+            },
+            "standard_mv": {
+              "maximum": 1e+30,
+              "minimum": -1e+30,
+              "type": "number"
+            },
+            "temperature_k": {
+              "anyOf": [
+                {
+                  "maximum": 10000,
+                  "minimum": 1,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "method",
+            "standard_mv",
+            "sample_mv",
+            "standard_mol_l"
+          ],
+          "type": "object"
+        },
+        "KineticSeries": {
+          "additionalProperties": false,
+          "description": "Reactant disappearance. Select order 0, 1 or 2.",
+          "properties": {
+            "concentration_mol_l": {
+              "items": {
+                "maximum": 1e+30,
+                "minimum": 1e-20,
+                "type": "number"
+              },
+              "maxItems": 200,
+              "minItems": 3,
+              "type": "array"
+            },
+            "method": {
+              "const": "kinetics",
+              "type": "string"
+            },
+            "order": {
+              "maximum": 2,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "time_s": {
+              "items": {
+                "maximum": 1000000000000.0,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 200,
+              "minItems": 3,
+              "type": "array"
+            }
+          },
+          "required": [
+            "method",
+            "order",
+            "time_s",
+            "concentration_mol_l"
+          ],
+          "type": "object"
+        },
+        "Kjeldahl": {
+          "additionalProperties": false,
+          "description": "Direct acid titration of trapped ammonia. Concentration in equivalents/L.",
+          "properties": {
+            "acid_eq_l": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "aliquot_factor": {
+              "default": 1,
+              "maximum": 1000000000000.0,
+              "minimum": 1,
+              "type": "number"
+            },
+            "blank_ml": {
+              "maximum": 1000000000000.0,
+              "minimum": 0,
+              "type": "number"
+            },
+            "method": {
+              "const": "kjeldahl",
+              "type": "string"
+            },
+            "protein_factor": {
+              "anyOf": [
+                {
+                  "maximum": 1000000000000.0,
+                  "minimum": 1e-12,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "sample_mg": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "titrant_ml": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "sample_mg",
+            "acid_eq_l",
+            "titrant_ml",
+            "blank_ml"
+          ],
+          "type": "object"
+        },
+        "MassBalancePurity": {
+          "additionalProperties": false,
+          "description": "Mass percentages of one sample. Organic impurities may instead refer to its organic fraction.",
+          "properties": {
+            "method": {
+              "const": "mass_balance_purity",
+              "type": "string"
+            },
+            "organic_basis": {
+              "default": "as_is",
+              "enum": [
+                "as_is",
+                "organic_fraction"
+              ],
+              "type": "string"
+            },
+            "organic_impurities_pct": {
+              "items": {
+                "maximum": 100,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            "residue_pct": {
+              "default": 0.0,
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            "solvents_pct": {
+              "default": 0.0,
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            "water_pct": {
+              "default": 0.0,
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "required": [
+            "method"
+          ],
+          "type": "object"
+        },
+        "MultiUV": {
+          "additionalProperties": false,
+          "description": "One row per wavelength, one column per component. Blank-corrected absorbances.",
+          "properties": {
+            "absorbances": {
+              "items": {
+                "maximum": 1e+30,
+                "minimum": -1e+30,
+                "type": "number"
+              },
+              "maxItems": 100,
+              "minItems": 3,
+              "type": "array"
+            },
+            "dilution_factor": {
+              "default": 1,
+              "maximum": 1000000000000.0,
+              "minimum": 1,
+              "type": "number"
+            },
+            "epsilon_l_mol_cm": {
+              "items": {
+                "items": {
+                  "maximum": 1e+30,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "maxItems": 12,
+                "minItems": 3,
+                "type": "array"
+              },
+              "maxItems": 100,
+              "minItems": 3,
+              "type": "array"
+            },
+            "method": {
+              "const": "uv_multicomponent",
+              "type": "string"
+            },
+            "path_cm": {
+              "maximum": 1e+30,
+              "minimum": 1e-30,
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "epsilon_l_mol_cm",
+            "absorbances",
+            "path_cm"
+          ],
+          "type": "object"
+        },
+        "NernstPotential": {
+          "additionalProperties": false,
+          "description": "Potential at a dimensionless activity quotient for the reaction as written.",
+          "properties": {
+            "electrons": {
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "method": {
+              "const": "nernst",
+              "type": "string"
+            },
+            "reaction_quotient": {
+              "maximum": 1e+30,
+              "minimum": 1e-30,
+              "type": "number"
+            },
+            "standard_v": {
+              "maximum": 1e+30,
+              "minimum": -1e+30,
+              "type": "number"
+            },
+            "temperature_k": {
+              "default": 298.15,
+              "maximum": 10000,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "standard_v",
+            "electrons",
+            "reaction_quotient"
+          ],
+          "type": "object"
+        },
+        "OneSampleT": {
+          "additionalProperties": false,
+          "properties": {
+            "method": {
+              "const": "one_sample_t",
+              "type": "string"
+            },
+            "reference": {
+              "maximum": 1e+30,
+              "minimum": -1e+30,
+              "type": "number"
+            },
+            "values": {
+              "items": {
+                "maximum": 1e+30,
+                "minimum": -1e+30,
+                "type": "number"
+              },
+              "maxItems": 100,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "method",
+            "values",
+            "reference"
+          ],
+          "type": "object"
+        },
+        "OpticalCalibration": {
+          "additionalProperties": false,
+          "description": "Fixed conditions. Use intensity for emission, absorbance for AAS or band response for IR.",
+          "properties": {
+            "dilution_factor": {
+              "default": 1,
+              "maximum": 1000000000000.0,
+              "minimum": 1,
+              "type": "number"
+            },
+            "method": {
+              "enum": [
+                "fluorimetry",
+                "aas",
+                "flame_photometry",
+                "quantitative_ir"
+              ],
+              "type": "string"
+            },
+            "sample_signal": {
+              "maximum": 1e+30,
+              "minimum": -1e+30,
+              "type": "number"
+            },
+            "signals": {
+              "items": {
+                "maximum": 1e+30,
+                "minimum": -1e+30,
+                "type": "number"
+              },
+              "maxItems": 100,
+              "minItems": 3,
+              "type": "array"
+            },
+            "standards_mg_l": {
+              "items": {
+                "maximum": 1e+30,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 100,
+              "minItems": 3,
+              "type": "array"
+            }
+          },
+          "required": [
+            "method",
+            "standards_mg_l",
+            "signals",
+            "sample_signal"
+          ],
+          "type": "object"
+        },
+        "Osmometry": {
+          "additionalProperties": false,
+          "description": "Osmotic pressure against pure solvent. Supply solute mass per liter for molar mass.",
+          "properties": {
+            "mass_concentration_g_l": {
+              "anyOf": [
+                {
+                  "maximum": 1000000000000.0,
+                  "minimum": 1e-12,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "method": {
+              "const": "osmometry",
+              "type": "string"
+            },
+            "osmotic_kpa": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "temperature_k": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "vant_hoff": {
+              "default": 1,
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "osmotic_kpa",
+            "temperature_k"
+          ],
+          "type": "object"
+        },
+        "Partition": {
+          "additionalProperties": false,
+          "description": "Equilibrium concentrations of the same analyte in both phases.",
+          "properties": {
+            "aqueous_mg_l": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "method": {
+              "const": "partition",
+              "type": "string"
+            },
+            "organic_mg_l": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "organic_mg_l",
+            "aqueous_mg_l"
+          ],
+          "type": "object"
+        },
+        "PeakIntegration": {
+          "additionalProperties": false,
+          "description": "Signed trapezoids above the line joining each [start, end] in minutes.",
+          "properties": {
+            "method": {
+              "const": "peak_integration",
+              "type": "string"
+            },
+            "signals": {
+              "items": {
+                "maximum": 1e+20,
+                "minimum": -1e+20,
+                "type": "number"
+              },
+              "maxItems": 500,
+              "minItems": 3,
+              "type": "array"
+            },
+            "times_min": {
+              "items": {
+                "maximum": 1e+20,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 500,
+              "minItems": 3,
+              "type": "array"
+            },
+            "windows_min": {
+              "items": {
+                "items": {
+                  "maximum": 1e+20,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "method",
+            "times_min",
+            "signals",
+            "windows_min"
+          ],
+          "type": "object"
+        },
+        "PeakTailing": {
+          "additionalProperties": false,
+          "description": "Full width and leading-edge-to-apex distance at 5% of peak height.",
+          "properties": {
+            "front_5_min": {
+              "maximum": 1e+20,
+              "minimum": 1e-20,
+              "type": "number"
+            },
+            "method": {
+              "const": "peak_tailing",
+              "type": "string"
+            },
+            "width_5_min": {
+              "maximum": 1e+20,
+              "minimum": 1e-20,
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "width_5_min",
+            "front_5_min"
+          ],
+          "type": "object"
+        },
+        "Polarimetry": {
+          "additionalProperties": false,
+          "description": "Use concentration for specific rotation, pure specific rotation for concentration, both for ee.",
+          "properties": {
+            "blank_deg": {
+              "default": 0,
+              "maximum": 1e+30,
+              "minimum": -1e+30,
+              "type": "number"
+            },
+            "concentration_g_ml": {
+              "anyOf": [
+                {
+                  "maximum": 1e+30,
+                  "minimum": 1e-30,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "method": {
+              "const": "polarimetry",
+              "type": "string"
+            },
+            "path_dm": {
+              "maximum": 1e+30,
+              "minimum": 1e-30,
+              "type": "number"
+            },
+            "pure_specific_rotation": {
+              "anyOf": [
+                {
+                  "maximum": 1e+30,
+                  "minimum": -1e+30,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Signed value in ° mL/(g dm)."
+            },
+            "rotation_deg": {
+              "maximum": 1e+30,
+              "minimum": -1e+30,
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "rotation_deg",
+            "path_dm"
+          ],
+          "type": "object"
+        },
+        "Pycnometry": {
+          "additionalProperties": false,
+          "description": "Empty and filled vessel masses at one temperature and fill level.",
+          "properties": {
+            "empty_g": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "method": {
+              "const": "pycnometry",
+              "type": "string"
+            },
+            "reference_g_ml": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "with_reference_g": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "with_sample_g": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "empty_g",
+            "with_reference_g",
+            "with_sample_g",
+            "reference_g_ml"
+          ],
+          "type": "object"
+        },
+        "QuantitativeNMR": {
+          "additionalProperties": false,
+          "description": "Mass fraction in a weighed mixture by qNMR with a weighed internal standard.",
+          "properties": {
+            "analyte_integral": {
+              "maximum": 1e+30,
+              "minimum": 0,
+              "type": "number"
+            },
+            "analyte_molar_mass_g_mol": {
+              "maximum": 1e+30,
+              "minimum": 1e-30,
+              "type": "number"
+            },
+            "analyte_nuclei": {
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "method": {
+              "const": "qnmr",
+              "type": "string"
+            },
+            "sample_mg": {
+              "maximum": 1e+30,
+              "minimum": 1e-30,
+              "type": "number"
+            },
+            "standard_integral": {
+              "maximum": 1e+30,
+              "minimum": 1e-30,
+              "type": "number"
+            },
+            "standard_mg": {
+              "maximum": 1e+30,
+              "minimum": 1e-30,
+              "type": "number"
+            },
+            "standard_molar_mass_g_mol": {
+              "maximum": 1e+30,
+              "minimum": 1e-30,
+              "type": "number"
+            },
+            "standard_nuclei": {
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "standard_purity_pct": {
+              "maximum": 100,
+              "minimum": 1e-30,
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "sample_mg",
+            "standard_mg",
+            "standard_purity_pct",
+            "analyte_integral",
+            "standard_integral",
+            "analyte_nuclei",
+            "standard_nuclei",
+            "analyte_molar_mass_g_mol",
+            "standard_molar_mass_g_mol"
+          ],
+          "type": "object"
+        },
+        "ReplicateStats": {
+          "additionalProperties": false,
+          "description": "Repeatability and optional bias against a fixed reference.",
+          "properties": {
+            "method": {
+              "const": "replicate_stats",
+              "type": "string"
+            },
+            "reference": {
+              "anyOf": [
+                {
+                  "maximum": 1e+30,
+                  "minimum": -1e+30,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "values": {
+              "items": {
+                "maximum": 1e+30,
+                "minimum": -1e+30,
+                "type": "number"
+              },
+              "maxItems": 100,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "method",
+            "values"
+          ],
+          "type": "object"
+        },
+        "ResidueMass": {
+          "additionalProperties": false,
+          "description": "Weighings before and after treatment both include the same tare.",
+          "properties": {
+            "final_mg": {
+              "maximum": 1000000000000.0,
+              "minimum": 0,
+              "type": "number"
+            },
+            "initial_mg": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "method": {
+              "enum": [
+                "drying_loss",
+                "ash"
+              ],
+              "type": "string"
+            },
+            "tare_mg": {
+              "maximum": 1000000000000.0,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "tare_mg",
+            "initial_mg",
+            "final_mg"
+          ],
+          "type": "object"
+        },
+        "ResponseFactors": {
+          "additionalProperties": false,
+          "description": "Mean factors from blank-corrected areas. Optional constant IS level in all vials.",
+          "properties": {
+            "areas": {
+              "items": {
+                "maximum": 1e+20,
+                "minimum": 1e-20,
+                "type": "number"
+              },
+              "maxItems": 100,
+              "minItems": 3,
+              "type": "array"
+            },
+            "dilution_factor": {
+              "default": 1,
+              "maximum": 1e+20,
+              "minimum": 1,
+              "type": "number"
+            },
+            "is_areas": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 1e+20,
+                    "minimum": 1e-20,
+                    "type": "number"
+                  },
+                  "maxItems": 100,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "is_mg_l": {
+              "anyOf": [
+                {
+                  "maximum": 1e+20,
+                  "minimum": 1e-20,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "method": {
+              "enum": [
+                "hplc",
+                "gc"
+              ],
+              "type": "string"
+            },
+            "sample_area": {
+              "maximum": 1e+20,
+              "minimum": 0,
+              "type": "number"
+            },
+            "sample_is_area": {
+              "anyOf": [
+                {
+                  "maximum": 1e+20,
+                  "minimum": 1e-20,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "standards_mg_l": {
+              "items": {
+                "maximum": 1e+20,
+                "minimum": 1e-20,
+                "type": "number"
+              },
+              "maxItems": 100,
+              "minItems": 3,
+              "type": "array"
+            }
+          },
+          "required": [
+            "method",
+            "standards_mg_l",
+            "areas",
+            "sample_area"
+          ],
+          "type": "object"
+        },
+        "RetentionIndex": {
+          "additionalProperties": false,
+          "description": "Consecutive n-alkanes. Supply dead time only for the isothermal Kováts index.",
+          "properties": {
+            "alkanes_min": {
+              "items": {
+                "maximum": 1e+20,
+                "minimum": 1e-20,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "dead_time_min": {
+              "anyOf": [
+                {
+                  "maximum": 1e+20,
+                  "minimum": 1e-20,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "lower_carbon": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "method": {
+              "enum": [
+                "kovats_index",
+                "linear_retention_index"
+              ],
+              "type": "string"
+            },
+            "retention_min": {
+              "maximum": 1e+20,
+              "minimum": 1e-20,
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "lower_carbon",
+            "alkanes_min",
+            "retention_min"
+          ],
+          "type": "object"
+        },
+        "SolubilityProduct": {
+          "additionalProperties": false,
+          "description": "Ion counts per formula unit and either molar solubility or Ksp.",
+          "properties": {
+            "anions": {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "cations": {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "ksp": {
+              "anyOf": [
+                {
+                  "maximum": 1e+260,
+                  "minimum": 1e-240,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "method": {
+              "const": "solubility_product",
+              "type": "string"
+            },
+            "solubility_mol_l": {
+              "anyOf": [
+                {
+                  "maximum": 1000000000000.0,
+                  "minimum": 1e-12,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "method",
+            "cations",
+            "anions"
+          ],
+          "type": "object"
+        },
+        "Standardization": {
+          "additionalProperties": false,
+          "description": "One weighed primary standard. Titer is actual divided by nominal molarity.",
+          "properties": {
+            "blank_ml": {
+              "default": 0,
+              "maximum": 1000000000000.0,
+              "minimum": 0,
+              "type": "number"
+            },
+            "method": {
+              "const": "standardization",
+              "type": "string"
+            },
+            "nominal_mol_l": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "purity_percent": {
+              "maximum": 100,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "standard_g_mol": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "standard_mg": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "titrant_ml": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "titrant_per_standard": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "standard_mg",
+            "purity_percent",
+            "standard_g_mol",
+            "titrant_per_standard",
+            "titrant_ml",
+            "nominal_mol_l"
+          ],
+          "type": "object"
+        },
+        "SystemSuitability": {
+          "additionalProperties": false,
+          "description": "Replicate areas, symmetry at 5% and critical pair with full widths at half height.",
+          "properties": {
+            "areas": {
+              "items": {
+                "maximum": 1e+20,
+                "minimum": 1e-20,
+                "type": "number"
+              },
+              "maxItems": 100,
+              "minItems": 3,
+              "type": "array"
+            },
+            "front_5_min": {
+              "maximum": 1e+20,
+              "minimum": 1e-20,
+              "type": "number"
+            },
+            "half_widths_min": {
+              "items": {
+                "maximum": 1e+20,
+                "minimum": 1e-20,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "max_rsd_pct": {
+              "maximum": 1e+20,
+              "minimum": 1e-20,
+              "type": "number"
+            },
+            "method": {
+              "const": "system_suitability",
+              "type": "string"
+            },
+            "min_resolution": {
+              "maximum": 1e+20,
+              "minimum": 1e-20,
+              "type": "number"
+            },
+            "retention_min": {
+              "items": {
+                "maximum": 1e+20,
+                "minimum": 1e-20,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "symmetry_limits": {
+              "items": {
+                "maximum": 1e+20,
+                "minimum": 1e-20,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "width_5_min": {
+              "maximum": 1e+20,
+              "minimum": 1e-20,
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "areas",
+            "max_rsd_pct",
+            "width_5_min",
+            "front_5_min",
+            "symmetry_limits",
+            "retention_min",
+            "half_widths_min",
+            "min_resolution"
+          ],
+          "type": "object"
+        },
+        "TitrationDerivative": {
+          "additionalProperties": false,
+          "description": "Largest absolute first difference per mL within an optional [min, max] volume window.",
+          "properties": {
+            "method": {
+              "const": "titration_derivative",
+              "type": "string"
+            },
+            "signals": {
+              "items": {
+                "maximum": 1000000000000000.0,
+                "minimum": -1000000000000000.0,
+                "type": "number"
+              },
+              "maxItems": 200,
+              "minItems": 4,
+              "type": "array"
+            },
+            "volumes_ml": {
+              "items": {
+                "maximum": 1000000000000.0,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 200,
+              "minItems": 3,
+              "type": "array"
+            },
+            "window_ml": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 1000000000000.0,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "volumes_ml",
+            "method",
+            "signals"
+          ],
+          "type": "object"
+        },
+        "TitrationIntersection": {
+          "additionalProperties": false,
+          "description": "Two linear limbs. Supply initial_ml only to correct raw signals for dilution.",
+          "properties": {
+            "first_ml": {
+              "items": {
+                "maximum": 1000000000000.0,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "initial_ml": {
+              "anyOf": [
+                {
+                  "maximum": 1e+30,
+                  "minimum": 1e-20,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "method": {
+              "const": "titration_intersection",
+              "type": "string"
+            },
+            "second_ml": {
+              "items": {
+                "maximum": 1000000000000.0,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "signals": {
+              "items": {
+                "maximum": 1000000000000000.0,
+                "minimum": -1000000000000000.0,
+                "type": "number"
+              },
+              "maxItems": 200,
+              "minItems": 6,
+              "type": "array"
+            },
+            "volumes_ml": {
+              "items": {
+                "maximum": 1000000000000.0,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 200,
+              "minItems": 3,
+              "type": "array"
+            }
+          },
+          "required": [
+            "volumes_ml",
+            "method",
+            "signals",
+            "first_ml",
+            "second_ml"
+          ],
+          "type": "object"
+        },
+        "TitrationSecondDerivative": {
+          "additionalProperties": false,
+          "description": "Second-derivative zero crossing next to the steepest step, linearly interpolated.",
+          "properties": {
+            "method": {
+              "const": "titration_second_derivative",
+              "type": "string"
+            },
+            "signals": {
+              "items": {
+                "maximum": 1000000000000000.0,
+                "minimum": -1000000000000000.0,
+                "type": "number"
+              },
+              "maxItems": 200,
+              "minItems": 5,
+              "type": "array"
+            },
+            "volumes_ml": {
+              "items": {
+                "maximum": 1000000000000.0,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 200,
+              "minItems": 5,
+              "type": "array"
+            },
+            "window_ml": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 1000000000000.0,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "volumes_ml",
+            "method",
+            "signals"
+          ],
+          "type": "object"
+        },
+        "UVVisibleMixture": {
+          "additionalProperties": false,
+          "description": "Two absorbers A and B at wavelengths 1 and 2. All epsilon values in L/(mol cm).",
+          "properties": {
+            "absorbance_1": {
+              "maximum": 1e+30,
+              "minimum": 0,
+              "type": "number"
+            },
+            "absorbance_2": {
+              "maximum": 1e+30,
+              "minimum": 0,
+              "type": "number"
+            },
+            "blank_1": {
+              "default": 0,
+              "maximum": 1e+30,
+              "minimum": 0,
+              "type": "number"
+            },
+            "blank_2": {
+              "default": 0,
+              "maximum": 1e+30,
+              "minimum": 0,
+              "type": "number"
+            },
+            "dilution_factor": {
+              "default": 1,
+              "maximum": 1000000000000.0,
+              "minimum": 1,
+              "type": "number"
+            },
+            "epsilon_a1": {
+              "maximum": 1e+30,
+              "minimum": 0,
+              "type": "number"
+            },
+            "epsilon_a2": {
+              "maximum": 1e+30,
+              "minimum": 0,
+              "type": "number"
+            },
+            "epsilon_b1": {
+              "maximum": 1e+30,
+              "minimum": 0,
+              "type": "number"
+            },
+            "epsilon_b2": {
+              "maximum": 1e+30,
+              "minimum": 0,
+              "type": "number"
+            },
+            "method": {
+              "const": "uv_mixture",
+              "type": "string"
+            },
+            "path_cm": {
+              "maximum": 1e+30,
+              "minimum": 1e-30,
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "path_cm",
+            "absorbance_1",
+            "absorbance_2",
+            "epsilon_a1",
+            "epsilon_a2",
+            "epsilon_b1",
+            "epsilon_b2"
+          ],
+          "type": "object"
+        },
+        "UncertaintyBudget": {
+          "additionalProperties": false,
+          "description": "Independent standard uncertainties paired with signed sensitivity coefficients.",
+          "properties": {
+            "coverage_factor": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
+            },
+            "estimate": {
+              "maximum": 1e+30,
+              "minimum": -1e+30,
+              "type": "number"
+            },
+            "method": {
+              "const": "uncertainty_budget",
+              "type": "string"
+            },
+            "sensitivities": {
+              "items": {
+                "maximum": 1e+30,
+                "minimum": -1e+30,
+                "type": "number"
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            "standard_uncertainties": {
+              "items": {
+                "maximum": 1e+30,
+                "minimum": 1e-30,
+                "type": "number"
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "method",
+            "estimate",
+            "standard_uncertainties",
+            "sensitivities",
+            "coverage_factor"
+          ],
+          "type": "object"
+        },
+        "VarianceFTest": {
+          "additionalProperties": false,
+          "description": "Two-sided F-test for the variances of two independent samples.",
+          "properties": {
+            "alpha": {
+              "default": 0.05,
+              "enum": [
+                0.05,
+                0.01
+              ],
+              "type": "number"
+            },
+            "method": {
+              "const": "f_test",
+              "type": "string"
+            },
+            "other": {
+              "items": {
+                "maximum": 1e+30,
+                "minimum": -1e+30,
+                "type": "number"
+              },
+              "maxItems": 100,
+              "minItems": 2,
+              "type": "array"
+            },
+            "values": {
+              "items": {
+                "maximum": 1e+30,
+                "minimum": -1e+30,
+                "type": "number"
+              },
+              "maxItems": 100,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "method",
+            "values",
+            "other"
+          ],
+          "type": "object"
+        },
+        "Viscosity": {
+          "additionalProperties": false,
+          "description": "Relative capillary measurement. Reference viscosity in millipascal seconds.",
+          "properties": {
+            "method": {
+              "const": "viscosity",
+              "type": "string"
+            },
+            "reference_g_ml": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "reference_mpa_s": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "reference_s": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "sample_g_ml": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "sample_s": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "sample_s",
+            "reference_s",
+            "sample_g_ml",
+            "reference_g_ml",
+            "reference_mpa_s"
+          ],
+          "type": "object"
+        },
+        "WaterHardness": {
+          "additionalProperties": false,
+          "description": "Net EDTA readings for total and optionally calcium on equal portions.",
+          "properties": {
+            "calcium_ml": {
+              "anyOf": [
+                {
+                  "maximum": 1000000000000.0,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "edta_mol_l": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "method": {
+              "const": "water_hardness",
+              "type": "string"
+            },
+            "sample_ml": {
+              "maximum": 1000000000000.0,
+              "minimum": 1e-12,
+              "type": "number"
+            },
+            "total_ml": {
+              "maximum": 1000000000000.0,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "required": [
+            "method",
+            "sample_ml",
+            "edta_mol_l",
+            "total_ml"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "analysis": {
+          "discriminator": {
+            "mapping": {
+              "aas": "#/$defs/OpticalCalibration",
+              "alkalinity": "#/$defs/Alkalinity",
+              "area_percent": "#/$defs/AreaPercent",
+              "arrhenius": "#/$defs/ArrheniusSeries",
+              "ash": "#/$defs/ResidueMass",
+              "back_titration": "#/$defs/BackTitration",
+              "beer_lambert": "#/$defs/BeerLambert",
+              "calorimetry": "#/$defs/Calorimetry",
+              "chromatography_metrics": "#/$defs/ChromatographyMetrics",
+              "conductivity": "#/$defs/Conductivity",
+              "control_chart": "#/$defs/ControlChart",
+              "coulometry": "#/$defs/Coulometry",
+              "cryoscopy": "#/$defs/ColligativeMass",
+              "density": "#/$defs/Density",
+              "derivative_spectroscopy": "#/$defs/DerivativeSpectrum",
+              "direct_titration": "#/$defs/DirectTitration",
+              "drying_loss": "#/$defs/ResidueMass",
+              "ebullioscopy": "#/$defs/ColligativeMass",
+              "external_standard": "#/$defs/ExternalStandard",
+              "extraction": "#/$defs/Extraction",
+              "f_test": "#/$defs/VarianceFTest",
+              "flame_photometry": "#/$defs/OpticalCalibration",
+              "fluorimetry": "#/$defs/OpticalCalibration",
+              "gas_volumetry": "#/$defs/GasVolumetry",
+              "gc": "#/$defs/ResponseFactors",
+              "gran_titration": "#/$defs/GranTitration",
+              "gravimetry": "#/$defs/Gravimetry",
+              "grubbs": "#/$defs/GrubbsCheck",
+              "hplc": "#/$defs/ResponseFactors",
+              "internal_standard": "#/$defs/InternalStandard",
+              "ion_selective": "#/$defs/IonSelectiveElectrode",
+              "kinetics": "#/$defs/KineticSeries",
+              "kjeldahl": "#/$defs/Kjeldahl",
+              "kovats_index": "#/$defs/RetentionIndex",
+              "linear_retention_index": "#/$defs/RetentionIndex",
+              "mass_balance_purity": "#/$defs/MassBalancePurity",
+              "nernst": "#/$defs/NernstPotential",
+              "one_sample_t": "#/$defs/OneSampleT",
+              "osmometry": "#/$defs/Osmometry",
+              "paired_t": "#/$defs/CompareMeans",
+              "partition": "#/$defs/Partition",
+              "peak_integration": "#/$defs/PeakIntegration",
+              "peak_tailing": "#/$defs/PeakTailing",
+              "polarimetry": "#/$defs/Polarimetry",
+              "pycnometry": "#/$defs/Pycnometry",
+              "qnmr": "#/$defs/QuantitativeNMR",
+              "quantitative_ir": "#/$defs/OpticalCalibration",
+              "replicate_stats": "#/$defs/ReplicateStats",
+              "solubility_product": "#/$defs/SolubilityProduct",
+              "standardization": "#/$defs/Standardization",
+              "system_suitability": "#/$defs/SystemSuitability",
+              "titration_derivative": "#/$defs/TitrationDerivative",
+              "titration_intersection": "#/$defs/TitrationIntersection",
+              "titration_second_derivative": "#/$defs/TitrationSecondDerivative",
+              "uncertainty_budget": "#/$defs/UncertaintyBudget",
+              "uv_mixture": "#/$defs/UVVisibleMixture",
+              "uv_multicomponent": "#/$defs/MultiUV",
+              "viscosity": "#/$defs/Viscosity",
+              "water_hardness": "#/$defs/WaterHardness",
+              "welch_t": "#/$defs/CompareMeans"
+            },
+            "propertyName": "method"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/DirectTitration"
+            },
+            {
+              "$ref": "#/$defs/BackTitration"
+            },
+            {
+              "$ref": "#/$defs/Standardization"
+            },
+            {
+              "$ref": "#/$defs/Gravimetry"
+            },
+            {
+              "$ref": "#/$defs/ResidueMass"
+            },
+            {
+              "$ref": "#/$defs/Kjeldahl"
+            },
+            {
+              "$ref": "#/$defs/Alkalinity"
+            },
+            {
+              "$ref": "#/$defs/WaterHardness"
+            },
+            {
+              "$ref": "#/$defs/OpticalCalibration"
+            },
+            {
+              "$ref": "#/$defs/MultiUV"
+            },
+            {
+              "$ref": "#/$defs/DerivativeSpectrum"
+            },
+            {
+              "$ref": "#/$defs/QuantitativeNMR"
+            },
+            {
+              "$ref": "#/$defs/BeerLambert"
+            },
+            {
+              "$ref": "#/$defs/UVVisibleMixture"
+            },
+            {
+              "$ref": "#/$defs/Polarimetry"
+            },
+            {
+              "$ref": "#/$defs/NernstPotential"
+            },
+            {
+              "$ref": "#/$defs/IonSelectiveElectrode"
+            },
+            {
+              "$ref": "#/$defs/Coulometry"
+            },
+            {
+              "$ref": "#/$defs/Conductivity"
+            },
+            {
+              "$ref": "#/$defs/ResponseFactors"
+            },
+            {
+              "$ref": "#/$defs/RetentionIndex"
+            },
+            {
+              "$ref": "#/$defs/SystemSuitability"
+            },
+            {
+              "$ref": "#/$defs/PeakIntegration"
+            },
+            {
+              "$ref": "#/$defs/AreaPercent"
+            },
+            {
+              "$ref": "#/$defs/ExternalStandard"
+            },
+            {
+              "$ref": "#/$defs/InternalStandard"
+            },
+            {
+              "$ref": "#/$defs/ChromatographyMetrics"
+            },
+            {
+              "$ref": "#/$defs/PeakTailing"
+            },
+            {
+              "$ref": "#/$defs/Partition"
+            },
+            {
+              "$ref": "#/$defs/Extraction"
+            },
+            {
+              "$ref": "#/$defs/SolubilityProduct"
+            },
+            {
+              "$ref": "#/$defs/GasVolumetry"
+            },
+            {
+              "$ref": "#/$defs/Calorimetry"
+            },
+            {
+              "$ref": "#/$defs/ColligativeMass"
+            },
+            {
+              "$ref": "#/$defs/Osmometry"
+            },
+            {
+              "$ref": "#/$defs/Density"
+            },
+            {
+              "$ref": "#/$defs/Pycnometry"
+            },
+            {
+              "$ref": "#/$defs/Viscosity"
+            },
+            {
+              "$ref": "#/$defs/ReplicateStats"
+            },
+            {
+              "$ref": "#/$defs/OneSampleT"
+            },
+            {
+              "$ref": "#/$defs/CompareMeans"
+            },
+            {
+              "$ref": "#/$defs/GrubbsCheck"
+            },
+            {
+              "$ref": "#/$defs/ControlChart"
+            },
+            {
+              "$ref": "#/$defs/UncertaintyBudget"
+            },
+            {
+              "$ref": "#/$defs/TitrationDerivative"
+            },
+            {
+              "$ref": "#/$defs/TitrationSecondDerivative"
+            },
+            {
+              "$ref": "#/$defs/TitrationIntersection"
+            },
+            {
+              "$ref": "#/$defs/GranTitration"
+            },
+            {
+              "$ref": "#/$defs/KineticSeries"
+            },
+            {
+              "$ref": "#/$defs/ArrheniusSeries"
+            },
+            {
+              "$ref": "#/$defs/VarianceFTest"
+            },
+            {
+              "$ref": "#/$defs/MassBalancePurity"
+            }
+          ],
+          "title": "Analysis"
+        }
+      },
+      "required": [
+        "analysis"
+      ],
+      "title": "remote_calculate_labArguments",
+      "type": "object"
+    },
+    "name": "calculate_lab",
+    "outputSchema": {
+      "properties": {
+        "result": {
+          "title": "Result",
+          "type": "string"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "remote_calculate_labOutput",
+      "type": "object"
+    },
+    "title": "Analyze quantitative lab measurements"
+  }
+]

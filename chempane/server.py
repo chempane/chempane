@@ -2912,11 +2912,26 @@ def compare_molecules(
         labels: Optional display names under each panel (localizable).
         title: Optional heading for the comparison (localizable).
     """
-    from chempane.image_export import (
-        render_comparison_png,
-        render_comparison_svg,
-    )
+    from chempane.image_export import render_comparison_png
 
+    payload, mols, panel_labels, resolved_smiles = _comparison_figure(structures, labels, title)
+    # Ohne Titel je Struktur der Molekül-Slug: ein rohes SMILES behält so seinen
+    # Fingerabdruck (Benzol/Cyclohexan, E/Z), Namen bleiben lesbar wie bisher.
+    slug = _slugify(title) if title else _slugify(
+        "-vs-".join(_molecule_slug(lbl, smi) for lbl, smi in zip(panel_labels, resolved_smiles))
+    )
+    payload.files = write_files(
+        PLOT_DIR / f"compare-{slug}",
+        {"png": render_comparison_png(mols, panel_labels), "svg": payload.svg},
+    )
+    return payload
+
+
+def _comparison_figure(structures, labels, title, *, resolve_fn=None, mcs_timeout=None):
+    """Gemeinsame Vergleichszeichnung ohne Dateiausgabe."""
+    from chempane.image_export import render_comparison_svg
+
+    resolve_fn = resolve_fn or resolve
     if not 2 <= len(structures) <= 4:
         raise ValueError("compare_molecules needs 2 to 4 structures.")
 
@@ -2929,28 +2944,18 @@ def compare_molecules(
     mols = []
     resolved_smiles = []
     for s in structures:
-        smiles, mol = resolve(s)
+        smiles, mol = resolve_fn(s)
         resolved_smiles.append(smiles)
         mols.append(generate_2d(mol))
 
     display = title or " vs. ".join(labels or structures)
     panel_labels = labels or structures
-    # Ohne Titel je Struktur der Molekül-Slug: ein rohes SMILES behält so seinen
-    # Fingerabdruck (Benzol/Cyclohexan, E/Z), Namen bleiben lesbar wie bisher.
-    slug = _slugify(title) if title else _slugify(
-        "-vs-".join(_molecule_slug(lbl, smi) for lbl, smi in zip(panel_labels, resolved_smiles))
-    )
-    svg = render_comparison_svg(mols, panel_labels)
-    files = write_files(
-        PLOT_DIR / f"compare-{slug}",
-        {"png": render_comparison_png(mols, panel_labels), "svg": svg},
-    )
+    svg = render_comparison_svg(mols, panel_labels, mcs_timeout=mcs_timeout)
     return PlotPayload(
         name=display,
         subtitle="Structure comparison — differences highlighted, shared scaffold neutral",
         svg=svg,
-        files=files,
-    )
+    ), mols, panel_labels, resolved_smiles
 
 
 @_tool(structured_output=True, meta=_UI_META)
@@ -5534,6 +5539,12 @@ def generate_mechanism(
         substrates: The user's substrates (names or SMILES), such as halide and base, or alkene and HBr.
         current_step: 0 = overview (all steps), 1-N = specific step.
     """
+    return _mechanism_figure(reaction_type, substrates, current_step)
+
+
+def _mechanism_figure(reaction_type, substrates, current_step, *, resolve_fn=None, hosted=False):
+    """Gehostet ohne Titelsuche, Dateiausgabe oder Ersatzzeichnung."""
+    resolve_fn = resolve_fn or resolve
     from chempane import mechanism_coords
     from chempane.mechanism_renderer import render_step_svg, unify_frames
     from chempane.mechanism_substrate import (
@@ -5567,11 +5578,11 @@ def generate_mechanism(
         shown: list[str] = []
         for s in substrates:
             try:
-                smi, _mol = resolve(s)
+                smi, _mol = resolve_fn(s)
             except Exception as exc:  # noqa: BLE001 — jede Auflösungsart gibt denselben Rat
                 raise misfit(f"'{s}' could not be resolved to a structure ({exc})") from None
             resolved.append(smi)
-            shown.append(_substrate_label(s, _mol))
+            shown.append(s.strip() if hosted else _substrate_label(s, _mol))
         try:
             steps = build_steps(reaction_type, resolved)
         except UnsupportedSubstrates as exc:
@@ -5596,6 +5607,8 @@ def generate_mechanism(
         # Titel nennt die Eingaben wörtlich — das ist, was gezeichnet ist (Etappe B, 04.11.2026)
         display_name = f"{template.name} — {' + '.join(shown)}"
     else:
+        if hosted:
+            raise ValueError("These substrates could not be drawn. Try a simpler pair.")
         # Vorlage = Substratweg mit den Beispiel-Substraten, also dasselbe verankerte Layout
         stabilized = mechanism_coords.layout_anchored(template.steps)
         if not stabilized:
@@ -5613,6 +5626,8 @@ def generate_mechanism(
     for payload, svg in zip(step_payloads, unify_frames([p.svg for p in step_payloads])):
         payload.svg = svg
 
+    if hosted and not 0 <= current_step <= len(step_payloads):
+        raise ValueError(f"current_step must be 0 (overview) or a step from 1 to {len(step_payloads)}.")
     clamped_step = max(0, min(current_step, len(step_payloads)))
 
     return MechanismPayload(

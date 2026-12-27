@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { canUseTool } from "./remoteTools.js";
-import { mechanismFollowUps, moleculeFollowUps, reactionFollowUps } from "./followUps.js";
+import { batchFollowUps, mechanismFollowUps, moleculeFollowUps, reactionFollowUps } from "./followUps.js";
 
 const ACID = { name: "Carbonsäure", atomIndices: [0, 1, 2], count: 1 };
 const MECH = ["fischer_ester:acid"]; // followUpMechanisms, wie der lokale Server es für Essigsäure liefert
@@ -47,4 +47,27 @@ test("Mechanismus gehostet: Energieprofil nur mit generate_energy_profile", () =
   assert.ok(!ids(mechanismFollowUps(data, { mode: "overview", step: 0 })).includes("energy"));
   const withTool = { ...data, remoteTools: ["generate_energy_profile"] };
   assert.ok(ids(mechanismFollowUps(withTool, { mode: "overview", step: 0 })).includes("energy"));
+});
+
+test("Gehostet entscheidet die Freigabe am Substrat zusätzlich zur Werkzeugliste", () => {
+  const reaction = {
+    name: "SN2", reactants: [{ name: "H2" }, { name: "O2" }], products: [{ name: "water" }],
+    remote: true, remoteTools: ["generate_reaction", "generate_mechanism"],
+  };
+  assert.deepEqual(ids(reactionFollowUps(reaction)), ["explain"]);
+  assert.deepEqual(ids(reactionFollowUps({ ...reaction, followUpMechanisms: ["sn1"] })), ["explain"]);
+
+  const mol = { name: "Bromoethane", remote: true, mechanisms: ["sn2", "e2"] };
+  const enabled = { ...mol, remoteTools: ["generate_mechanism"] };
+  assert.deepEqual(ids(moleculeFollowUps(enabled)), ["explain", "mechanism", "elimination", "quiz"]);
+  assert.deepEqual(ids(moleculeFollowUps({ ...enabled, mechanisms: [] })), ["explain", "quiz"]);
+  assert.deepEqual(ids(moleculeFollowUps({ ...mol, remoteTools: ["compare_molecules"] })), ["explain", "compare", "quiz"]);
+});
+
+test("Vergleich im Stapel gehostet nur für zwei Strukturen und mit Werkzeug", () => {
+  const mols = ["CCO", "CCN", "CCC"].map((smiles) => ({ smiles }));
+  const hosted = { remote: true, remoteTools: ["compare_molecules"] };
+  assert.deepEqual(ids(batchFollowUps(mols, hosted)), ["groups", "quiz"]);
+  assert.deepEqual(ids(batchFollowUps(mols.slice(0, 2), hosted)), ["compare", "groups", "quiz"]);
+  assert.deepEqual(ids(batchFollowUps(mols.slice(0, 2), { remote: true })), ["groups", "quiz"]);
 });

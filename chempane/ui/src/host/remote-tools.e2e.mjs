@@ -4,8 +4,8 @@
 // (sandboxed iframe + AppBridge). Dazu zwei Knopfwege: 3D aus der Strukturformel heraus und
 // „Apply coefficients“ in der Reaktion. Der Stand ohne Schalter bleibt bei remote.e2e.mjs.
 //
-// Liste als erstes Argument: `all` (Vorgabe) oder `ohne-3d` — die Ausrollliste, als Kommaliste
-// gesetzt wie auf dem Host; dort darf das Panel keinen 3D-Knopf zeigen.
+// Liste als erstes Argument: alle Werkzeuge hinter dem Schalter, die Ausrollliste
+// oder der frühere Stand ohne 3D. Die beiden Teillisten als Kommaliste wie auf dem Host.
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { build } from "esbuild";
 import { chromium } from "playwright";
@@ -21,21 +21,20 @@ const repo = join(here, "..", "..", "..", "..");
 const pyBin = join(repo, ".venv", "bin", "python");
 if (!existsSync(pyBin)) throw new Error("venv fehlt — erst `uv sync`");
 
-const ALL = ["generate_molecule", "generate_3d", "generate_reaction", "generate_energy_profile",
-  "generate_titration_curve", "generate_species_distribution", "predict_spectrum", "calculate_ph",
-  "generate_spectrum", "generate_tlc", "generate_calibration_curve", "generate_pk_curve", "generate_dose_response",
-  "calculate_solution", "calculate_content", "calculate_pharmacokinetics", "calculate_lab"];
 const MODE = process.argv[2] || "all";
-if (!["all", "ohne-3d"].includes(MODE)) throw new Error(`Unbekannte Liste: ${MODE} (all | ohne-3d)`);
-const WITH_3D = MODE === "all";
-const EXPECTED = WITH_3D ? ALL : ALL.filter((n) => n !== "generate_3d");
-const SWITCH = WITH_3D ? "all" : EXPECTED.join(",");
+if (!["all", "live", "ohne-3d"].includes(MODE)) throw new Error(`Unbekannte Liste: ${MODE}`);
+const snapshot = join(repo, "tests", "__snapshots__", "remote", `tools-${MODE}.json`);
+const EXPECTED = JSON.parse(readFileSync(snapshot, "utf8")).map((t) => t.name);
+const WITH_3D = EXPECTED.includes("generate_3d");
+const SWITCH = MODE === "all" ? "all" : EXPECTED.join(",");
 
 // Je Werkzeug ein Aufruf; `ready` ist der Selektor, an dem das Panel als gerendert gilt.
 const CASES = [
   { name: "generate_molecule", args: { name_or_smiles: "CC(=O)Oc1ccccc1C(=O)O", label: "Aspirin" }, ready: ".structure-canvas svg" },
+  { name: "compare_molecules", args: { structures: ["CCO", "CCN"] }, ready: ".plot-svg svg" },
+  { name: "generate_mechanism", args: { reaction_type: "sn2", substrates: ["CCBr", "[OH-]"] }, ready: ".mech-tile-svg svg" },
   { name: "generate_3d", args: { name_or_smiles: "Cn1c(=O)c2c(ncn2C)n(C)c1=O", label: "Caffeine" }, ready: ".m3d-stage svg" },
-  { name: "generate_reaction", args: { reactants: ["[H][H]", "O=O"], products: ["O"] }, ready: ".reaction-panel svg" },
+  { name: "generate_reaction", args: { reactants: ["[H][H]", "O=O"], products: ["O"], name: "SN2" }, ready: ".reaction-panel svg" },
   { name: "generate_energy_profile", args: { template: "sn1_e1", title: "SN1" }, ready: ".plot-panel svg" },
   { name: "generate_titration_curve", args: { substance: "Acetic acid", pka_values: [4.76], c_acid: 0.1, v_acid_ml: 25, c_titrant: 0.1 }, ready: ".plot-panel svg" },
   { name: "generate_species_distribution", args: { substance: "Phosphoric acid", pka_values: [2.15, 7.2, 12.35] }, ready: ".plot-panel svg" },
@@ -50,7 +49,8 @@ const CASES = [
   { name: "calculate_lab", args: { analysis: { method: "area_percent", areas: [30, 70], response_factors: [1, 2] } }, text: /46\.1538/ },
   { name: "calculate_content", args: { method: "titration", weights_mg: [150.2, 149.8, 151.0], measurements: [8.31, 8.29, 8.36], factor_mg_per_ml: 18.02 }, text: /Outlier check \(Grubbs\)/ },
   { name: "calculate_pharmacokinetics", args: { topic: "oral", dose_mg: 500, vd_l: 40, half_life_h: 6, ka_per_h: 1.2 }, text: /Cmax = / },
-].filter((c) => EXPECTED.includes(c.name));
+];
+const activeCases = CASES.filter((c) => MODE === "all" || EXPECTED.includes(c.name));
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -143,7 +143,9 @@ try {
   }
 
   const frames = {};
-  for (const c of CASES) {
+  check(JSON.stringify(activeCases.map((c) => c.name).sort()) === JSON.stringify([...EXPECTED].sort()),
+    "je gelistetem Werkzeug genau ein Panel- oder Textfall");
+  for (const c of activeCases) {
     const result = await client.callTool({ name: c.name, arguments: c.args });
     check(!result.isError, `${c.name}: Aufruf über Streamable HTTP erfolgreich`);
     if (c.text) {
@@ -158,6 +160,22 @@ try {
     const { frame } = await openPanel(c.args, result);
     await frame.waitForSelector(c.ready);
     check(true, `${c.name}: Panel erscheint (${c.ready})`);
+    if (c.name === "compare_molecules") {
+      const highlighted = await frame.locator(".plot-svg svg ellipse").evaluateAll((els) =>
+        els.map((el) => el.cx.baseVal.value < el.ownerSVGElement.viewBox.baseVal.width / 2 ? "left" : "right"));
+      check(highlighted.includes("left") && highlighted.includes("right"), "Vergleich markiert Unterschiede auf beiden Seiten");
+      check(await frame.getByRole("button", { name: "Explain the differences" }).isVisible(),
+        "Vergleich bietet eine Erklärung der Unterschiede an");
+    }
+    if (c.name === "generate_mechanism") {
+      check(sc.substrates_drawn && await frame.locator(".mech-tile-svg svg").count() === sc.steps.length,
+        "SN2 zeichnet die übergebenen Substrate und alle Ansichten");
+      await frame.locator(".mech-tile").first().click();
+      check(await frame.locator(".mech-step-svg .mechanism-overlay path.arrow").count() === 2,
+        "SN2 zeigt nach dem Öffnen der ersten Ansicht beide Elektronenpfeile");
+      check(await frame.getByRole("button", { name: "Energy profile" }).isVisible(),
+        "SN2 bietet das eingeschaltete Energieprofil an");
+    }
     frames[c.name] = frame;
   }
 
@@ -241,8 +259,29 @@ try {
   check(ui.axis.includes("3D") === WITH_3D,
     `${WITH_3D ? "3D-Knopf" : "kein 3D-Knopf"} im gehosteten Panel (${ui.axis.join(", ")})`);
   check(JSON.stringify(ui.tabs) === JSON.stringify(["Structure", "Study"]) && !ui.anki, "kein Data-Tab, kein Anki");
-  check(ui.follow.some((t) => /IR bands/.test(t)) && !ui.follow.some((t) => /mechanism|Compare/i.test(t)),
+  check(ui.follow.some((t) => /IR bands/.test(t))
+      && ui.follow.includes("Compare with a related compound") === EXPECTED.includes("compare_molecules"),
     `Folgeknöpfe nur für registrierte Werkzeuge (${ui.follow.join(" | ")})`);
+
+  // Ein Titel allein ist kein Nachweis für passende Substrate. Dagegen
+  // darf der Server für Bromethan die Substitution ausdrücklich freigeben.
+  check(await frames.generate_reaction.getByRole("button", { name: "Show the mechanism" }).count() === 0,
+    "ein Reaktionsname ohne freigegebene Familie bietet keinen Mechanismus an");
+  const args = { name_or_smiles: "CCBr", label: "Bromoethane" };
+  const bromo = await client.callTool({ name: "generate_molecule", arguments: args });
+  check(!bromo.isError && Boolean(bromo.structuredContent?.followUpMechanisms?.includes("sn2"))
+    === EXPECTED.includes("generate_mechanism"), "SN2-Freigabe in der Struktur folgt der Werkzeugliste");
+  const { frame, page } = await openPanel(args, bromo);
+  await frame.waitForSelector(".structure-canvas svg");
+  if (EXPECTED.includes("generate_mechanism")) {
+    await frame.getByRole("button", { name: "SN2 mechanism" }).click();
+    await page.waitForFunction(() => window.__messages.length === 1);
+    check(await page.evaluate(() => /SN2 mechanism of Bromoethane with hydroxide/.test(window.__messages[0].content[0].text)),
+      "SN2-Knopf nennt Stoff und Partner in der Nachricht an den Testhost");
+  } else {
+    check(await frame.getByRole("button", { name: /mechanism/i }).count() === 0,
+      "kein Mechanismus-Knopf ohne Werkzeug");
+  }
   if (!WITH_3D) {
     const all3d = await mol.evaluate(() => [...document.querySelectorAll("button")].map((e) => e.textContent.trim())
       .filter((t) => /\b3D\b|conformer/i.test(t)));

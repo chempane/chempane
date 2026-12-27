@@ -46,6 +46,7 @@ from chempane.generator import generate_2d
 from chempane.payloads import (
     CalibrationAssay,
     FunctionalGroup,
+    MechanismPayload,
     Molecule3DPayload,
     MoleculeCore,
     PlotPayload,
@@ -62,8 +63,10 @@ from chempane.resolver import (
     _ROUTE_CACHE_MAX,
     _ROUTE_CACHE_TTL_SECONDS,
     NameResolutionError,
+    parse_smiles_input,
     purge_expired_routes,
     resolve,
+    structure_notation,
 )
 from chempane.server import (
     _RESOURCE_URI,
@@ -77,10 +80,13 @@ from chempane.server import (
     SpectroTopic,
     _ambiguous_payload,
     _calibration_figure,
+    _comparison_figure,
     _conformer_payload,
     _dose_response_figure,
     _energy_profile_figure,
+    _follow_up_mechanisms,
     _found_as,
+    _mechanism_figure,
     _pk_figure,
     _projection_note,
     _projection_views,
@@ -158,9 +164,6 @@ _DEFAULT_TOOLS = ("generate_molecule",)
 # Positivliste für CHEMPANE_REMOTE_TOOLS, in Registrierreihenfolge: nur Werkzeuge, die auf dem Server
 # rechnen und keinen neuen Empfänger von Daten brauchen. generate_molecule ist immer dabei — das Panel
 # ruft es für Ansichten und Stereo-Varianten, und der Verzeichniseintrag beschreibt es.
-# Nicht dabei, obwohl reine Rechnung: compare_molecules und generate_mechanism. Ihre Ergebnisse passen
-# ohne Nachladen (load_panel_part) schon bei Alltagsfällen nicht unter 120.000 Zeichen (gemessen
-# 11.12.2026: Morphin/Codein 192.189, Fischer-Veresterung Essigsäure/Ethanol 132.669).
 REMOTE_TOOL_NAMES = (
     "generate_molecule",
     "generate_3d",
@@ -179,6 +182,8 @@ REMOTE_TOOL_NAMES = (
     "calculate_content",
     "calculate_pharmacokinetics",
     "calculate_lab",
+    "compare_molecules",
+    "generate_mechanism",
 )
 
 _REMOTE_INSTRUCTIONS = """\
@@ -205,6 +210,19 @@ _REMOTE_UNKNOWN_VIEW = "Unknown view '{view}' — use all_h, fischer, haworth or
 class RemoteMoleculeToolsPayload(RemoteMoleculePayload):
     """2D structure for the panel, with the tools this server offers (panel buttons follow them)."""
 
+    remoteTools: list[str] = []
+
+
+class RemoteMoleculeMechanismsPayload(RemoteMoleculeToolsPayload):
+    """2D structure with supported mechanism follow-ups."""
+
+    followUpMechanisms: list[str] = []
+
+
+class RemoteMechanismPayload(MechanismPayload):
+    """Complete mechanism in one hosted panel."""
+
+    remote: bool = True
     remoteTools: list[str] = []
 
 
@@ -524,7 +542,7 @@ def _shown(text: str) -> str:
     return f"'{text}'" if len(text) <= 60 else "The structure"
 
 
-def _limited_resolver(max_heavy: int, budget: list[int] | None = None):
+def _limited_resolver(max_heavy: int, budget: list[int] | None = None, *, bound_graph=False):
     """`resolve` mit den Grenzen dieses Servers: Länge, Proteine, Schweratome.
 
     `budget` (eine Liste mit einer Zahl) zählt die Schweratome über mehrere Aufrufe herunter —
@@ -553,6 +571,10 @@ def _limited_resolver(max_heavy: int, budget: list[int] | None = None):
             raise ValueError(
                 f"{_shown(cleaned)} has {heavy} heavy atoms; this tool is limited to {max_heavy} heavy atoms."
             )
+        # Isotopenwasserstoff und getrennte H-Fragmente zählen nicht als
+        # Schweratome, müssen aber ebenfalls gezeichnet und verglichen werden.
+        if bound_graph and resolved[1].GetNumAtoms() > max_heavy:
+            raise ValueError(f"At most {max_heavy} explicit atoms per structure, including hydrogen.")
         return resolved
 
     return resolve_limited
@@ -756,6 +778,117 @@ def remote_generate_3d(name_or_smiles: str, label: str = "") -> RemoteMolecule3D
         return result
     finally:
         _3D_SLOT.release()
+
+
+# Pro Prozess höchstens eine Gerüstsuche und eine Schrittfolge. Die
+# Namenssuche zählt mit, damit auch langsame Dienste Plätze frei lassen.
+_COMPARE_SLOT = threading.Lock()
+_MECHANISM_SLOT = threading.Lock()
+_MAX_COMPARE = 24
+_MAX_MECHANISM = 12
+
+
+def _pair_inputs(values: list[str]) -> list[str]:
+    """Beide Felder vor der ersten Namenssuche lokal prüfen."""
+    if len(values) != 2:
+        raise ValueError("Provide exactly two structures.")
+    pair = [_validate_text_input(v, "")[0] for v in values]
+    for text in pair:
+        if parse_smiles_input(text) is None:
+            notation = structure_notation(text)
+            if notation and (notation[0] == "SMILES" or notation[1] is None):
+                raise ValueError("Enter each structure alone. Keep any label separate from the structure.")
+    return pair
+
+
+def remote_compare_molecules(
+    structures: list[str], labels: list[str] | None = None, title: str = "",
+) -> RemotePlotPayload:
+    """Compare two molecular structures side by side and highlight differences.
+
+    The common scaffold stays neutral. The search runs on the server for up to
+    one second. A timeout or oversized result is refused. Read-only, no files.
+    Not this tool for: drawing one molecule or a reaction equation.
+
+    Args:
+        structures: Exactly two English/IUPAC names or SMILES, up to 500 characters
+            and 24 explicit atoms each, including explicit hydrogen.
+        labels: Optional pair of display labels, up to 40 characters each.
+        title: Optional heading, up to 120 characters.
+    """
+    if not _COMPARE_SLOT.acquire(blocking=False):
+        raise ToolError("Structure comparison is busy. Please retry shortly.")
+    try:
+        if labels is not None and len(labels) != 2:
+            raise ValueError("Provide one label per structure.")
+        payload, *_ = _comparison_figure(
+            _pair_inputs(structures), _check_texts(labels, "label", 40), _check_text(title, "Title"),
+            resolve_fn=_limited_resolver(_MAX_COMPARE, bound_graph=True), mcs_timeout=1,
+        )
+        payload.svg = remote_budget.compact_svg(payload.svg)
+        return _remote(RemotePlotPayload, payload)
+    finally:
+        _COMPARE_SLOT.release()
+
+
+def remote_generate_mechanism(
+    reaction_type: Literal["sn2", "sn1", "e2", "e1", "addition_hx", "fischer_ester", "ester_hydrolysis_base"],
+    substrates: list[str],
+    current_step: int = 0,
+) -> RemoteMechanismPayload:
+    """Draw the steps of a reaction mechanism with curved arrows for two substrates.
+
+    Built on the server for the supplied pair. Unsupported pairs and oversized
+    drawings are refused. Read-only, no files.
+    Not this tool for: the net reaction equation or an energy profile.
+
+    Args:
+        reaction_type: sn2 or sn1 substitution, e2 or e1 elimination, addition_hx
+            (alkene plus HCl, HBr or HI), fischer_ester (acid plus alcohol) or
+            ester_hydrolysis_base (alkyl ester plus hydroxide).
+        substrates: Exactly two English/IUPAC names or SMILES, at most 500 characters
+            each and 12 heavy atoms in total (12 explicit atoms per structure). For substitution and elimination,
+            give the alkyl halide and its partner.
+        current_step: 0 for the overview or a step number starting at 1.
+    """
+    if not _MECHANISM_SLOT.acquire(blocking=False):
+        raise ToolError("Mechanism drawing is busy. Please retry shortly.")
+    try:
+        return _hosted_steps(reaction_type, _pair_inputs(substrates), current_step)
+    finally:
+        _MECHANISM_SLOT.release()
+
+
+def _hosted_steps(reaction_type, pair, current_step):
+    payload = _mechanism_figure(
+        reaction_type, pair, current_step,
+        resolve_fn=_limited_resolver(_MAX_MECHANISM, [_MAX_MECHANISM], bound_graph=True), hosted=True,
+    )
+    for step in payload.steps:
+        step.svg = remote_budget.compact_svg(step.svg)
+    return _remote(RemoteMechanismPayload, payload)
+
+
+def _hosted_follow_ups(smiles: str, tools) -> list[str]:
+    from chempane.mechanism_substrate import FOLLOW_UP_PARTNERS
+
+    mol = parse_smiles_input(smiles)
+    if mol is None or mol.GetNumHeavyAtoms() >= _MAX_MECHANISM or mol.GetNumAtoms() > _MAX_MECHANISM:
+        return []
+    # Die Schrittzahl allein genügt nicht: selbst bei gleicher Kettenlänge
+    # entscheidet die konkrete Zeichnung, ob beide JSON-Kopien Platz haben.
+    available = []
+    for key in _follow_up_mechanisms(smiles):
+        family, partner, first = FOLLOW_UP_PARTNERS[key]
+        pair = [partner, smiles] if first else [smiles, partner]
+        try:
+            steps = _hosted_steps(family, pair, 0)
+        except ValueError:
+            continue
+        steps.remoteTools = list(tools)
+        if remote_budget.wire_size(steps.model_dump(mode="json", by_alias=True)) < MAX_RESULT_CHARS:
+            available.append(key)
+    return available
 
 
 def remote_generate_reaction(
@@ -1503,6 +1636,8 @@ def _hints(online: bool, title: str) -> ToolAnnotations:
 
 # Name → (Funktion, Titel, ruft resolve() auf einen Namen auf, Panel-Werkzeug).
 _EXTRA_TOOLS = {
+    "compare_molecules": (remote_compare_molecules, "Compare two structures", True, True),
+    "generate_mechanism": (remote_generate_mechanism, "Draw a reaction mechanism", True, True),
     "generate_3d": (remote_generate_3d, "Show a 3D structure", True, True),
     "generate_reaction": (remote_generate_reaction, "Draw a reaction scheme", True, True),
     "generate_energy_profile": (remote_generate_energy_profile, "Draw an energy profile", False, True),
@@ -1586,6 +1721,8 @@ def _molecule_result(fn, tools: tuple[str, ...] | None, cls=None):
             payload = cls(**payload.model_dump())
         if tools is not None:
             payload.remoteTools = list(tools)
+            if isinstance(payload, RemoteMoleculeMechanismsPayload) and payload.viewRequest:
+                payload.followUpMechanisms = _hosted_follow_ups(payload.viewRequest["name_or_smiles"], tools)
         data = payload.model_dump(mode="json", by_alias=True)
         try:
             return remote_budget.to_result(remote_budget.fit_molecule(data, MAX_RESULT_CHARS))
@@ -1599,14 +1736,15 @@ def _molecule_result(fn, tools: tuple[str, ...] | None, cls=None):
 
 _AREA_LINES = (
     (
-        ("generate_molecule", "generate_3d"),
+        ("generate_molecule", "generate_3d", "compare_molecules"),
         "Structures: one compound as a 2D drawing{}.",
-        {"generate_3d": "a rotatable 3D conformer"},
+        {"generate_3d": "a rotatable 3D conformer", "compare_molecules": "a comparison of two structures"},
     ),
     (
-        ("generate_reaction", "generate_energy_profile"),
+        ("generate_reaction", "generate_energy_profile", "generate_mechanism"),
         "Reactions: {}.",
         {
+            "generate_mechanism": "step-by-step mechanisms with curved arrows",
             "generate_reaction": "reaction schemes with an atom balance",
             "generate_energy_profile": "energy profiles against the reaction coordinate",
         },
@@ -1704,6 +1842,25 @@ def _tool_description(fn) -> str:
     return inspect.cleandoc(fn.__doc__ or "") + "\n"
 
 
+# Nur Gegenstücke nennen, die auf diesem Server tatsächlich verfügbar sind.
+_DISTINCTIONS = {
+    "compare_molecules": ("two structures side by side", ("generate_molecule", "generate_reaction")),
+    "generate_mechanism": ("steps with curved arrows", ("generate_reaction", "generate_energy_profile")),
+    "generate_molecule": ("a single compound", ("compare_molecules",)),
+    "generate_reaction": ("the net equation", ("compare_molecules", "generate_mechanism")),
+    "generate_energy_profile": ("an energy diagram", ("generate_mechanism",)),
+}
+
+
+def _active_description(name, fn, active):
+    text = _tool_description(fn)
+    if name in _DISTINCTIONS:
+        for other in _DISTINCTIONS[name][1]:
+            if other in active:
+                text += f"Not this tool for: {_DISTINCTIONS[other][0]} — use {other}.\n"
+    return text
+
+
 def create_remote_server(tools: tuple[str, ...] | None = None, usage: _UsageCounter | None = None) -> MCPServer:
     """Build the read-only remote MCP server: generate_molecule plus the switched-on tools.
 
@@ -1724,7 +1881,8 @@ def create_remote_server(tools: tuple[str, ...] | None = None, usage: _UsageCoun
     )
     tool_fn = _user_facing_errors(remote_generate_molecule)
     if extended:
-        tool_fn = _molecule_result(tool_fn, active, RemoteMoleculeToolsPayload)
+        cls = RemoteMoleculeMechanismsPayload if "generate_mechanism" in active else RemoteMoleculeToolsPayload
+        tool_fn = _molecule_result(tool_fn, active, cls)
     else:
         tool_fn = _molecule_result(tool_fn, None)
     if usage is not None:
@@ -1732,7 +1890,7 @@ def create_remote_server(tools: tuple[str, ...] | None = None, usage: _UsageCoun
     instance.tool(
         name="generate_molecule",
         title="Draw a structure",
-        description=_tool_description(remote_generate_molecule),
+        description=_active_description("generate_molecule", remote_generate_molecule, active),
         structured_output=True,
         meta=_UI_META,
         annotations=ToolAnnotations(
@@ -1749,13 +1907,14 @@ def create_remote_server(tools: tuple[str, ...] | None = None, usage: _UsageCoun
         fn, title, online, panel = _EXTRA_TOOLS[name]
         registered = _user_facing_errors(fn)
         if panel:
-            registered = _panel_result(registered, active, max_chars=MAX_RESULT_CHARS)
+            limit = MAX_RESULT_CHARS - int(name in ("compare_molecules", "generate_mechanism"))
+            registered = _panel_result(registered, active, max_chars=limit)
         if usage is not None:
             registered = _counted(registered, name, usage)
         instance.tool(
             name=name,
             title=title,
-            description=_tool_description(fn),
+            description=_active_description(name, fn, active),
             structured_output=True if panel else None,
             meta=_UI_META if panel else None,
             annotations=_hints(online, title),
@@ -2084,6 +2243,8 @@ alleged infringement.</p>
 # kurze Texte über Beschriftung und Titel hinaus, Zahlen). Fehlt ein Werkzeug, scheitert die Seite
 # laut (KeyError) statt still zu wenig zu nennen.
 _RECEIVES = {
+    "compare_molecules": (True, ("comparison labels",), ()),
+    "generate_mechanism": (True, ("mechanism family",), ("step number",)),
     "generate_molecule": (True, (), ()),
     "generate_3d": (True, (), ()),
     "generate_reaction": (True, ("reaction conditions",), ("stoichiometric coefficients",)),

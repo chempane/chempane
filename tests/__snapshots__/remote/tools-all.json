@@ -12,7 +12,7 @@
       "readOnlyHint": true,
       "title": "Draw a structure"
     },
-    "description": "Draw one compound as an interactive 2D chemical structure with functional groups.\n\nRenders a 2D skeletal formula (or requested projection) on the server with RDKit\nand returns an interactive panel showing the drawing, formula, molar mass and\nhighlighted functional groups. Read-only: writes no files.\n\nInput is an English or IUPAC compound name or a SMILES string; a name in another\nlanguage belongs in `label`.\n\nArgs:\n    name_or_smiles: English/IUPAC compound name or SMILES string (max 500 chars).\n    label: Optional display name below the structure (may be localized).\n    annotate_stereo: True prints CIP stereodescriptors (R/S, E/Z).\n    abbreviate_groups: True contracts common substituents (Ph, OAc, Boc).\n    render_style: \"\", \"compact\", \"presentation\" or \"grayscale\".\n    stereo_variants: True lists stereoisomers (max 3 open centers) as a pick list.\n    view: Optional view (\"all_h\", \"fischer\", \"haworth\", \"chair\").\n",
+    "description": "Draw one compound as an interactive 2D chemical structure with functional groups.\n\nRenders a 2D skeletal formula (or requested projection) on the server with RDKit\nand returns an interactive panel showing the drawing, formula, molar mass and\nhighlighted functional groups. Read-only: writes no files.\n\nInput is an English or IUPAC compound name or a SMILES string; a name in another\nlanguage belongs in `label`.\n\nArgs:\n    name_or_smiles: English/IUPAC compound name or SMILES string (max 500 chars).\n    label: Optional display name below the structure (may be localized).\n    annotate_stereo: True prints CIP stereodescriptors (R/S, E/Z).\n    abbreviate_groups: True contracts common substituents (Ph, OAc, Boc).\n    render_style: \"\", \"compact\", \"presentation\" or \"grayscale\".\n    stereo_variants: True lists stereoisomers (max 3 open centers) as a pick list.\n    view: Optional view (\"all_h\", \"fischer\", \"haworth\", \"chair\").\nNot this tool for: two structures side by side — use compare_molecules.\n",
     "inputSchema": {
       "properties": {
         "abbreviate_groups": {
@@ -336,7 +336,7 @@
           "type": "object"
         }
       },
-      "description": "2D structure for the panel, with the tools this server offers (panel buttons follow them).",
+      "description": "2D structure with supported mechanism follow-ups.",
       "properties": {
         "atoms": {
           "default": [],
@@ -366,6 +366,14 @@
           "default": {},
           "title": "Files",
           "type": "object"
+        },
+        "followUpMechanisms": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Followupmechanisms",
+          "type": "array"
         },
         "foundAs": {
           "default": "",
@@ -499,7 +507,7 @@
           "type": "array"
         }
       },
-      "title": "RemoteMoleculeToolsPayload",
+      "title": "RemoteMoleculeMechanismsPayload",
       "type": "object"
     },
     "title": "Draw a structure"
@@ -737,7 +745,7 @@
       "readOnlyHint": true,
       "title": "Draw a reaction scheme"
     },
-    "description": "Draw a reaction scheme (reactants → products) in the interactive panel.\n\nDraws each species on the server with RDKit, the arrow with conditions above\nand below it, checks the atom and charge balance of the equation as drawn and\ngives the atom economy for the first product.\nRead-only: writes no files.\n\nReactants and products are English or IUPAC names or SMILES strings. At most\n6 species with 60 heavy atoms in total. A drawing too large to display\n(over 110,000 characters) is refused, not shortened.\n\nArgs:\n    reactants: English/IUPAC reactant names or SMILES (max 500 chars each).\n    products: English/IUPAC product names or SMILES (max 500 chars each).\n    conditions: Text above the arrow, e.g. \"H2SO4, 0-5 °C\" (max 200 chars).\n    name: Optional display name (max 120 chars).\n    abbreviate_groups: True draws common substituents as labels (Ph, OAc, tBu).\n    render_style: \"\", \"compact\", \"presentation\" or \"grayscale\".\n    arrow: \"forward\" (→), \"equilibrium\" (⇌) or \"retro\" (⇒).\n    conditions_below: Text under the arrow, e.g. \"reflux, 2 h\" (max 200 chars).\n    coefficients: One whole number per species, reactants then products.\n",
+    "description": "Draw a reaction scheme (reactants → products) in the interactive panel.\n\nDraws each species on the server with RDKit, the arrow with conditions above\nand below it, checks the atom and charge balance of the equation as drawn and\ngives the atom economy for the first product.\nRead-only: writes no files.\n\nReactants and products are English or IUPAC names or SMILES strings. At most\n6 species with 60 heavy atoms in total. A drawing too large to display\n(over 110,000 characters) is refused, not shortened.\n\nArgs:\n    reactants: English/IUPAC reactant names or SMILES (max 500 chars each).\n    products: English/IUPAC product names or SMILES (max 500 chars each).\n    conditions: Text above the arrow, e.g. \"H2SO4, 0-5 °C\" (max 200 chars).\n    name: Optional display name (max 120 chars).\n    abbreviate_groups: True draws common substituents as labels (Ph, OAc, tBu).\n    render_style: \"\", \"compact\", \"presentation\" or \"grayscale\".\n    arrow: \"forward\" (→), \"equilibrium\" (⇌) or \"retro\" (⇒).\n    conditions_below: Text under the arrow, e.g. \"reflux, 2 h\" (max 200 chars).\n    coefficients: One whole number per species, reactants then products.\nNot this tool for: two structures side by side — use compare_molecules.\nNot this tool for: steps with curved arrows — use generate_mechanism.\n",
     "inputSchema": {
       "properties": {
         "abbreviate_groups": {
@@ -1032,7 +1040,7 @@
       "readOnlyHint": true,
       "title": "Draw an energy profile"
     },
-    "description": "Draw a reaction's energy profile: energy against the reaction coordinate.\n\nReactants, transition states (‡) and intermediates joined by a smooth curve,\nwith each step's activation energy and the overall change as labelled arrows;\nnames the rate-determining step. Optionally a catalyzed path next to the\nuncatalyzed one. Drawn on the server; read-only, writes no files.\n\nGive either `energies` (the stationary points in order, reactants first and\nproducts last, maxima and minima alternating; at most 9 points) or a\n`template` for a schematic textbook shape without numbers.\n\nArgs:\n    energies: Relative energy of each stationary point, in order.\n    labels: One name per point (max 40 chars each); default Reactants, TS1, I1, …, Products.\n    template: \"exothermic\", \"endothermic\", \"sn1_e1\", \"sn2_e2\" or \"catalysis\".\n    catalyzed_energies: A catalyzed path with the same first and last value.\n    quantity: \"E\" potential energy, \"H\" enthalpy or \"G\" Gibbs energy.\n    unit: Energy unit of the values (max 40 chars).\n    title: Display name (max 120 chars).\n",
+    "description": "Draw a reaction's energy profile: energy against the reaction coordinate.\n\nReactants, transition states (‡) and intermediates joined by a smooth curve,\nwith each step's activation energy and the overall change as labelled arrows;\nnames the rate-determining step. Optionally a catalyzed path next to the\nuncatalyzed one. Drawn on the server; read-only, writes no files.\n\nGive either `energies` (the stationary points in order, reactants first and\nproducts last, maxima and minima alternating; at most 9 points) or a\n`template` for a schematic textbook shape without numbers.\n\nArgs:\n    energies: Relative energy of each stationary point, in order.\n    labels: One name per point (max 40 chars each); default Reactants, TS1, I1, …, Products.\n    template: \"exothermic\", \"endothermic\", \"sn1_e1\", \"sn2_e2\" or \"catalysis\".\n    catalyzed_energies: A catalyzed path with the same first and last value.\n    quantity: \"E\" potential energy, \"H\" enthalpy or \"G\" Gibbs energy.\n    unit: Energy unit of the values (max 40 chars).\n    title: Display name (max 120 chars).\nNot this tool for: steps with curved arrows — use generate_mechanism.\n",
     "inputSchema": {
       "properties": {
         "catalyzed_energies": {
@@ -6227,5 +6235,266 @@
       "type": "object"
     },
     "title": "Analyze quantitative lab measurements"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "Compare two structures"
+    },
+    "description": "Compare two molecular structures side by side and highlight differences.\n\nThe common scaffold stays neutral. The search runs on the server for up to\none second. A timeout or oversized result is refused. Read-only, no files.\nNot this tool for: drawing one molecule or a reaction equation.\n\nArgs:\n    structures: Exactly two English/IUPAC names or SMILES, up to 500 characters\n        and 24 explicit atoms each, including explicit hydrogen.\n    labels: Optional pair of display labels, up to 40 characters each.\n    title: Optional heading, up to 120 characters.\nNot this tool for: a single compound — use generate_molecule.\nNot this tool for: the net equation — use generate_reaction.\n",
+    "inputSchema": {
+      "properties": {
+        "labels": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Labels"
+        },
+        "structures": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Structures",
+          "type": "array"
+        },
+        "title": {
+          "default": "",
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "structures"
+      ],
+      "title": "remote_compare_moleculesArguments",
+      "type": "object"
+    },
+    "name": "compare_molecules",
+    "outputSchema": {
+      "description": "Rendered diagram from the hosted server (no files).",
+      "properties": {
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Files",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "notes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "subtitle": {
+          "default": "",
+          "title": "Subtitle",
+          "type": "string"
+        },
+        "svg": {
+          "default": "",
+          "title": "Svg",
+          "type": "string"
+        },
+        "type": {
+          "default": "plot",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "RemotePlotPayload",
+      "type": "object"
+    },
+    "title": "Compare two structures"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "Draw a reaction mechanism"
+    },
+    "description": "Draw the steps of a reaction mechanism with curved arrows for two substrates.\n\nBuilt on the server for the supplied pair. Unsupported pairs and oversized\ndrawings are refused. Read-only, no files.\nNot this tool for: the net reaction equation or an energy profile.\n\nArgs:\n    reaction_type: sn2 or sn1 substitution, e2 or e1 elimination, addition_hx\n        (alkene plus HCl, HBr or HI), fischer_ester (acid plus alcohol) or\n        ester_hydrolysis_base (alkyl ester plus hydroxide).\n    substrates: Exactly two English/IUPAC names or SMILES, at most 500 characters\n        each and 12 heavy atoms in total (12 explicit atoms per structure). For substitution and elimination,\n        give the alkyl halide and its partner.\n    current_step: 0 for the overview or a step number starting at 1.\nNot this tool for: the net equation — use generate_reaction.\nNot this tool for: an energy diagram — use generate_energy_profile.\n",
+    "inputSchema": {
+      "properties": {
+        "current_step": {
+          "default": 0,
+          "title": "Current Step",
+          "type": "integer"
+        },
+        "reaction_type": {
+          "enum": [
+            "sn2",
+            "sn1",
+            "e2",
+            "e1",
+            "addition_hx",
+            "fischer_ester",
+            "ester_hydrolysis_base"
+          ],
+          "title": "Reaction Type",
+          "type": "string"
+        },
+        "substrates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Substrates",
+          "type": "array"
+        }
+      },
+      "required": [
+        "reaction_type",
+        "substrates"
+      ],
+      "title": "remote_generate_mechanismArguments",
+      "type": "object"
+    },
+    "name": "generate_mechanism",
+    "outputSchema": {
+      "$defs": {
+        "MechanismStepPayload": {
+          "properties": {
+            "is_transition_state": {
+              "default": false,
+              "title": "Is Transition State",
+              "type": "boolean"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "svg": {
+              "title": "Svg",
+              "type": "string"
+            }
+          },
+          "required": [
+            "svg",
+            "label"
+          ],
+          "title": "MechanismStepPayload",
+          "type": "object"
+        }
+      },
+      "description": "Complete mechanism in one hosted panel.",
+      "properties": {
+        "current_step": {
+          "default": 0,
+          "title": "Current Step",
+          "type": "integer"
+        },
+        "fallback_reason": {
+          "default": "",
+          "title": "Fallback Reason",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "notes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "reaction_type": {
+          "title": "Reaction Type",
+          "type": "string"
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "reversible": {
+          "default": false,
+          "title": "Reversible",
+          "type": "boolean"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/MechanismStepPayload"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
+        "substrates_drawn": {
+          "default": false,
+          "title": "Substrates Drawn",
+          "type": "boolean"
+        },
+        "type": {
+          "default": "mechanism",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "reaction_type",
+        "steps"
+      ],
+      "title": "RemoteMechanismPayload",
+      "type": "object"
+    },
+    "title": "Draw a reaction mechanism"
   }
 ]

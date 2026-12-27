@@ -24,7 +24,7 @@ function ref({ name, smiles }) {
 // Bindungen noch Stereochemie; die frühere Schätzung aus Atomabständen bot
 // Dichlormethan, Bernsteinsäure, Lactone, umlagernde Kationen und Gemische an, die
 // der Server ablehnt (11.12.2026, tests/test_mechanism_follow_ups.py). Fehlt die
-// Liste (Datenblatt, gehostet, älteres Payload), gibt es keinen Mechanismus-Knopf.
+// Liste (Datenblatt, älteres Payload), gibt es keinen Mechanismus-Knopf.
 // Reihenfolge = welcher Knopf vorn steht; E2 kommt zusätzlich als eigener Knopf.
 // E1 bekommt keinen: für tertiäre Halogenide steht SN1 da, beide über dasselbe Kation.
 const MAIN_MECHANISMS = [
@@ -162,7 +162,11 @@ export function reactionFollowUps(data) {
   const equation = `${left.join(" + ")} → ${right.join(" + ")}`;
   const actions = [];
   const mech = canUseTool(data, "generate_mechanism") ? mechanismFromReactionName(data.name) : null;
-  if (mech && left.length) {
+  // Gehostet reichen Titel wie „SN2“ allein nicht. Der Server muss die
+  // Familie für genau dieses Substratpaar freigeben.
+  const allowed = !data.remote || (left.length === 2 && Array.isArray(data.followUpMechanisms)
+    && data.followUpMechanisms.includes(mech?.type));
+  if (mech && left.length && allowed) {
     actions.push({ id: "mechanism", label: "Show the mechanism",
       text: `Show me the ${mech.label} mechanism for ${left.join(" and ")}, step by step.` });
   }
@@ -213,7 +217,7 @@ const ENERGY_SHAPE = {
 
 // --- Laborgrafiken und Protein -----------------------------------------------------
 
-// compare_molecules nimmt 2–4 Strukturen (server.py): mehr bietet der Knopf nicht an.
+// compare_molecules nimmt lokal 2–4 Strukturen, gehostet genau zwei.
 const COMPARE_MIN = 2;
 const COMPARE_MAX = 4;
 
@@ -223,12 +227,13 @@ function joinNames(names) {
 }
 
 /** Batch-Übersicht (Etappe 2): eine Zeile für alle Stoffe statt einer je Karte. */
-export function batchFollowUps(molecules) {
+export function batchFollowUps(molecules, data = {}) {
   const names = (molecules || []).map((m) => ref({ name: m?.name, smiles: m?.smiles ?? m?.properties?.smiles }));
   if (names.length === 0) return [];
   const all = joinNames(names);
   const actions = [];
-  if (names.length >= COMPARE_MIN && names.length <= COMPARE_MAX) {
+  const max = data.remote ? 2 : COMPARE_MAX;
+  if (canUseTool(data, "compare_molecules") && names.length >= COMPARE_MIN && names.length <= max) {
     actions.push({ id: "compare", label: "Compare these compounds",
       text: `Compare ${all}: draw them side by side and explain the structural differences.` });
   }

@@ -610,7 +610,7 @@ _MCS_LAST: list = []  # [Schlüssel, Ergebnis] des letzten Vergleichs
 
 
 def _mcs_diff_highlights(
-    mols: list[Chem.Mol],
+    mols: list[Chem.Mol], *, mcs_timeout: int | None = None,
 ) -> tuple[list[list[int]], list[list[int]]]:
     """Atome/Bindungen je Molekül, die NICHT zum gemeinsamen Gerüst gehören.
 
@@ -621,12 +621,14 @@ def _mcs_diff_highlights(
 
     # SVG und PNG eines Vergleichs fragen direkt nacheinander dasselbe: die
     # Suche (Timeout 10 s) nur einmal bezahlen. Ein Eintrag reicht dafür.
-    key = tuple(m.ToBinary() for m in mols)
+    key = tuple(m.ToBinary() for m in mols) if mcs_timeout is None else None
     last = tuple(_MCS_LAST)  # einmal lesen: Tools laufen in Worker-Threads
-    if len(last) == 2 and last[0] == key:
+    if key is not None and len(last) == 2 and last[0] == key:
         return last[1]
 
-    mcs = rdFMCS.FindMCS(mols, timeout=10)
+    mcs = rdFMCS.FindMCS(mols, timeout=mcs_timeout or 10)
+    if mcs_timeout is not None and mcs.canceled:
+        raise ValueError("The common scaffold search timed out. Try two simpler structures.")
     query = Chem.MolFromSmarts(mcs.smartsString) if mcs.smartsString else None
 
     atom_highlights: list[list[int]] = []
@@ -643,11 +645,12 @@ def _mcs_diff_highlights(
                 if b.GetBeginAtomIdx() not in match or b.GetEndAtomIdx() not in match
             ]
         )
-    _MCS_LAST[:] = [key, (atom_highlights, bond_highlights)]
+    if key is not None:
+        _MCS_LAST[:] = [key, (atom_highlights, bond_highlights)]
     return atom_highlights, bond_highlights
 
 
-def _comparison_highlights(mols: list[Chem.Mol]) -> tuple[list[list[int]], list[list[int]]]:
+def _comparison_highlights(mols: list[Chem.Mol], *, mcs_timeout=None) -> tuple[list[list[int]], list[list[int]]]:
     """Differenz-Hervorhebung des Vergleichs, ohne gemeinsames Metall.
 
     Ein Metall als eigenes Fragment (PubChem-Häm) liegt nie im MCS und würde
@@ -658,7 +661,7 @@ def _comparison_highlights(mols: list[Chem.Mol]) -> tuple[list[list[int]], list[
     """
     from chempane.generator import _is_metal
 
-    atom_hl, bond_hl = _mcs_diff_highlights(mols)
+    atom_hl, bond_hl = _mcs_diff_highlights(mols, mcs_timeout=mcs_timeout)
     shared = set.intersection(
         *({a.GetAtomicNum() for a in m.GetAtoms() if _is_metal(a)} for m in mols)
     ) if mols else set()
@@ -670,8 +673,8 @@ def _comparison_highlights(mols: list[Chem.Mol]) -> tuple[list[list[int]], list[
     ], bond_hl
 
 
-def _draw_comparison(drawer, mols, labels) -> None:
-    atom_hl, bond_hl = _comparison_highlights(mols)
+def _draw_comparison(drawer, mols, labels, highlights=None) -> None:
+    atom_hl, bond_hl = highlights or _comparison_highlights(mols)
     drawer.drawOptions().bondLineWidth = BOND_LINE_WIDTH
     # Metall-Tetrapyrrole: Atome bleiben gleich, die Metallbindungen hängen
     # hinten an — die Indizes der Hervorhebung bleiben gültig.
@@ -703,19 +706,21 @@ def render_comparison_svg(
     mols: list[Chem.Mol],
     labels: list[str] | None = None,
     panel: tuple[int, int] = CMP_PANEL,
+    *, mcs_timeout: int | None = None,
 ) -> str:
+    highlights = _comparison_highlights(mols, mcs_timeout=mcs_timeout)
     drawer = rdMolDraw2D.MolDraw2DSVG(panel[0] * len(mols), panel[1], *panel)
-    _draw_comparison(drawer, mols, _rdkit_labels(labels))
+    _draw_comparison(drawer, mols, _rdkit_labels(labels), highlights)
     svg = drawer.GetDrawingText()
     if all(label.isascii() for label in labels or []):
         return svg
-    slots = _comparison_legend_slots(mols, panel)
+    slots = _comparison_legend_slots(mols, panel, highlights)
     return _overlay_svg_legends(svg, labels, slots)
 
 
-def _comparison_legend_slots(mols, panel):
+def _comparison_legend_slots(mols, panel, highlights=None):
     return _legend_slots(
-        lambda probe, legends: _draw_comparison(probe, mols, legends),
+        lambda probe, legends: _draw_comparison(probe, mols, legends, highlights),
         (panel[0] * len(mols), panel[1]),
         panel,
         len(mols),

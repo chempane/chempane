@@ -51,6 +51,16 @@ STARTER_PROMPTS = (
         "Plot the species distribution of phosphoric acid (pKa 2.15, 7.20, 12.35) over pH "
         "with generate_species_distribution.",
     ),
+    (
+        "compare_alcohols", "compare_molecules", "Compare two alcohols",
+        "Highlight the differences between ethanol and propan-1-ol.",
+        "Compare ethanol and propan-1-ol with compare_molecules.",
+    ),
+    (
+        "show_sn2", "generate_mechanism", "Show an SN2 mechanism",
+        "Show the steps of hydroxide reacting with bromoethane.",
+        "Show the SN2 mechanism of bromoethane (CCBr) and hydroxide ([OH-]) with generate_mechanism.",
+    ),
 )
 
 

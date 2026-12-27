@@ -102,7 +102,7 @@ export default function BatchView({ data }) {
         })}
       </ul>
       <BatchFailedList failed={failed} />
-      <ContinueRow actions={batchFollowUps(molecules)} flush={flush} />
+      <ContinueRow actions={batchFollowUps(molecules, data)} flush={flush} />
       {/* Ein Ordner statt n×2 Pfaden: die Dateien eines Stapels liegen zusammen.
           Jeder Einzelpfad steht im Fuß seiner Detailansicht. */}
       <PanelFoot files={folders} folder={folders[0]?.path} />

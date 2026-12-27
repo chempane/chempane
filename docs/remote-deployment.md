@@ -98,18 +98,23 @@ Empty or unset: the server is exactly the one-tool server above (frozen in
 `generate_molecule` is always included; an unknown name stops the server at startup. The list is
 set in `fly.toml` for the public server (the rollout list below); for your own deployment setting it is a deliberate operator step.
 
-Rollout list in this checkout (verify the live deployment separately): all 17 tools, frozen in
-`tests/__snapshots__/remote/tools-all.json`. Without its last entry, `generate_3d`, it is the fallback
+Rollout list in this checkout (verify the live deployment separately): 17 tools, frozen in
+`tests/__snapshots__/remote/tools-live.json`. Without its last entry, `generate_3d`, it is the fallback
 list of 16 tools, frozen in `tests/__snapshots__/remote/tools-ohne-3d.json`:
 
 ```text
 generate_molecule,generate_reaction,generate_energy_profile,generate_titration_curve,generate_species_distribution,predict_spectrum,calculate_ph,generate_spectrum,generate_tlc,generate_calibration_curve,generate_pk_curve,generate_dose_response,calculate_solution,calculate_content,calculate_pharmacokinetics,calculate_lab,generate_3d
 ```
 
+The `all` setting also enables `compare_molecules` and `generate_mechanism` (19 tools,
+`tests/__snapshots__/remote/tools-all.json`). Each can also be added separately.
+
 | Tool | Limits per call (on top of the 500/120-character input limits) |
 |---|---|
 | `generate_molecule` | 200 heavy atoms; one result of at most 110,000 characters in both modes, see [Result size](#result-size-of-generate_molecule) |
 | `generate_3d` | 80 heavy atoms; embedding stops after 10 s plus a 5 s fallback |
+| `compare_molecules` | Exactly two structures, at most 24 explicit atoms each, two optional labels of up to 40 characters each, title 120. Common scaffold search timeout 1 s |
+| `generate_mechanism` | Exactly two substrates, at most 12 heavy atoms total and 12 explicit atoms per structure. Step 0 shows the overview |
 | `generate_reaction` | 6 species, 60 heavy atoms in total, conditions 200 characters each, no file formats |
 | `generate_energy_profile` | 9 points (also for the catalyzed path), labels and unit 40 characters, title 120 |
 | `generate_titration_curve` | 6 pKa values, indicator name 40 characters; number ranges as locally |
@@ -138,7 +143,7 @@ What changes with the switch:
 - Export PNG copies to the clipboard; if the host blocks it, the panel asks the host for a download
   (`ui/download-file`, only when the host reports the `downloadFile` capability). Without either it
   reports an error: the sandboxed panel cannot download a file on its own.
-- `generate_3d`, `generate_reaction` and `predict_spectrum` accept compound names and resolve them
+- `generate_3d`, `generate_reaction`, `compare_molecules`, `generate_mechanism` and `predict_spectrum` resolve names
   like `generate_molecule` (same recipients, see below); the other tools take numbers, short texts
   (labels, titles, conditions) and, for `calculate_solution`, chemical formulas, which are read on
   the server and sent nowhere. `tests/test_smiles_privacy.py` checks every hosted tool.
@@ -147,21 +152,27 @@ What changes with the switch:
   the active tools only.
 - The privacy page (`/privacy`) lists what the active tools receive (numbers, labels, conditions,
   formulas) and that these stay on the server; without the switch its text is unchanged.
-- `compare_molecules` and `generate_mechanism` are not offered: everyday cases measured
-  130,000–200,000 characters (two opioids side by side; a textbook esterification), above what the
-  panel shows in one piece.
+- The server accepts one comparison and one mechanism request at a time per process.
+  Further calls to a busy tool return a retry message immediately. The comparison skips
+  the local scaffold cache. A canceled search returns an error. Mechanisms use the seven
+  local families, keep the supplied titles without looking up structure identifiers and
+  refuse unsupported pairs or failed drawings. Both tools compact SVG and require the
+  full response to fit below 110,000 characters. Mechanism follow-ups on structures
+  check the actual partner and drawing size before offering a button.
 
-A new hosted tool needs its own description in `chempane/remote.py` (through `_tool_description`,
-no reference to local files or to other tools by name), per-call limits whose largest case stays
-under 110,000 characters, a payload builder in `chempane/server.py` that writes no files, an entry
-in `_RECEIVES` for the privacy page, a case in `tests/test_smiles_privacy.py`, and re-blessed `all`
-and fallback snapshots (`UPDATE_REMOTESNAP_ALL=1 uv run pytest tests/test_remote_tools.py`).
+A new hosted tool needs its own description in `chempane/remote.py` (references to other
+tools are added only when active), per-call limits, a file-free builder in `chempane/server.py`,
+an entry in `_RECEIVES` for the privacy page and a case in `tests/test_smiles_privacy.py`.
+Review the `all` snapshot diff before updating it with
+`UPDATE_REMOTESNAP_ALL=1 uv run pytest tests/test_remote_tools.py -k mit_allen_werkzeugen_ist_eingefroren`.
+The rollout and fallback snapshots remain separate.
 
 ## Starter prompts
 
 The server lists MCP prompts as one-click examples, each a fixed user message that names one panel tool:
 `draw_caffeine` (`generate_molecule`), `plot_acetic_acid_titration` (`generate_titration_curve`),
 `draw_esterification` (`generate_reaction`) and `plot_phosphoric_acid_species` (`generate_species_distribution`).
+The two optional examples are `compare_alcohols` (`compare_molecules`) and `show_sn2` (`generate_mechanism`).
 A prompt is listed only when its tool is active, so without `CHEMPANE_REMOTE_TOOLS` only `draw_caffeine` remains.
 Prompts take no arguments: `prompts/get` carries no user input, and the privacy page stays complete.
 
@@ -228,7 +239,7 @@ with charges and isotope labels.
 ```bash
 uv run pytest tests/test_remote_server.py tests/test_remote_freeze.py tests/test_remote_tools.py
 npm --prefix chempane/ui run test:remote        # without the switch
-npm --prefix chempane/ui run test:remote:tools  # `all` and the fallback list without 3D, every tool once in the panel
+npm --prefix chempane/ui run test:remote:tools  # `all`, rollout and fallback without 3D, every tool once in the panel
 ```
 
 ## Monitoring
