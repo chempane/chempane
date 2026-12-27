@@ -1975,7 +1975,8 @@ _WRAPPERS = " \t\n\r`'\".,;“”‘’"
 
 
 NOTATION_HINTS = {
-    "wrapped SMILES": "Enter the SMILES alone without quotes, a prefix or trailing punctuation.",
+    "wrapped SMILES": "Enter the SMILES alone without quotes, a prefix or trailing punctuation. "
+    "If you meant an abbreviation, use the full compound name (for example, carbon monoxide).",
     "incomplete InChI": "Enter a complete standard InChI starting with InChI=1S/ on its own.",
     "mixed SMILES": "This may be a structure with a label. Enter the structure alone and put "
     "the display text in label if available. For a compound name, spell it out in full.",

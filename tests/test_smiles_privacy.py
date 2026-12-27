@@ -836,3 +836,11 @@ def test_smiles_huellen_bleiben_lokal(abfang, gehostet, text):
         except ToolError:
             pass
         assert not abfang.aufrufe and not abfang.sockets, name
+
+
+@pytest.mark.parametrize("text", ["CO.", "I.", "'NO'"])
+def test_wrapped_abbreviation_suggests_full_name(text):
+    from chempane import resolver
+
+    with pytest.raises(ValueError, match="full compound name"):
+        resolver.resolve(text)

@@ -13,7 +13,12 @@ druckfertig fürs Protokoll.
 
 from __future__ import annotations
 
+import json
 import re
+import subprocess
+import sys
+import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -653,6 +658,9 @@ def _complete_scaffold(mols):
 
     if extra and multiple(small) == multiple(large):
         return None
+    # Bei gleich großen Graphen muss eine Bijektion alle Knotengrade erhalten.
+    if not extra and sorted(a.GetDegree() for a in small.GetAtoms()) != sorted(a.GetDegree() for a in large.GetAtoms()):
+        return None
     hits = _topology(large).GetSubstructMatches(_topology(small), uniquify=False, maxMatches=16)
     if not hits:
         return None
@@ -662,16 +670,13 @@ def _complete_scaffold(mols):
     return [indices, best] if mols[0] is small else [best, indices]
 
 
-def _comparison_matches(mols, mcs_timeout):
-    """Eine Zuordnung für Ausrichtung und Markierung, auch bei Symmetrie."""
-    from rdkit.Chem import rdFMCS
+_TIMEOUT = "The common scaffold search timed out. Try two simpler structures."
+_SEARCH_LOCK = threading.Lock()
+_SEARCH_PROCESS: subprocess.Popen | None = None
 
-    # SVG und PNG eines Vergleichs fragen direkt nacheinander dasselbe: die
-    # Suche (Timeout 10 s) nur einmal bezahlen. Ein Eintrag reicht dafür.
-    key = tuple(m.ToBinary() for m in mols) if mcs_timeout is None else None
-    last = tuple(_MCS_LAST)  # einmal lesen: Tools laufen in Worker-Threads
-    if key is not None and len(last) == 2 and last[0] == key:
-        return last[1]
+
+def _search(mols, mcs_timeout):
+    from rdkit.Chem import rdFMCS
 
     matches = _complete_scaffold(mols)
     if matches is None:
@@ -681,10 +686,92 @@ def _comparison_matches(mols, mcs_timeout):
         if len(mols) == 2 and all(m.GetRingInfo().NumRings() for m in mols):
             options["ringMatchesRingOnly"] = True
         mcs = rdFMCS.FindMCS(mols, timeout=mcs_timeout or 10, **options)
-        if mcs_timeout is not None and mcs.canceled:
-            raise ValueError("The common scaffold search timed out. Try two simpler structures.")
+        if mcs.canceled:
+            raise ValueError(_TIMEOUT)
         query = Chem.MolFromSmarts(mcs.smartsString) if mcs.smartsString else None
         matches = [m.GetSubstructMatch(query) if query is not None else () for m in mols]
+    return matches
+
+
+def _search_loop():
+    """Private pipe, one request per line. EOF ends the worker with its parent."""
+    for line in sys.stdin.buffer:
+        timeout, data = json.loads(line)
+        try:
+            result = _search([Chem.Mol(bytes.fromhex(item)) for item in data], timeout)
+        except ValueError:
+            result = None
+        print(json.dumps(result), flush=True)
+
+
+def _bounded_search(mols, timeout):
+    # RDKit begrenzt nur FindMCS. Sowohl die Vorsuche als auch das Auslesen
+    # des Treffers können im nativen Code hängen. Ein Thread wäre nicht stoppbar.
+    global _SEARCH_PROCESS
+    deadline = time.monotonic() + timeout
+    if not _SEARCH_LOCK.acquire(timeout=timeout):
+        raise ValueError(_TIMEOUT)
+    try:
+        if _SEARCH_PROCESS is None or _SEARCH_PROCESS.poll() is not None:
+            _SEARCH_PROCESS = subprocess.Popen(
+                [sys.executable, "-c", "from chempane.image_export import _search_loop; _search_loop()"],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            )
+        proc = _SEARCH_PROCESS
+        request = json.dumps([timeout, [m.ToBinary().hex() for m in mols]])
+        timer = threading.Timer(deadline - time.monotonic(), proc.kill)
+        timer.start()
+        try:
+            proc.stdin.write(request.encode() + b"\n")
+            proc.stdin.flush()
+            line = proc.stdout.readline()
+        except BrokenPipeError:
+            line = b""
+        finally:
+            timer.cancel()
+            timer.join()
+        if not line or time.monotonic() >= deadline:
+            proc.kill()
+            proc.wait()
+            _SEARCH_PROCESS = None
+            raise ValueError(_TIMEOUT)
+        result = json.loads(line)
+        if result is None:
+            raise ValueError(_TIMEOUT)
+        return [tuple(match) for match in result]
+    finally:
+        _SEARCH_LOCK.release()
+
+
+def _simple_graph(mol):
+    # Kleine Bäume und unverzweigte Ketten mit höchstens einem endständigen
+    # Ring haben nur wenige Pfade. Hier lohnt der Prozesswechsel nicht.
+    if mol.GetNumAtoms() > 60 or len(Chem.GetMolFrags(mol)) != 1:
+        return False
+    rings = mol.GetRingInfo().AtomRings()
+    if len(rings) > 1 or (rings and len(rings[0]) > 6):
+        return False
+    if not rings and mol.GetNumAtoms() <= 8:
+        return True
+    branches = [a for a in mol.GetAtoms() if a.GetDegree() > 2]
+    return not branches or (
+        len(branches) == 1 and branches[0].IsInRing() and branches[0].GetDegree() == 3
+    )
+
+
+def _comparison_matches(mols, mcs_timeout):
+    """Eine Zuordnung für Ausrichtung und Markierung, auch bei Symmetrie."""
+    # SVG und PNG eines Vergleichs fragen direkt nacheinander dasselbe: die
+    # Suche (Timeout 10 s) nur einmal bezahlen. Ein Eintrag reicht dafür.
+    key = tuple(m.ToBinary() for m in mols) if mcs_timeout is None else None
+    last = tuple(_MCS_LAST)  # einmal lesen: Tools laufen in Worker-Threads
+    if key is not None and len(last) == 2 and last[0] == key:
+        return last[1]
+
+    if len(mols) == 2 and all(_simple_graph(m) for m in mols):
+        matches = _search(mols, mcs_timeout)
+    else:
+        matches = _bounded_search(mols, mcs_timeout or 10)
     if key is not None:
         _MCS_LAST[:] = [key, matches]
     return matches

@@ -142,3 +142,50 @@ def test_comparison_explains_highlight_limit():
 
     payload, *_ = _comparison_figure(["C[C@H](F)Cl", "C[C@@H](F)Cl"], None, "")
     assert "stereochemistry not highlighted" in payload.subtitle
+
+
+@pytest.mark.parametrize("n", [4, 5])
+def test_verzweigte_gerueste_haben_eine_harte_frist(n):
+    import subprocess
+    import sys
+
+    # Auch ein blockierter nativer Aufruf darf den Testlauf nicht festhalten.
+    code = """
+import sys
+import time
+from rdkit import Chem
+from chempane import image_export as ie
+
+prefix = "CC(C)(C)" + "C(C(C)(C)C)(C(C)(C)C)" * int(sys.argv[1])
+mols = [Chem.MolFromSmiles(prefix + tail) for tail in ("C=CC(C)(C)C", "CC(C)C(C)C")]
+for search in (lambda: ie._complete_scaffold(mols), lambda: ie._comparison_matches(mols, 1)):
+    start = time.monotonic()
+    try:
+        search()
+    except ValueError as exc:
+        assert "timed out" in str(exc)
+    assert time.monotonic() - start < 1.25
+"""
+    subprocess.run([sys.executable, "-c", code, str(n)], check=True, timeout=5)
+
+
+def test_native_suche_wird_beendet_und_naechster_vergleich_gelingt(monkeypatch):
+    import subprocess
+    import sys
+
+    from chempane import image_export as ie
+
+    mols = [Chem.MolFromSmiles(s) for s in ("C1CC2CCC1C2", "C1CCCC2CCC12")]
+    with subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(20)"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    ) as blocked:
+        try:
+            monkeypatch.setattr(ie, "_SEARCH_PROCESS", blocked)
+            with pytest.raises(ValueError, match="timed out"):
+                ie._comparison_matches(mols, 0.1)
+            assert blocked.poll() is not None
+        finally:
+            blocked.kill()
+    monkeypatch.undo()
+    assert all(ie._comparison_matches(mols, 1))
