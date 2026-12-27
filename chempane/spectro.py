@@ -543,7 +543,7 @@ for _kind, _pattern, _detail, _low, _high in _CONJUGATED:
 # Pretsch §7.11.1 S. 310, vgl. Salicylaldehyd 1645/1670 (9875, CCl₄).
 # Ketone: 2-Hydroxyacetophenon 1646 (9868, CCl₄), 4-Aminoacetophenon
 # 1650/1653 (6190 fest, 5259 CHCl₃), 4-Methoxyacetophenon 1681 (8647, CCl₄).
-# Ester: Benzocain 1678,41 (doi:10.3390/polym18091082 Abb. 7), 1686
+# Ester: Benzocain 1678,41 (doi:10.3390/polym18091082 Tab. 4), 1686
 # (5151, KBr), 1708/1711 (1491/7393, CCl₄). Methylparaben 1682–1690
 # (vier Kristallformen, doi:10.1021/cg301639r Tab. 3).
 # Nur neutrale Phenol-, Alkoxy- und Aminogruppen, keine Acyl- oder
