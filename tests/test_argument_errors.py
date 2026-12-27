@@ -83,3 +83,66 @@ def test_http_body_of_an_argument_error_stays_small():
     assert result["isError"] is True
     assert len(antwort.text) < MAX_ERROR_CHARS + 500
     assert "1200 validation errors" in result["content"][0]["text"]
+
+
+@pytest.mark.parametrize("arguments, expected", [
+    ({"method": "density", "mass_g": 2}, ["volume_ml", "number", "1"]),
+    ({"method": "PRIVATE_VALUE"}, ["analysis.method", "density", "direct_titration"]),
+    ({}, ["analysis.method", "density", "direct_titration"]),
+])
+def test_actionable_lab_fields(server, arguments, expected):
+    text = _error(server, arguments)
+    assert "Example" in text
+    assert all(part in text for part in expected)
+    assert "PRIVATE_VALUE" not in text and "pydantic" not in text
+
+
+@pytest.mark.parametrize("server_factory", [lambda: create_server("mvp"), lambda: create_remote_server(("all",))])
+def test_missing_and_enum_errors_show_a_safe_example(server_factory):
+    instance = server_factory()
+    for name, args, expected in [
+        ("generate_molecule", {}, ["name_or_smiles", "CCO"]),
+        ("generate_mechanism", {"reaction_type": "PRIVATE_VALUE", "substrates": []}, ["reaction_type", "sn2", "e2"]),
+    ]:
+        with pytest.raises(ToolError) as caught:
+            asyncio.run(instance.call_tool(name, args))
+        text = str(caught.value)
+        assert all(part in text for part in expected)
+        assert "Example" in text and "PRIVATE_VALUE" not in text and "pydantic" not in text
+
+
+def test_http_validation_does_not_log_values(caplog):
+    import logging
+
+    from starlette.testclient import TestClient
+
+    from chempane import remote
+
+    caplog.set_level(logging.INFO)
+    with TestClient(remote.create_remote_app(remote.RemoteConfig(tools=remote.REMOTE_TOOL_NAMES))) as client:
+        response = client.post(
+            "/mcp", headers={"Accept": "application/json, text/event-stream"},
+            json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                  "params": {"name": "calculate_lab", "arguments": {"analysis": {"method": "PRIVATE_VALUE"}}}},
+        )
+    assert "PRIVATE_VALUE" not in caplog.text
+    assert "PRIVATE_VALUE" not in response.text
+    assert "Example" in response.text
+
+
+def test_required_structured_values_have_usable_examples():
+    server = create_remote_server(("all",))
+    for name, parts in [
+        ("calculate_lab", ['"method": "density"', '"mass_g"', '"volume_ml"']),
+        ("generate_spectrum", ['"ir"', '[{"position":']),
+        ("compare_molecules", ['["CCO", "CCN"]']),
+    ]:
+        with pytest.raises(ToolError) as caught:
+            asyncio.run(server.call_tool(name, {}))
+        assert all(part in str(caught.value) for part in parts), str(caught.value)
+
+
+def test_variant_label_is_not_a_json_key(server):
+    text = _error(server, {"method": "density", "mass_g": 2})
+    assert "analysis.volume_ml" in text
+    assert "analysis.density.volume_ml" not in text

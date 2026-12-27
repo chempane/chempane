@@ -845,3 +845,23 @@ def test_remote_serverfehler_traegt_sicherheitskoepfe():
     assert antwort.headers["strict-transport-security"] == "max-age=31536000"
     assert antwort.headers["x-content-type-options"] == "nosniff"
     assert "absichtlich" not in antwort.text
+
+
+def test_stateless_get_is_rejected_without_opening_a_stream():
+    import asyncio
+
+    import httpx2 as httpx
+
+    from chempane.remote import RemoteConfig, create_remote_app
+
+    async def probe():
+        app = create_remote_app(RemoteConfig(path="/custom"))
+        async with app.router.lifespan_context(app):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as c:
+                response = await asyncio.wait_for(c.get("/custom", headers={"Accept": "text/event-stream"}), 2)
+                assert response.status_code == 405 and response.headers["allow"] == "POST"
+                assert (await c.get("/custom", headers={"Origin": "https://invalid.example"})).status_code == 403
+                assert (await c.get("/custom", headers={"Host": "invalid.example"})).status_code == 421
+                assert (await c.get("/healthz")).status_code == 200
+
+    asyncio.run(probe())

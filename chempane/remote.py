@@ -32,7 +32,10 @@ from typing import Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp.server.transport_security import TransportSecuritySettings
+from mcp.server.transport_security import (
+    TransportSecurityMiddleware,
+    TransportSecuritySettings,
+)
 from mcp.types import CallToolResult, Icon, TextContent, ToolAnnotations
 from starlette.applications import Starlette
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -2476,6 +2479,8 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
     semaphore = asyncio.Semaphore(cfg.max_concurrent)
     waiting = [0]
 
+    transport_guard = TransportSecurityMiddleware(security)
+
     async def pilot_guards(request: Request, call_next):
         path = request.url.path
         if (
@@ -2511,6 +2516,13 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
                 status_code=429,
                 headers={"Retry-After": str(retry_after)},
             )
+        # Zustandslos, ohne eigenständigen Ereignisstrom. Wie beim SDK
+        # zuerst Host und Origin prüfen, dann den GET ohne Rechenplatz beenden.
+        if path == cfg.path and request.method == "GET":
+            denied = await transport_guard.validate_request(request)
+            if denied is not None:
+                return denied
+            return Response(status_code=405, headers={"Allow": "POST"})
         if request.method == "POST":
             # Erst den ganzen Body lesen, dann einen Rechenplatz nehmen: ein Client, der den Body
             # zurückhält, darf keinen der wenigen Plätze blockieren. Eigene Größengrenze, weil der
