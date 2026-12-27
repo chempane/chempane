@@ -500,10 +500,8 @@ for _smarts, _group, _low, _high, _intensity, _hint in [
 # Arylrest. Bei ihnen bleibt deshalb das vorhandene Amid-I-Fenster bestehen.
 _CONJUGATED = [
     ("aldehyde", "C(=O)-C=C-c", "aryl enal", 1660, 1695),
-    ("carboxylic acid", "C(=O)-c1c([OX2H])cccc1", "possible internal H bond", 1650, 1670),
     ("carboxylic acid", "C(=O)-c", "aryl", 1680, 1700),
     ("carboxylic acid", "C(=O)-C=C", "α,β-unsaturated", 1690, 1715),
-    ("ester", "C(=O)-c1c([OX2H])cccc1", "possible internal H bond", 1670, 1690),
     ("ester", "C(=O)-c", "aryl on the acyl side", 1715, 1730),
     ("ester", "C(=O)-C=C", "α,β-unsaturated", 1710, 1730),
     ("aldehyde", "C(=O)-[c,$(C=C)]", "", 1685, 1710),
@@ -537,21 +535,78 @@ for _kind, _pattern, _detail, _low, _high in _CONJUGATED:
         _ASSIGNMENT_BANDS.append(_band)
 
 
-# Nur für das jeweilige Molekül, keine pauschale para-Donor-Korrektur.
-# Hüllkurve von Messwerten, kein Unsicherheitsintervall. NIST WebBook,
-# Coblentz, Transmissionsminima in cm⁻¹: Vanillin 2529 (Mineralöl) ≈1665,
-# 2530 (KBr) 1669,4 (auf 5 gerundet 1670), vgl. doi:10.1039/C6FO00569A Abb. 3 (1666).
-# Benzocain: doi:10.3390/polym18091082 Abb. 7 (1678,41), Coblentz 5151
-# (KBr) ≈1686, 1491 und 7393 (CCl₄) ≈1708 bzw. 1711.
-_MEASURED_CARBONYLS = {
-    Chem.MolToSmiles(Chem.MolFromSmiles("COc1cc(C=O)ccc1O")): _conjugated_band(
-        "aldehyde", "vanillin", 1665, 1670, "Reported for solid vanillin (mineral oil mull and KBr)."
-    ),
-    Chem.MolToSmiles(Chem.MolFromSmiles("CCOC(=O)c1ccc(N)cc1")): _conjugated_band(
-        "ester", "benzocaine", 1678, 1711,
-        "Solid samples near 1678–1686, solutions in carbon tetrachloride near 1708–1711 cm⁻¹."
-    ),
+# NIST WebBook, eigene Ablesung der JCAMP-Spektren, cm⁻¹. Hüllkurven
+# nach außen auf 5 gerundet, keine additiven Verschiebungen je Substituent.
+# Aldehyde: 4-Hydroxybenzaldehyd 1662,6 (Coblentz 4315, fest), Vanillin
+# 1665/1669 (2529/2530, fest), p-Anisaldehyd 1684/1697 (CAS 123-11-5,
+# Index 3, PNNL, flüssig, Absorptionsindex). Ortho-OH separat nach
+# Pretsch §7.11.1 S. 310, vgl. Salicylaldehyd 1645/1670 (9875, CCl₄).
+# Ketone: 2-Hydroxyacetophenon 1646 (9868, CCl₄), 4-Aminoacetophenon
+# 1650/1653 (6190 fest, 5259 CHCl₃), 4-Methoxyacetophenon 1681 (8647, CCl₄).
+# Ester: Benzocain 1678,41 (doi:10.3390/polym18091082 Abb. 7), 1686
+# (5151, KBr), 1708/1711 (1491/7393, CCl₄). Methylparaben 1682–1690
+# (vier Kristallformen, doi:10.1021/cg301639r Tab. 3).
+# Nur neutrale Phenol-, Alkoxy- und Aminogruppen, keine Acyl- oder
+# Nitrogruppen. Die beiden Ringpfade müssen am selben Acyl-C beginnen.
+_DONOR = "[$([OH1+0]),$([OX2+0]-[CX4]),$([NX3+0;!$(N-[!#6]);!$(N-C=*)])]"
+_DONOR_ARYL = f"C(=O)-[$(c1c({_DONOR})cccc1),$(c1ccc({_DONOR})cc1)]"
+_DONOR_HINT = (
+    "Approximate envelope. Hydrogen bonding in a solid can lower the band "
+    "relative to a liquid or solution. Substituent and solvent matter."
+)
+_DONOR_RANGES = {
+    "aldehyde": (1660, 1700),
+    "ketone": (1645, 1685),
+    "ester": (1675, 1715),
 }
+
+
+def _prioritize(kind, smarts, band, *, reverse=True):
+    _ACYL_RULES[f"C=O ({kind})"].insert(0, (Chem.MolFromSmarts(smarts), band))
+    if reverse:
+        _ASSIGNMENT_BANDS.append(band)
+
+
+for _kind, (_low, _high) in _DONOR_RANGES.items():
+    _prioritize(_kind, _DONOR_ARYL, _conjugated_band(
+        _kind, "ortho/para donor", _low, _high, _DONOR_HINT
+    ))
+
+# Für Säuren keine eigene Hüllkurve aus nur einem sicher zugeordneten
+# Feststoffspektrum (4-Aminobenzoesäure 1662, Coblentz 5714).
+_acid = _conjugated_band("carboxylic acid", "aryl with ortho/para donor", 1680, 1700)
+_acid["hint"] = (
+    "General aryl acid range only. A donor and solid-state hydrogen bonding may lower "
+    "the band further. No separate donor range is assigned."
+)
+_prioritize("carboxylic acid", _DONOR_ARYL, _acid, reverse=False)
+
+# NIST Coblentz: Phenylacetat 1766 (5703), Vinylacetat 1766–1769 (10171),
+# beide in CCl₄. Acetylsalicylsäure 1751–1754 (5063, KBr).
+_O_UNSATURATED = "O-[c,$(C=C)]"
+_oxygen_ester = {
+    "group": "C=O (ester) — O-aryl or O-vinyl", "low": 1750, "high": 1770,
+    "intensity": "strong", "shape": "sharp",
+    "hint": "An aryl or vinyl group on oxygen raises the band. Solid and solution values can differ.",
+}
+_prioritize("ester", f"C(=O)!@{_O_UNSATURATED}", _oxygen_ester)
+# Gegenläufige Effekte nicht addieren. Pretsch §7.11.4 S. 317 nennt
+# für Phenolester aromatischer Säuren ca. 1735. Nur das Grundfenster zeigen.
+_mixed_ester = {
+    **_oxygen_ester, "group": "C=O (ester) — conjugated acyl and O-aryl or O-vinyl",
+    "low": 1735, "high": 1750,
+    "hint": "General ester range only. Both sides compete: acyl conjugation lowers the band, "
+            "while an aryl or vinyl group on oxygen raises it. No combined correction is assigned.",
+}
+_prioritize("ester", f"C(=O)(-[c,$(C=C)])!@{_O_UNSATURATED}", _mixed_ester, reverse=False)
+
+# Eine mögliche intramolekulare H-Brücke hat vor der Donorregel Vorrang.
+for _kind, _low, _high in [
+    ("aldehyde", 1645, 1670), ("carboxylic acid", 1650, 1670), ("ester", 1670, 1690),
+]:
+    _prioritize(_kind, "C(=O)-c1c([OX2H])cccc1", _conjugated_band(
+        _kind, "possible internal H bond", _low, _high
+    ))
 
 
 def _acyl_bands(mol, entry, pattern):
@@ -560,7 +615,7 @@ def _acyl_bands(mol, entry, pattern):
     for query, band in _ACYL_RULES[entry["group"]]:
         sites = remaining.intersection(match[0] for match in mol.GetSubstructMatches(query))
         if sites:
-            yield _MEASURED_CARBONYLS.get(Chem.MolToSmiles(mol), band)
+            yield band
             remaining -= sites
             if not remaining:
                 return

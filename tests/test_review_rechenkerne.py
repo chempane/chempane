@@ -61,7 +61,7 @@ def test_pk_zero_inputs_get_a_message_not_a_division_error(kwargs):
     [
         ("CC(=O)OC(C)=O", "C=O (anhydride)", "C=O (ester)"),
         ("CNC(=O)OC", None, "C=O (ester)"),
-        ("CC(=O)Oc1ccccc1C(=O)O", "C=O (ester)", None),
+        ("CC(=O)Oc1ccccc1C(=O)O", "C=O (ester) — O-aryl or O-vinyl", "C=O (ester)"),
         ("CCOC(C)=O", "C–O (ester)", None),
         ("COC=O", "C=O (ester)", None),
     ],
