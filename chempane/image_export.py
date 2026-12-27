@@ -609,14 +609,31 @@ CMP_PANEL = (500, 450)
 _MCS_LAST: list = []  # [Schlüssel, Ergebnis] des letzten Vergleichs
 
 
-def _mcs_diff_highlights(
-    mols: list[Chem.Mol], *, mcs_timeout: int | None = None,
-) -> tuple[list[list[int]], list[list[int]]]:
-    """Atome/Bindungen je Molekül, die NICHT zum gemeinsamen Gerüst gehören.
+def _topology(mol: Chem.Mol) -> Chem.Mol:
+    """Nur für die Suche: gleiche Atomindizes, ohne Bindungsordnungen."""
+    graph = Chem.Mol(mol)
+    for atom in graph.GetAtoms():
+        atom.SetIsAromatic(False)
+    for bond in graph.GetBonds():
+        bond.SetIsAromatic(False)
+        bond.SetBondType(Chem.BondType.SINGLE)
+    return graph
 
-    Das MCS bleibt neutral, die Differenz wird hervorgehoben — sie ist beim
-    Vergleichen das Lernziel. Ohne jedes gemeinsame Gerüst ist alles Differenz.
-    """
+
+def _edges(mol, match):
+    """Bindung im gemeinsamen Nummernsystem → Index im Original."""
+    positions = {atom: i for i, atom in enumerate(match)}
+    edges = {}
+    for bond in mol.GetBonds():
+        a = positions.get(bond.GetBeginAtomIdx())
+        b = positions.get(bond.GetEndAtomIdx())
+        if a is not None and b is not None:
+            edges[min(a, b), max(a, b), bond.GetBondType()] = bond.GetIdx()
+    return edges
+
+
+def _comparison_matches(mols, mcs_timeout):
+    """Eine Zuordnung für Ausrichtung und Markierung, auch bei Symmetrie."""
     from rdkit.Chem import rdFMCS
 
     # SVG und PNG eines Vergleichs fragen direkt nacheinander dasselbe: die
@@ -628,34 +645,90 @@ def _mcs_diff_highlights(
 
     # Bei zwei Ringsystemen keine Seitenkette auf einen Ring legen. Das
     # begrenzt auch die Suche bei ähnlichen polycyclischen Gerüsten.
-    if mcs_timeout is not None and all(m.GetRingInfo().NumRings() for m in mols):
-        mcs = rdFMCS.FindMCS(mols, timeout=mcs_timeout, ringMatchesRingOnly=True)
+    graphs = [_topology(m) for m in mols] if len(mols) == 2 else mols
+    if len(mols) == 2 and all(m.GetRingInfo().NumRings() for m in graphs):
+        mcs = rdFMCS.FindMCS(graphs, timeout=mcs_timeout or 10, ringMatchesRingOnly=True)
     else:
-        mcs = rdFMCS.FindMCS(mols, timeout=mcs_timeout or 10)
+        mcs = rdFMCS.FindMCS(graphs, timeout=mcs_timeout or 10)
     if mcs_timeout is not None and mcs.canceled:
         raise ValueError("The common scaffold search timed out. Try two simpler structures.")
     query = Chem.MolFromSmarts(mcs.smartsString) if mcs.smartsString else None
 
-    atom_highlights: list[list[int]] = []
-    bond_highlights: list[list[int]] = []
-    for mol in mols:
-        match = set(mol.GetSubstructMatch(query)) if query is not None else set()
-        atom_highlights.append(
-            [a.GetIdx() for a in mol.GetAtoms() if a.GetIdx() not in match]
+    if query is None:
+        matches = [()] * len(mols)
+    elif len(mols) != 2:
+        matches = [g.GetSubstructMatch(query) for g in graphs]
+    else:
+        # Bei symmetrischen Gerüsten möglichst viele Bindungsordnungen
+        # erhalten. Maximal 16 × 16 Zuordnungen, keine zweite MCS-Suche.
+        from itertools import product
+
+        candidates = []
+        for mol, graph in zip(mols, graphs):
+            hits = graph.GetSubstructMatches(query, uniquify=False, maxMatches=16)
+            candidates.append([(hit, set(_edges(mol, hit))) for hit in hits])
+        best = max(
+            product(*candidates), key=lambda pair: len(pair[0][1] & pair[1][1]),
+            default=None,
         )
-        bond_highlights.append(
-            [
-                b.GetIdx()
-                for b in mol.GetBonds()
-                if b.GetBeginAtomIdx() not in match or b.GetEndAtomIdx() not in match
-            ]
-        )
+        matches = [hit for hit, _ in best] if best else [(), ()]
     if key is not None:
-        _MCS_LAST[:] = [key, (atom_highlights, bond_highlights)]
-    return atom_highlights, bond_highlights
+        _MCS_LAST[:] = [key, matches]
+    return matches
 
 
-def _comparison_highlights(mols: list[Chem.Mol], *, mcs_timeout=None) -> tuple[list[list[int]], list[list[int]]]:
+def _mcs_diff_highlights(mols, *, mcs_timeout=None, matches=None):
+    """Neue Atome sowie fehlende, zusätzliche und geänderte Bindungen."""
+    if matches is None:
+        matches = _comparison_matches(mols, mcs_timeout)
+    edges = [_edges(m, hit) for m, hit in zip(mols, matches)]
+    shared = set.intersection(*(set(e) for e in edges))
+    atoms = [sorted(set(range(m.GetNumAtoms())) - set(hit)) for m, hit in zip(mols, matches)]
+    bonds = [
+        sorted(set(range(m.GetNumBonds())) - {e[k] for k in shared})
+        for m, e in zip(mols, edges)
+    ]
+    return atoms, bonds
+
+
+def _aligned_pair(mols, matches):
+    """Vorlage nach E/Z-Vorgaben und Größe wählen, nur Kopien ausrichten."""
+    from rdkit.Chem import rdDepictor
+
+    if len(mols) != 2 or min(map(len, matches)) < 2:
+        return mols
+    # Das Metall eines Häms ist ein separates Fragment. Eine Neuzeichnung
+    # würde es aus der Ringmitte lösen und die Koordinationsbindungen verlieren.
+    if any(len(Chem.GetMolFrags(m)) > 1 for m in mols):
+        return mols
+    ref = max(range(2), key=lambda i: (
+        sum(b.GetStereo() > Chem.BondStereo.STEREOANY for b in mols[i].GetBonds()),
+        mols[i].GetNumAtoms(),
+    ))
+    other = 1 - ref
+    pair = [Chem.Mol(m) for m in mols]
+    if not pair[ref].GetNumConformers():
+        rdDepictor.Compute2DCoords(pair[ref])
+    # Vorgegebene E/Z-Geometrie der zweiten Struktur nicht überschreiben.
+    params = rdDepictor.ConstrainedDepictionParams()
+    mapping = list(zip(matches[ref], matches[other]))
+
+    # Beim Ringöffnen und bei linearen Zentren nur starr ausrichten.
+    # Sonst würde z. B. But-2-in die Winkel des Butans übernehmen.
+    def geometry(atom):
+        return atom.IsInRing(), atom.GetHybridization() == Chem.HybridizationType.SP
+
+    params.alignOnly = any(
+        b.GetStereo() > Chem.BondStereo.STEREOANY for b in pair[other].GetBonds()
+    ) or any(
+        geometry(pair[ref].GetAtomWithIdx(i)) != geometry(pair[other].GetAtomWithIdx(j))
+        for i, j in mapping
+    )
+    rdDepictor.GenerateDepictionMatching2DStructure(pair[other], pair[ref], mapping, -1, params)
+    return pair
+
+
+def _comparison_highlights(mols, *, mcs_timeout=None, matches=None):
     """Differenz-Hervorhebung des Vergleichs, ohne gemeinsames Metall.
 
     Ein Metall als eigenes Fragment (PubChem-Häm) liegt nie im MCS und würde
@@ -666,7 +739,7 @@ def _comparison_highlights(mols: list[Chem.Mol], *, mcs_timeout=None) -> tuple[l
     """
     from chempane.generator import _is_metal
 
-    atom_hl, bond_hl = _mcs_diff_highlights(mols, mcs_timeout=mcs_timeout)
+    atom_hl, bond_hl = _mcs_diff_highlights(mols, mcs_timeout=mcs_timeout, matches=matches)
     shared = set.intersection(
         *({a.GetAtomicNum() for a in m.GetAtoms() if _is_metal(a)} for m in mols)
     ) if mols else set()
@@ -678,8 +751,15 @@ def _comparison_highlights(mols: list[Chem.Mol], *, mcs_timeout=None) -> tuple[l
     ], bond_hl
 
 
+def _comparison_plan(mols, mcs_timeout=None):
+    matches = _comparison_matches(mols, mcs_timeout)
+    return _aligned_pair(mols, matches), _comparison_highlights(mols, matches=matches)
+
+
 def _draw_comparison(drawer, mols, labels, highlights=None) -> None:
-    atom_hl, bond_hl = highlights or _comparison_highlights(mols)
+    if highlights is None:
+        mols, highlights = _comparison_plan(mols)
+    atom_hl, bond_hl = highlights
     drawer.drawOptions().bondLineWidth = BOND_LINE_WIDTH
     # Metall-Tetrapyrrole: Atome bleiben gleich, die Metallbindungen hängen
     # hinten an — die Indizes der Hervorhebung bleiben gültig.
@@ -713,7 +793,7 @@ def render_comparison_svg(
     panel: tuple[int, int] = CMP_PANEL,
     *, mcs_timeout: int | None = None,
 ) -> str:
-    highlights = _comparison_highlights(mols, mcs_timeout=mcs_timeout)
+    mols, highlights = _comparison_plan(mols, mcs_timeout)
     drawer = rdMolDraw2D.MolDraw2DSVG(panel[0] * len(mols), panel[1], *panel)
     _draw_comparison(drawer, mols, _rdkit_labels(labels), highlights)
     svg = drawer.GetDrawingText()
