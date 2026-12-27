@@ -102,3 +102,53 @@ def test_a_compound_name_is_resolved_instead_of_rejected(monkeypatch):
 
     nmr = predict_spectrum("nmr_signals", structure="aspirin")
     assert "aspirin" in nmr.splitlines()[0]
+
+
+@pytest.mark.parametrize("smiles", [
+    "Cn1c(=O)c2[nH]cnc2n(C)c1=O", "Cn1cnc2c1c(=O)[nH]c(=O)n2C",
+    "O=c1cc[nH]c(=O)[nH]1", "O=c1cccc[nH]1",
+])
+def test_ring_carbonyl_ranges_do_not_invite_a_second_shift(smiles):
+    out = predict_spectrum("ir_bands", structure=smiles)
+    assert "20–30" not in out
+    assert out.count("already include") == 1
+    assert "conjugation" in out
+    assert "Do not shift" in out
+
+
+def test_mixed_carbonyl_hints_stay_with_their_own_group():
+    from chempane.remote import remote_predict_spectrum
+
+    smiles = "CC(=O)c1ccc(=O)[nH]c1"
+    out = predict_spectrum("ir_bands", structure=smiles)
+    hints = [line for line in out.splitlines() if line.startswith("- **C=O")]
+    ketone = next(line for line in hints if "(ketone)" in line)
+    lactam = next(line for line in hints if "ring lactam" in line)
+    assert "Conjugation can lower" in ketone and "Do not shift" not in ketone
+    assert "Do not shift" in lactam and "can lower" not in lactam
+    assert remote_predict_spectrum("ir_bands", structure=smiles) == out
+
+
+@pytest.mark.parametrize("smiles,other_nh", [
+    ("Cn1c(=O)[nH]c2nc[nH]c2c1=O", ["imidazole ring"]),
+    ("Cn1cnc2[nH]c(=O)[nH]c(=O)c21", ["xanthine imide"]),
+    ("Cn1cnc2c1c(=O)n(C)c(=O)[nH]2", []),
+])
+def test_xanthine_n3h_is_identified_without_inventing_an_ir_range(smiles, other_nh):
+    from chempane.remote import remote_predict_spectrum
+
+    out = predict_spectrum("ir_bands", structure=smiles)
+    assert "N3–H is present" in out and "no separate range" in out
+    rows = [line.split("|")[2].strip() for line in out.splitlines() if "| N–H" in line]
+    assert rows == [f"N–H ({group})" for group in other_nh]
+    assert remote_predict_spectrum("ir_bands", structure=smiles) == out
+    for control in ("Cn1c(=O)c2[nH]cnc2n(C)c1=O", "Cn1cnc2c1c(=O)[nH]c(=O)n2C",
+                    "O=c1cc[nH]c(=O)[nH]1", "Cn1cnc2n([2H])c(=O)[nH]c(=O)c21"):
+        assert "N3–H" not in predict_spectrum("ir_bands", structure=control)
+
+
+def test_n3h_limitation_is_separate_from_the_carbonyl_assignment():
+    out = predict_spectrum("ir_bands", structure="Cn1cnc2c1c(=O)n(C)c(=O)[nH]2")
+    note, = [line for line in out.splitlines() if "N3–H" in line]
+    assert "C=O" not in note
+    assert not note.startswith("|")

@@ -4114,7 +4114,7 @@ def _spectrum_prediction(topic, structure="", wavenumber=0.0, resolve_fn=None) -
 
     if topic == "ir_bands":
         smiles, shown = _structure("ir_bands")
-        bands = spectro.expected_ir_bands(smiles)
+        bands, note = spectro.ir_prediction(smiles)
         if not bands:
             return (
                 f"# Expected IR bands\n\nNo characteristic bands found for "
@@ -4132,15 +4132,12 @@ def _spectrum_prediction(topic, structure="", wavenumber=0.0, resolve_fn=None) -
                 f"| {b['high']}–{b['low']} | {b['group']} | "
                 f"{b['intensity']} | {b['shape']} |"
             )
+        if note:
+            lines.append(f"\n{note}")
         hints = [b for b in bands if b["hint"]]
         if hints:
             lines.append("\n## What to look at first")
             lines.extend(f"- **{b['group']}** — {b['hint']}" for b in hints)
-        if any("C=O" in b["group"] for b in bands):
-            lines.append(
-                "\nRanges are typical values; conjugation lowers a C=O by roughly "
-                "20–30 cm⁻¹, a small ring raises it."
-            )
         return "\n".join(lines)
 
     if topic == "assign_wavenumber":

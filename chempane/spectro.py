@@ -296,6 +296,11 @@ _IR_TABLE: list[dict] = [
 # gehört nicht in den Bereich für N–H.
 _RING_NH = "[nH+0;!$(n[2#1,3#1])]"
 
+# C6–N1–C2–N3–C4–C5. Nummerierung und Methylierung von 1X, 7X und PX:
+# Mol. Biol. Evol. 38 (2021), Abb. 1, PMC8233510. Nur Strukturbeleg,
+# keine Zuordnung einer gemessenen IR-Lage. C8-Oxo (Harnsäure) ausnehmen.
+_XANTHINE_N3H = Chem.MolFromSmarts(f"O=c1[nX3]c(=O){_RING_NH}c2n[c;!$(c=O)]nc12")
+
 # Ohne Struktur kommen spezifische Ringgerüste erst nach allgemeinen Gruppen.
 _RING_BANDS = [
     {
@@ -305,7 +310,10 @@ _RING_BANDS = [
         "high": 1735,
         "intensity": "strong",
         "shape": "sharp",
-        "hint": "The two ring C=O groups couple and give a pair — this one and the band near 1660.",
+        "hint": (
+            "The two ring C=O groups couple and give a pair — this one and the band near 1660. "
+            "Both ranges already include conjugation. Do not shift them again."
+        ),
     },
     {
         "smarts": _URACIL_RING,
@@ -425,7 +433,10 @@ for _ring in ("Ncccc", "Ncccn", "Ncncc", "ccNcc"):
             "smarts": _monooxo.replace("N", "[nX3]"),
             "group": "C=O (conjugated ring lactam)",
             "low": 1640, "high": 1700, "intensity": "strong", "shape": "variable",
-            "hint": "This range includes conjugation. Ring modes can mix with the carbonyl stretch.",
+            "hint": (
+                "This range already includes conjugation. Do not shift it again. "
+                "Ring modes can mix with the carbonyl stretch."
+            ),
         },
         {
             "smarts": _monooxo.replace("N", _RING_NH),
@@ -489,6 +500,11 @@ def _parse(structure: str) -> Chem.Mol:
 
 def expected_ir_bands(structure: str) -> list[dict]:
     """IR-Banden, die diese Struktur zeigen sollte — hohe Wellenzahl zuerst."""
+    return ir_prediction(structure)[0]
+
+
+def ir_prediction(structure: str) -> tuple[list[dict], str]:
+    """Erwartete Banden und ggf. ein Hinweis auf eine nicht zugeordnete Gruppe."""
     mol = _parse(structure)
     mol_h = Chem.AddHs(mol)
 
@@ -505,10 +521,20 @@ def expected_ir_bands(structure: str) -> list[dict]:
         if entry["group"] in seen:
             continue
         seen.add(entry["group"])
-        bands.append({k: v for k, v in entry.items() if k != "smarts"})
+        band = {k: v for k, v in entry.items() if k != "smarts"}
+        # Bei mehreren Carbonyltypen gilt der Hinweis nur für die jeweilige Zeile.
+        # Vgl. OpenStax, Organic Chemistry, 19.14 (Konjugation und Ringspannung).
+        if band["group"].startswith("C=O") and band["group"] not in _RING_GROUPS:
+            band["hint"] = (
+                band["hint"] + " Conjugation can lower this band and ring strain can raise it."
+            ).strip()
+        bands.append(band)
 
     bands.sort(key=lambda b: b["high"], reverse=True)
-    return bands
+    note = ""
+    if mol.HasSubstructMatch(_XANTHINE_N3H):
+        note = "N3–H is present in this structure, but no separate range is assigned to it."
+    return bands, note
 
 
 def assign_wavenumber(wavenumber: float, tolerance: float = 0.0) -> list[dict]:
