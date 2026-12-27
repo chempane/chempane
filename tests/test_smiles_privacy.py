@@ -729,7 +729,7 @@ def test_lookup_kurze_woerter_wie_bisher_als_namen(abfang, text):
     "protein C", "factor B", "hepatitis B vaccine", "compound B", "F actin", "I 131",
     "N ethylmaleimide", "S nitrosoglutathione", "O acetylserine", "N N dimethylformamide",
     "PBS buffer", "NOS inhibitor", "NO donor", "protein S", "N formylmethionine",
-    "interferon B", "CN hydrolase", "NO scavenger",
+    "interferon B", "CN hydrolase", "NO scavenger", "N acetylglucosamine.", "C reactive protein.",
 ])
 def test_namen_mit_einzelbuchstaben_oder_kuerzeln(name):
     assert resolver.structure_notation(name) is None
@@ -816,3 +816,23 @@ def test_mixed_pair_refused_before_any_name_lookup(abfang, gehostet, name, index
     with pytest.raises(ToolError, match="label"):
         _gehostet_rufen(gehostet, name, args)
     assert not abfang.aufrufe
+
+
+@pytest.mark.parametrize("text", ["`CCBr`", "CCBr.", "SMILES: CCBr", "smiles: `CCBr`."])
+def test_smiles_huellen_bleiben_lokal(abfang, gehostet, text):
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    from chempane import remote
+
+    for draw in (remote.remote_generate_molecule, resolver.resolve):
+        try:
+            draw(text)
+        except (resolver.NameResolutionError, ValueError):
+            pass
+        assert not abfang.aufrufe and not abfang.sockets
+    for name in sorted(GEHOSTET_NAME):
+        try:
+            _gehostet_rufen(gehostet, name, _gemischt_args(name, text))
+        except ToolError:
+            pass
+        assert not abfang.aufrufe and not abfang.sockets, name

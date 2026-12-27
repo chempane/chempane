@@ -1970,7 +1970,12 @@ def _mixed_structure(text: str) -> bool:
     ))
 
 
+_SMILES_PREFIX = re.compile(r"^smiles\s*[:=]", re.IGNORECASE)
+_WRAPPERS = " \t\n\r`'\".,;“”‘’"
+
+
 NOTATION_HINTS = {
+    "wrapped SMILES": "Enter the SMILES alone without quotes, a prefix or trailing punctuation.",
     "incomplete InChI": "Enter a complete standard InChI starting with InChI=1S/ on its own.",
     "mixed SMILES": "This may be a structure with a label. Enter the structure alone and put "
     "the display text in label if available. For a compound name, spell it out in full.",
@@ -2004,6 +2009,15 @@ def structure_notation(text: str) -> tuple[str, Chem.Mol | None] | None:
             return "CXSMILES", Chem.MolFromSmiles(stripped)
         if ">>" in stripped and " " not in stripped:
             return "reaction SMILES", None
+        # Satzzeichen oder Markdown sind kein Teil eines Namensdienst-Auftrags.
+        # Nur zur Erkennung entfernen: ein Punkt kann Fragmente trennen.
+        inner = stripped.strip(_WRAPPERS)
+        # Einzelbuchstaben mit Komma sind auch Aufzählungen (A, B, …).
+        if _SMILES_PREFIX.match(inner) or (
+            inner != stripped and not re.fullmatch(r"[A-Z],", stripped)
+            and parse_smiles_input(inner) is not None
+        ):
+            return "wrapped SMILES", None
         head, _, tail = stripped.partition(" ")
         if tail and _SMILES_MARKER.search(head) and (mol := validate_smiles(head)) is not None:
             return "SMILES", mol

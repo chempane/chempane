@@ -1283,7 +1283,8 @@ def test_preview_stops_after_time_allowance(monkeypatch):
 def test_sn2_starter_uses_two_standalone_structures(fly_liste):
     server = create_remote_server()
     text = _beispieltext(server, "show_sn2")
-    substrates = re.findall(r"`([^`]+)`", text)
+    assert "`" not in text
+    substrates = [word for word in text.split() if word in ("CCBr", "[OH-]")]
     assert substrates == ["CCBr", "[OH-]"]
     assert "concerted" in text
     result = asyncio.run(server.call_tool("generate_mechanism", {"reaction_type": "sn2", "substrates": substrates}))

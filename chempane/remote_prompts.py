@@ -59,7 +59,7 @@ STARTER_PROMPTS = (
     (
         "show_sn2", "generate_mechanism", "Show an SN2 mechanism",
         "Show hydroxide reacting with bromoethane in one concerted step.",
-        "Show the concerted SN2 mechanism with generate_mechanism using the two SMILES `CCBr` and `[OH-]`.",
+        "Show the concerted SN2 mechanism with generate_mechanism using CCBr and [OH-] as separate SMILES.",
     ),
 )
 

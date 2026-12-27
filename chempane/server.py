@@ -2953,7 +2953,7 @@ def _comparison_figure(structures, labels, title, *, resolve_fn=None, mcs_timeou
     svg = render_comparison_svg(mols, panel_labels, mcs_timeout=mcs_timeout)
     return PlotPayload(
         name=display,
-        subtitle="Structure comparison — differences highlighted, shared scaffold neutral",
+        subtitle="Structure comparison — one shared substructure unmarked, stereochemistry not highlighted",
         svg=svg,
     ), mols, panel_labels, resolved_smiles
 

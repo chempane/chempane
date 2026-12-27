@@ -632,6 +632,36 @@ def _edges(mol, match):
     return edges
 
 
+def _complete_scaffold(mols):
+    """Nahe Analoga: vollständige Einbettung auch bei anderer Bindungsordnung."""
+    if len(mols) != 2:
+        return None
+    small, large = sorted(mols, key=lambda m: m.GetNumAtoms())
+    # Nur bis zwei zusätzliche Substituenten. Gleiche Ringgrößen und
+    # gleicher Zyklusrang schließen zusätzliche Ringschlüsse aus.
+    extra = large.GetNumAtoms() - small.GetNumAtoms()
+    if extra > 2 or large.GetNumBonds() - small.GetNumBonds() != extra:
+        return None
+    if any(len(Chem.GetMolFrags(m)) != 1 for m in mols):
+        return None
+    if sorted(map(len, small.GetRingInfo().AtomRings())) != sorted(map(len, large.GetRingInfo().AtomRings())):
+        return None
+    # Bei gleicher Verteilung der Mehrfachbindungen reicht die reguläre
+    # MCS-Suche, besonders für homologe Reihen mit längerer Seitenkette.
+    def multiple(mol):
+        return sorted(b.GetBondTypeAsDouble() for b in mol.GetBonds() if b.GetBondType() != Chem.BondType.SINGLE)
+
+    if extra and multiple(small) == multiple(large):
+        return None
+    hits = _topology(large).GetSubstructMatches(_topology(small), uniquify=False, maxMatches=16)
+    if not hits:
+        return None
+    indices = tuple(range(small.GetNumAtoms()))
+    edges = set(_edges(small, indices))
+    best = max(hits, key=lambda hit: len(edges.intersection(_edges(large, hit))))
+    return [indices, best] if mols[0] is small else [best, indices]
+
+
 def _comparison_matches(mols, mcs_timeout):
     """Eine Zuordnung für Ausrichtung und Markierung, auch bei Symmetrie."""
     from rdkit.Chem import rdFMCS
@@ -643,35 +673,18 @@ def _comparison_matches(mols, mcs_timeout):
     if key is not None and len(last) == 2 and last[0] == key:
         return last[1]
 
-    # Bei zwei Ringsystemen keine Seitenkette auf einen Ring legen. Das
-    # begrenzt auch die Suche bei ähnlichen polycyclischen Gerüsten.
-    graphs = [_topology(m) for m in mols] if len(mols) == 2 else mols
-    if len(mols) == 2 and all(m.GetRingInfo().NumRings() for m in graphs):
-        mcs = rdFMCS.FindMCS(graphs, timeout=mcs_timeout or 10, ringMatchesRingOnly=True)
-    else:
-        mcs = rdFMCS.FindMCS(graphs, timeout=mcs_timeout or 10)
-    if mcs_timeout is not None and mcs.canceled:
-        raise ValueError("The common scaffold search timed out. Try two simpler structures.")
-    query = Chem.MolFromSmarts(mcs.smartsString) if mcs.smartsString else None
-
-    if query is None:
-        matches = [()] * len(mols)
-    elif len(mols) != 2:
-        matches = [g.GetSubstructMatch(query) for g in graphs]
-    else:
-        # Bei symmetrischen Gerüsten möglichst viele Bindungsordnungen
-        # erhalten. Maximal 16 × 16 Zuordnungen, keine zweite MCS-Suche.
-        from itertools import product
-
-        candidates = []
-        for mol, graph in zip(mols, graphs):
-            hits = graph.GetSubstructMatches(query, uniquify=False, maxMatches=16)
-            candidates.append([(hit, set(_edges(mol, hit))) for hit in hits])
-        best = max(
-            product(*candidates), key=lambda pair: len(pair[0][1] & pair[1][1]),
-            default=None,
-        )
-        matches = [hit for hit, _ in best] if best else [(), ()]
+    matches = _complete_scaffold(mols)
+    if matches is None:
+        # Für Teilgerüste wie vor der Ausrichtung mit Bindungsordnungen
+        # suchen. Ohne sie sprengt die Suche öfter das gehostete Zeitlimit.
+        options = {}
+        if len(mols) == 2 and all(m.GetRingInfo().NumRings() for m in mols):
+            options["ringMatchesRingOnly"] = True
+        mcs = rdFMCS.FindMCS(mols, timeout=mcs_timeout or 10, **options)
+        if mcs_timeout is not None and mcs.canceled:
+            raise ValueError("The common scaffold search timed out. Try two simpler structures.")
+        query = Chem.MolFromSmarts(mcs.smartsString) if mcs.smartsString else None
+        matches = [m.GetSubstructMatch(query) if query is not None else () for m in mols]
     if key is not None:
         _MCS_LAST[:] = [key, matches]
     return matches
@@ -691,40 +704,90 @@ def _mcs_diff_highlights(mols, *, mcs_timeout=None, matches=None):
     return atoms, bonds
 
 
-def _aligned_pair(mols, matches):
-    """Vorlage nach E/Z-Vorgaben und Größe wählen, nur Kopien ausrichten."""
+def _bond_lengths(mol):
+    conf = mol.GetConformer()
+    return [conf.GetAtomPosition(b.GetBeginAtomIdx()).Distance(conf.GetAtomPosition(b.GetEndAtomIdx()))
+            for b in mol.GetBonds()]
+
+
+def _faithful_drawing(candidate, original=None):
+    """Keine gestauchten Bindungen, Kollisionen oder unlesbaren Stereokeile."""
+    from statistics import median
+
+    after = _bond_lengths(candidate)
+    scale = median(after)
+    if original is not None and any(abs(a - b) > 0.1 * b for a, b in zip(after, _bond_lengths(original))):
+        return False
+    if not scale or min(after) < 0.75 * scale or max(after) > 1.25 * scale:
+        return False
+    # Bei perspektivisch gezeichneten Käfigen können Atome bereits im
+    # Ausgangsbild nahe liegen. Diesen Abstand nie weiter verkleinern.
+    def gap(mol):
+        conf = mol.GetConformer()
+        pos = [conf.GetAtomPosition(i) for i in range(mol.GetNumAtoms())]
+        return min(p.Distance(q) for i, p in enumerate(pos) for q in pos[:i])
+
+    required = min(0.4 * scale, gap(original) - 1e-5) if original is not None else 0
+    if gap(candidate) < max(0.2 * scale, required):
+        return False
+    prepared = rdMolDraw2D.PrepareMolForDrawing(candidate)
+    for atom in prepared.GetAtoms():
+        atom.SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
+    Chem.AssignChiralTypesFromBondDirs(prepared, replaceExistingTags=True)
+    return Chem.MolToSmiles(Chem.RemoveHs(prepared)) == Chem.MolToSmiles(candidate)
+
+
+def _independent_layout(mol):
+    # Bei Käfigen wie Morphin kann schon das Einzelbild je nach Atomfolge
+    # extrem verkürzte Bindungen haben. Nur dann eine eigene Ringvorlage
+    # versuchen, ohne Koordinaten vom Vergleichspartner zu übernehmen.
+    from statistics import median
+
     from rdkit.Chem import rdDepictor
 
+    from chempane.generator import _is_bridged
+
+    if not mol.GetNumConformers() or len(Chem.GetMolFrags(mol)) != 1 or not _is_bridged(mol):
+        return mol
+    lengths = _bond_lengths(mol)
+    scale = median(lengths)
+    if min(lengths) >= 0.75 * scale and max(lengths) <= 1.25 * scale:
+        return mol
+    alternative = Chem.Mol(mol)
+    rdDepictor.Compute2DCoords(alternative, useRingTemplates=True)
+    return alternative if _faithful_drawing(alternative) else mol
+
+
+def _aligned_pair(mols, matches):
+    """Nur vollständige Gerüste übernehmen. Teiltreffer dienen nur der Markierung."""
     if len(mols) != 2 or min(map(len, matches)) < 2:
         return mols
-    # Das Metall eines Häms ist ein separates Fragment. Eine Neuzeichnung
-    # würde es aus der Ringmitte lösen und die Koordinationsbindungen verlieren.
-    if any(len(Chem.GetMolFrags(m)) > 1 for m in mols):
+    if any(not m.GetNumConformers() or len(Chem.GetMolFrags(m)) != 1 for m in mols):
         return mols
-    ref = max(range(2), key=lambda i: (
-        sum(b.GetStereo() > Chem.BondStereo.STEREOANY for b in mols[i].GetBonds()),
-        mols[i].GetNumAtoms(),
-    ))
+    ref = max(range(2), key=lambda i: mols[i].GetNumAtoms())
     other = 1 - ref
-    pair = [Chem.Mol(m) for m in mols]
-    if not pair[ref].GetNumConformers():
-        rdDepictor.Compute2DCoords(pair[ref])
-    # Vorgegebene E/Z-Geometrie der zweiten Struktur nicht überschreiben.
-    params = rdDepictor.ConstrainedDepictionParams()
-    mapping = list(zip(matches[ref], matches[other]))
-
-    # Beim Ringöffnen und bei linearen Zentren nur starr ausrichten.
-    # Sonst würde z. B. But-2-in die Winkel des Butans übernehmen.
-    def geometry(atom):
-        return atom.IsInRing(), atom.GetHybridization() == Chem.HybridizationType.SP
-
-    params.alignOnly = any(
-        b.GetStereo() > Chem.BondStereo.STEREOANY for b in pair[other].GetBonds()
-    ) or any(
-        geometry(pair[ref].GetAtomWithIdx(i)) != geometry(pair[other].GetAtomWithIdx(j))
-        for i, j in mapping
-    )
-    rdDepictor.GenerateDepictionMatching2DStructure(pair[other], pair[ref], mapping, -1, params)
+    source, target = mols[ref], mols[other]
+    if len(matches[other]) != target.GetNumAtoms():
+        return mols
+    if any(b.GetStereo() > Chem.BondStereo.STEREOANY for b in target.GetBonds()):
+        return mols
+    # Kein Ring darf geöffnet, geschlossen oder teilweise übertragen werden.
+    if source.GetNumBonds() - target.GetNumBonds() != source.GetNumAtoms() - target.GetNumAtoms():
+        return mols
+    mapping = dict(zip(matches[other], matches[ref]))
+    if any(source.GetBondBetweenAtoms(mapping[b.GetBeginAtomIdx()], mapping[b.GetEndAtomIdx()]) is None
+           for b in target.GetBonds()):
+        return mols
+    candidate = Chem.Mol(target)
+    for i, j in mapping.items():
+        a, b = target.GetAtomWithIdx(i), source.GetAtomWithIdx(j)
+        if (a.GetHybridization() == Chem.HybridizationType.SP) != (b.GetHybridization() == Chem.HybridizationType.SP):
+            return mols
+        candidate.GetConformer().SetAtomPosition(i, source.GetConformer().GetAtomPosition(j))
+    if not _faithful_drawing(candidate, target):
+        return mols
+    pair = list(mols)
+    pair[other] = candidate
     return pair
 
 
@@ -753,6 +816,8 @@ def _comparison_highlights(mols, *, mcs_timeout=None, matches=None):
 
 def _comparison_plan(mols, mcs_timeout=None):
     matches = _comparison_matches(mols, mcs_timeout)
+    if len(mols) == 2:
+        mols = [_independent_layout(m) for m in mols]
     return _aligned_pair(mols, matches), _comparison_highlights(mols, matches=matches)
 
 
