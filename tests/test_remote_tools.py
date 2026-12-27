@@ -47,8 +47,9 @@ from chempane.remote import (
 SNAPSHOT_DIR = Path(__file__).parent / "__snapshots__" / "remote"
 FROZEN = SNAPSHOT_DIR / "tools.json"
 SNAPSHOT_ALL = SNAPSHOT_DIR / "tools-all.json"
-# Ausrollliste nach der Freigabe im Verzeichnis: alles außer generate_3d (Einbettung zu langsam für
-# die jetzige Maschine), so wie der Betreiber sie als Kommaliste setzt.
+# Rückfallliste ohne generate_3d, so wie der Betreiber sie als Kommaliste setzt. Bis 27.12.2026 war sie
+# die Ausrollliste des öffentlichen Servers; seither steht in fly.toml dieselbe Liste plus generate_3d
+# (test_fly_toml_liste_ist_der_eingefrorene_stand).
 SNAPSHOT_OHNE_3D = SNAPSHOT_DIR / "tools-ohne-3d.json"
 UPDATE_HINT = (
     "Bewusst neu segnen mit:  UPDATE_REMOTESNAP_ALL=1 uv run pytest tests/test_remote_tools.py   "
@@ -242,6 +243,19 @@ def test_ausrollliste_ohne_3d_ist_eingefroren(monkeypatch):
         f"Die Werkzeugliste der Ausrollliste (ohne generate_3d) weicht vom eingefrorenen Stand ab.\n{UPDATE_HINT}"
     )
     assert [t["name"] for t in json.loads(actual)] == list(OHNE_3D)
+
+
+def test_fly_toml_liste_ist_der_eingefrorene_stand(monkeypatch):
+    """Die Liste des öffentlichen Servers steht in fly.toml. Sie liefert genau tools-all.json, und ohne den
+    letzten Eintrag generate_3d ist sie die Rückfallliste: der Rückweg ist das Streichen eines Eintrags."""
+    datei = Path(__file__).parent.parent / "fly.toml"
+    if not datei.is_file():
+        pytest.skip("fly.toml liegt nur im Repo, nicht im Paket")
+    liste = re.search(r'^\s*CHEMPANE_REMOTE_TOOLS = "([^"]*)"', datei.read_text(encoding="utf-8"), re.M).group(1)
+    assert liste == AUSROLLLISTE + ",generate_3d"
+    monkeypatch.setenv("CHEMPANE_REMOTE_TOOLS", liste)
+    assert RemoteConfig.from_env().tools == REMOTE_TOOL_NAMES
+    assert _serialize(_tool_list(create_remote_server())) == SNAPSHOT_ALL.read_text(encoding="utf-8")
 
 
 def test_ausrollliste_instructions_nennen_kein_3d(ohne_3d):

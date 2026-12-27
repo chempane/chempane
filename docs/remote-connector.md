@@ -25,6 +25,7 @@ Ask for a structure in your own words:
 - `Draw aspirin.`
 - `Draw lactic acid from this SMILES string: C[C@@H](O)C(=O)O`
 - `Show beta-D-glucose as a Haworth projection.`
+- `Show menthol as a rotatable 3D model.`
 
 Claude calls the tool **Draw a structure** and shows a panel with the 2D structure, molecular formula
 and molar mass. Select a functional-group chip to highlight the group in the drawing. The **Study** tab
@@ -44,7 +45,7 @@ The other tools work from what you give them:
 
 | Area | Tools |
 |---|---|
-| Draw | Draw a structure · Draw a reaction scheme |
+| Draw | Draw a structure · Show a 3D structure · Draw a reaction scheme |
 | Lab graphics | Draw an energy profile · Plot a titration curve · Plot a species distribution · Draw a spectrum · Draw a TLC plate · Plot a calibration curve · Plot a concentration-time curve · Plot a dose-response curve |
 | Look up | Predict IR bands and NMR signals |
 | Calculate | Calculate a pH · Calculate a solution · Calculate a content · Calculate pharmacokinetics · Analyze quantitative lab measurements (60 methods) |
@@ -54,7 +55,7 @@ every step.
 
 ## What it does and does not do
 
-- Sixteen tools, all read-only: the server writes nothing to your computer. **Export PNG** in the panel
+- Seventeen tools, all read-only: the server writes nothing to your computer. **Export PNG** in the panel
   copies the picture to the clipboard or, where Claude allows it, offers a download.
 - Compound names should be English or IUPAC; Claude translates other languages before calling.
 - Structures above 200 heavy atoms are refused. The other tools have limits per call as well
@@ -62,7 +63,9 @@ every step.
   above a limit is refused with a message, never cut.
 - Spectra, plates and curves are drawn from the numbers you give (an energy profile also from a
   schematic template without numbers). The server measures nothing and looks up no spectra.
-- The hosted connector has no 3D viewer, mechanisms, side-by-side comparison, database lookup,
+- A 3D model is built for structures of up to 80 heavy atoms. The server builds one model at a time;
+  a call that arrives meanwhile gets a message to retry shortly.
+- The hosted connector has no mechanisms, side-by-side comparison, database lookup,
   proteins, SVG or CDXML files or Anki export. Those are in the local server.
 
 ## Limits

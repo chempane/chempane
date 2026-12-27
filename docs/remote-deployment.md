@@ -98,11 +98,12 @@ Empty or unset: the server is exactly the one-tool server above (frozen in
 `generate_molecule` is always included; an unknown name stops the server at startup. The list is
 set in `fly.toml` for the public server (the rollout list below); for your own deployment setting it is a deliberate operator step.
 
-Rollout list in this checkout (verify the live deployment separately) (everything except `generate_3d`, whose embedding is too slow for the current
-machine), 16 tools, frozen in `tests/__snapshots__/remote/tools-ohne-3d.json`:
+Rollout list in this checkout (verify the live deployment separately): all 17 tools, frozen in
+`tests/__snapshots__/remote/tools-all.json`. Without its last entry, `generate_3d`, it is the fallback
+list of 16 tools, frozen in `tests/__snapshots__/remote/tools-ohne-3d.json`:
 
 ```text
-generate_molecule,generate_reaction,generate_energy_profile,generate_titration_curve,generate_species_distribution,predict_spectrum,calculate_ph,generate_spectrum,generate_tlc,generate_calibration_curve,generate_pk_curve,generate_dose_response,calculate_solution,calculate_content,calculate_pharmacokinetics,calculate_lab
+generate_molecule,generate_reaction,generate_energy_profile,generate_titration_curve,generate_species_distribution,predict_spectrum,calculate_ph,generate_spectrum,generate_tlc,generate_calibration_curve,generate_pk_curve,generate_dose_response,calculate_solution,calculate_content,calculate_pharmacokinetics,calculate_lab,generate_3d
 ```
 
 | Tool | Limits per call (on top of the 500/120-character input limits) |
@@ -154,7 +155,7 @@ A new hosted tool needs its own description in `chempane/remote.py` (through `_t
 no reference to local files or to other tools by name), per-call limits whose largest case stays
 under 110,000 characters, a payload builder in `chempane/server.py` that writes no files, an entry
 in `_RECEIVES` for the privacy page, a case in `tests/test_smiles_privacy.py`, and re-blessed `all`
-and rollout snapshots (`UPDATE_REMOTESNAP_ALL=1 uv run pytest tests/test_remote_tools.py`).
+and fallback snapshots (`UPDATE_REMOTESNAP_ALL=1 uv run pytest tests/test_remote_tools.py`).
 
 ## Starter prompts
 
@@ -227,7 +228,7 @@ with charges and isotope labels.
 ```bash
 uv run pytest tests/test_remote_server.py tests/test_remote_freeze.py tests/test_remote_tools.py
 npm --prefix chempane/ui run test:remote        # without the switch
-npm --prefix chempane/ui run test:remote:tools  # `all` and the rollout list, every tool once in the panel
+npm --prefix chempane/ui run test:remote:tools  # `all` and the fallback list without 3D, every tool once in the panel
 ```
 
 ## Monitoring

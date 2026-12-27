@@ -181,7 +181,7 @@ and [docs/installation.md](https://github.com/chempane/chempane/blob/main/docs/i
 
 **Other clients:**
 
-- **Claude Code (hosted 2D plugin, no `uv` needed):** `claude plugin marketplace add chempane/chempane`,
+- **Claude Code (hosted plugin, no `uv` needed):** `claude plugin marketplace add chempane/chempane`,
   then `claude plugin install chempane@chempane` (for the full local server in Claude Code, use `claude mcp add chempane --env CHEMPANE_PROFILE=full -- uvx chempane`).
 - **VS Code** (needs [uv](https://docs.astral.sh/uv/)): [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_chempane-0098FF)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522chempane%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522chempane%2522%255D%257D)
 - **Cursor** (needs uv): add `{"command":"uvx","args":["chempane"]}` as server
