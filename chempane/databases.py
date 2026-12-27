@@ -150,6 +150,19 @@ _3D_WORKERS = ThreadPoolExecutor(max_workers=4, thread_name_prefix="pubchem-3d")
 _3D_SLOTS = BoundedSemaphore(4)
 
 
+def _sdf_chunks(response: requests.Response):
+    # iter_content wartet bei Content-Length auf einen vollen Block. read1
+    # liefert bereits nach einem Netzlesevorgang, sodass selbst bei einzelnen
+    # Bytes die Frist geprüft wird. Älteres urllib3 ohne read1 byteweise lesen.
+    size = min(16384, _PUBCHEM_3D_MAX_BYTES + 1)
+    raw = getattr(response, "raw", None)
+    if hasattr(raw, "read1"):
+        while chunk := raw.read1(size, decode_content=True):
+            yield chunk
+    else:
+        yield from response.iter_content(chunk_size=1 if raw is not None else size)
+
+
 def _fetch_3d_sdf(key: str, deadline: float) -> str | None:
     try:
         outbound.pubchem_slot()
@@ -158,6 +171,7 @@ def _fetch_3d_sdf(key: str, deadline: float) -> str | None:
             return None
         response = requests.get(
             _PUBCHEM_3D_URL.format(key=quote(key, safe="")),
+            headers={"Accept-Encoding": "identity"},
             timeout=remaining, allow_redirects=False, stream=True,
         )
         with closing(response):
@@ -165,7 +179,7 @@ def _fetch_3d_sdf(key: str, deadline: float) -> str | None:
             if response.status_code != 200:
                 return None
             data = bytearray()
-            for chunk in response.iter_content(chunk_size=min(16384, _PUBCHEM_3D_MAX_BYTES + 1)):
+            for chunk in _sdf_chunks(response):
                 if monotonic() >= deadline or len(data) + len(chunk) > _PUBCHEM_3D_MAX_BYTES:
                     return None
                 data.extend(chunk)

@@ -11,6 +11,11 @@ from chempane import remote, structure3d
 from chempane.resolver import Resolved
 
 
+@pytest.fixture(autouse=True)
+def _leerer_konformerspeicher(monkeypatch):
+    monkeypatch.setattr(remote, "_CONFORMERS", {})
+
+
 def _sdf_for(smiles: str, *, is_3d: bool = True) -> str:
     mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
     if is_3d:
@@ -199,7 +204,7 @@ def test_name_und_cache_nutzen_pubchem_ohne_einbettung(monkeypatch):
         start = len(calls)
         assert remote.remote_generate_3d("atorvastatin").formula == "C33H35FN2O5"
         assert any("/name/" in url for url in calls[start:]) == (i == 0)
-        assert sum("/record/SDF" in url for url in calls[start:]) == 1
+        assert sum("/record/SDF" in url for url in calls[start:]) == (1 if i == 0 else 0)
         embed.assert_not_called()
     assert slot.call_count == len(calls)
 
@@ -299,3 +304,54 @@ def test_gleicher_standardkey_aber_andere_protonenlage(monkeypatch, requested, s
     assert Chem.MolToInchiKey(mol) == Chem.MolToInchiKey(Chem.MolFromSmiles(supplied))
     _mock_requests(monkeypatch, sdf=_sdf_for(supplied))
     assert remote._pubchem_3d_mol(mol) is None
+
+
+def test_stereohinweis_unterscheidet_amidine_und_offene_konfiguration():
+    faelle = {
+        "NC(=N)N": False,
+        "CC(=N)N": False,
+        "CN(C)C(=N)N=C(N)N": False,
+        "CN(C)C(=N)NC(=N)N": False,
+        "N=C(N)NCCC[C@H](N)C(=O)O": False,
+        "N=C(N)NCCCC(N)C(=O)O": True,
+        "CC=CC": True,
+        "C/C=C/C": False,
+        "OC1OC(O)C(O)C(O)C1O": True,
+        "CC=NO": True,
+        "CC(N)=NO": True,
+        "CC(=NC)N": True,
+    }
+    assert {s: "Stereo unspecified" in remote.remote_generate_3d(s).subtitle for s in faelle} == faelle
+
+
+def test_konformer_nach_struktur_ohne_label_und_getrennt_vom_namen(monkeypatch):
+    from unittest.mock import Mock
+
+    embed = Mock(wraps=structure3d.embed_3d)
+    monkeypatch.setattr(structure3d, "embed_3d", embed)
+    calls = _mock_requests(monkeypatch, sdf=_sdf_for("CCO"))
+    a = remote.remote_generate_3d("CCO", label="first")
+    b = remote.remote_generate_3d("OCC", label="second")
+    assert a.atoms == b.atoms and b.name == "second" and not calls
+    assert embed.call_count == 1
+    with monkeypatch.context() as patch:
+        _mock_name(patch, "CCO")
+        for name in ("ethanol", "ethyl alcohol"):
+            assert remote.remote_generate_3d(name).subtitle.startswith("PubChem 3D")
+        assert len(calls) == 1
+    assert remote.remote_generate_3d("CCO").subtitle.startswith("RDKit 3D")
+    assert len(calls) == embed.call_count == 1
+
+
+def test_konformer_trennt_tautomere_und_verfaellt(monkeypatch):
+    from unittest.mock import Mock
+
+    embed = Mock(wraps=structure3d.embed_3d)
+    monkeypatch.setattr(structure3d, "embed_3d", embed)
+    for s in ("Oc1ccccn1", "O=c1cccc[nH]1") * 2:
+        remote.remote_generate_3d(s)
+    assert embed.call_count == 2
+    now = remote.time.monotonic()
+    monkeypatch.setattr(remote, "time", Mock(monotonic=lambda: now + 301))
+    remote.remote_generate_3d("Oc1ccccn1")
+    assert embed.call_count == 3

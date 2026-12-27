@@ -629,6 +629,70 @@ def _pubchem_3d_mol(mol):
         return None
 
 
+# Nur fertige Geometrien ohne Anzeigenamen. Getippte Eingaben dürfen auch
+# bei warmem Speicher nie den PubChem-Weg eines Stoffnamens verwenden.
+_CONFORMER_LIMIT = 64
+_CONFORMER_TTL = 300
+_CONFORMERS: dict[tuple[bool, str, str], tuple[float, Molecule3DPayload]] = {}
+_CONFORMER_LOCK = threading.Lock()
+
+
+def _purge_conformers():
+    with _CONFORMER_LOCK:
+        now = time.monotonic()
+        for key, (expires, _) in list(_CONFORMERS.items()):
+            if expires <= now:
+                del _CONFORMERS[key]
+
+
+def _has_open_stereo(mol):
+    from rdkit import Chem
+
+    # Terminales =NH in Amidinen/Guanidinen: RDKit meldet auch hier eine
+    # offene C=N-Konfiguration. Nur diese Bindung ausnehmen, weder Oxime
+    # noch N-substituierte Imine oder weitere Stereozentren (z. B. Arginin).
+    amidine = Chem.MolFromSmarts("[CX3](-[NX3])=[NX2H1+0]")
+    skip = {mol.GetBondBetweenAtoms(c, n).GetIdx() for c, _, n in mol.GetSubstructMatches(amidine)}
+    return any(
+        item.specified == Chem.StereoSpecified.Unspecified
+        and not (item.type == Chem.StereoType.Bond_Double and item.centeredOn in skip)
+        for item in Chem.FindPotentialStereo(mol)
+    )
+
+
+def _conformer(mol, typed: bool) -> Molecule3DPayload:
+    from rdkit import Chem
+
+    from chempane.structure3d import embed_3d
+
+    # Der Standard-InChIKey allein vereinigt u. a. Tautomere.
+    try:
+        key = (typed, Chem.MolToInchiKey(mol), Chem.MolToSmiles(mol))
+    except Exception:
+        key = None
+    _purge_conformers()
+    if key:
+        with _CONFORMER_LOCK:
+            if key in _CONFORMERS:
+                return _CONFORMERS[key][1]
+
+    # Netzwerk und Einbettung halten keine Sperre.
+    mol3d = None if typed else _pubchem_3d_mol(mol)
+    source = "PubChem 3D" if mol3d is not None else "RDKit 3D"
+    if mol3d is None:
+        mol3d = embed_3d(mol, timeout_s=EMBED_TIMEOUT_S, fallback_timeout_s=EMBED_FALLBACK_TIMEOUT_S)
+    payload = _conformer_payload("", mol3d)
+    payload.subtitle = f"{source} · Computed conformer"
+    if _has_open_stereo(mol):
+        payload.subtitle += " · Stereo unspecified, one possible form shown"
+    if key:
+        with _CONFORMER_LOCK:
+            if key not in _CONFORMERS and len(_CONFORMERS) >= _CONFORMER_LIMIT:
+                del _CONFORMERS[next(iter(_CONFORMERS))]
+            _CONFORMERS[key] = (time.monotonic() + _CONFORMER_TTL, payload)
+    return payload
+
+
 def remote_generate_3d(name_or_smiles: str, label: str = "") -> RemoteMolecule3DPayload:
     """Generate a 3D conformer of one compound, shown as a rotatable ball-and-stick model.
 
@@ -644,24 +708,13 @@ def remote_generate_3d(name_or_smiles: str, label: str = "") -> RemoteMolecule3D
         name_or_smiles: English/IUPAC compound name or SMILES string (max 500 chars).
         label: Optional display name (max 120 chars).
     """
-    from rdkit import Chem
-
-    from chempane.structure3d import embed_3d
-
     clean_label = _check_text(label, "Label")
     resolved = _limited_resolver(MAX_3D_HEAVY_ATOMS)(name_or_smiles)
     _, mol = resolved
-    # Getippte Strukturen (SMILES/InChI/Sequenz) verlassen den Server nie — nicht einmal als InChIKey.
-    mol3d = None if getattr(resolved, "user_structure", True) else _pubchem_3d_mol(mol)
-    source = "PubChem 3D" if mol3d is not None else "RDKit 3D"
-    if mol3d is None:
-        mol3d = embed_3d(mol, timeout_s=EMBED_TIMEOUT_S, fallback_timeout_s=EMBED_FALLBACK_TIMEOUT_S)
-    payload = _conformer_payload(clean_label or _shown_name(name_or_smiles.strip()), mol3d)
-    unspecified = any(item.specified == Chem.StereoSpecified.Unspecified for item in Chem.FindPotentialStereo(mol))
-    payload.subtitle = f"{source} · Computed conformer"
-    if unspecified:
-        payload.subtitle += " · Stereo unspecified, one possible form shown"
-    return _remote(RemoteMolecule3DPayload, payload)
+    payload = _conformer(mol, typed=getattr(resolved, "user_structure", True))
+    result = _remote(RemoteMolecule3DPayload, payload)
+    result.name = clean_label or _shown_name(name_or_smiles.strip())
+    return result
 
 
 def remote_generate_reaction(
@@ -1948,7 +2001,7 @@ EMBL-EBI, SIB and PIR). No user or account data is included.</p>{conformers}
 accounts. To answer a repeated name faster, it keeps recently resolved names with their structures in
 memory (up to {cache_max} entries, not linked to a network address) for at most {cache_hours} hours;
 older entries are removed with the next request, and all of them when the server restarts. If the reader for systematic names has to fall back to its slower mode, it writes
-the name to a temporary file on the server and deletes it right after reading it. Its log records start-up, errors and one line per request (time, path, status code);
+the name to a temporary file on the server and deletes it right after reading it.{storage} Its log records start-up, errors and one line per request (time, path, status code);
 once an hour it adds how many calls each tool answered or failed and how many requests the rate limits refused, without their arguments.
 It does not record compound names or structures. The server runs on Fly.io (a U.S.-based provider) in
 Frankfurt, Germany; Fly.io keeps standard platform logs under its own
@@ -2020,7 +2073,7 @@ def _and_list(items: list[str]) -> str:
 def _privacy_fields(tools: tuple[str, ...]) -> dict[str, str]:
     """Die Absätze der Datenschutzseite, die von der aktiven Werkzeugmenge abhängen."""
     if tuple(tools) == _DEFAULT_TOOLS:
-        return {"receives": _RECEIVES_DEFAULT, "elsewhere": "", "conformers": "",
+        return {"receives": _RECEIVES_DEFAULT, "elsewhere": "", "conformers": "", "storage": "",
                 "legal_purpose": "structure"}
     kinds = [_RECEIVES[t] for t in tools]
     parts = []
@@ -2037,6 +2090,12 @@ def _privacy_fields(tools: tuple[str, ...]) -> dict[str, str]:
         "elsewhere": (
             "\n<p>Everything else a tool receives (numbers, labels, titles, conditions, formulas) is used on "
             "the server only and sent to no other service.</p>"
+        ),
+        "storage": (
+            f" For 3D, up to {_CONFORMER_LIMIT} conformers including structures derived from typed inputs "
+            f"stay in memory without labels or network addresses for {_CONFORMER_TTL // 60} minutes. "
+            "Expired entries are removed on the next 3D request or health check."
+            if "generate_3d" in tools else ""
         ),
         "conformers": (
             "\n<p>For 3D models, the server may send the InChIKey derived from a compound name to PubChem "
@@ -2084,6 +2143,7 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
         usage.flush()
         # Dieselbe Abfrage hält die Zusage „höchstens 24 Stunden“ ein, wenn kein Name mehr nachgeschlagen wird.
         purge_expired_routes()
+        _purge_conformers()
         return JSONResponse(
             {
                 "status": "ok",

@@ -191,15 +191,19 @@ with charges and isotope labels.
 1. **Client → Remote server (`POST /mcp`):** Receives only the tool arguments
    (`name_or_smiles`, optional display/view flags; with `CHEMPANE_REMOTE_TOOLS` also the
    numbers, labels, conditions and formulas of the switched-on tools). The server never reads
-   chat history or host files. Everything except a compound name stays on the server.
+   chat history or host files. Only the name lookups and 3D requests described below contact other services.
 2. **Typed SMILES:** Parsed, laid out, analysed for functional groups and rendered to SVG
    entirely in-memory with RDKit inside the container. **No outbound network call** is made.
 3. **Compound names:** Resolved first offline via OPSIN (if Java is available in the image);
    to look a name up or to cross-check that reading, only the compound name is sent to PubChem and
    the NCI Chemical Identifier Resolver, and to UniProt to recognise proteins and enzymes.
+   With `generate_3d` enabled, the server may also send the InChIKey derived from a compound
+   name to PubChem for 3D coordinates. It never sends a typed structure or its InChIKey.
 4. **Storage & logs:** No user profiles and no drawing history. Up to 512 resolved compound names
    and their structures stay in memory for up to 24 hours; expired entries are removed with the next
-   request, the host's health check included. If OPSIN has to fall back to its slower mode, the name is
+   request, the host's health check included. With `generate_3d`, up to 64 conformers (including
+   structures from typed inputs) are cached in memory without labels or client addresses for five
+   minutes. The next 3D request or health check removes expired entries. If OPSIN has to fall back to its slower mode, the name is
    written to a temporary file and deleted right after reading. Logs go to stderr at `INFO`
    level without logging molecule inputs.
 

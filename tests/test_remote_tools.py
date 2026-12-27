@@ -523,6 +523,7 @@ def test_protein_wird_abgelehnt_statt_von_strukturdatenbanken_geholt(alle, monke
 def test_3d_einbettung_hat_einen_zeitdeckel(alle, monkeypatch):
     from chempane import structure3d
 
+    monkeypatch.setattr(remote, "_CONFORMERS", {})
     gesehen = {}
     echt = structure3d.embed_3d
 
@@ -967,3 +968,14 @@ def test_datenschutzseite_nennt_3d_schluessel_nur_mit_3d():
     assert section.count(sentence) == 1
     assert sentence not in _datenschutzseite(("generate_molecule",))
     assert sentence not in _datenschutzseite(tuple(t for t in REMOTE_TOOL_NAMES if t != "generate_3d"))
+
+
+def test_3d_datenfluss_und_speicherung():
+    from pathlib import Path
+
+    doc = (Path(__file__).parents[1] / "docs/remote-deployment.md").read_text()
+    flow = doc.split("## Data flow")[1].split("## Verification")[0]
+    assert "generate_3d" in flow and "InChIKey" in flow and "PubChem" in flow
+    assert "never sends a typed structure or its InChIKey" in " ".join(flow.split())
+    assert "64 conformers" in _datenschutzseite(tuple(REMOTE_TOOL_NAMES))
+    assert "64 conformers" not in _datenschutzseite(tuple(t for t in REMOTE_TOOL_NAMES if t != "generate_3d"))
