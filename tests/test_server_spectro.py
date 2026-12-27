@@ -119,7 +119,8 @@ def test_ring_carbonyl_ranges_do_not_invite_a_second_shift(smiles):
 def test_mixed_carbonyl_hints_stay_with_their_own_group():
     from chempane.remote import remote_predict_spectrum
 
-    smiles = "CC(=O)c1ccc(=O)[nH]c1"
+    # Das zusätzliche CH₂ isoliert das Keton vom konjugierten Ring.
+    smiles = "CC(=O)Cc1ccc(=O)[nH]c1"
     out = predict_spectrum("ir_bands", structure=smiles)
     hints = [line for line in out.splitlines() if line.startswith("- **C=O")]
     ketone = next(line for line in hints if "(ketone)" in line)
@@ -152,3 +153,14 @@ def test_n3h_limitation_is_separate_from_the_carbonyl_assignment():
     note, = [line for line in out.splitlines() if "N3–H" in line]
     assert "C=O" not in note
     assert not note.startswith("|")
+
+
+def test_directly_attached_ketone_and_lactam_both_include_conjugation():
+    from chempane.remote import remote_predict_spectrum
+
+    smiles = "CC(=O)c1ccc(=O)[nH]c1"
+    out = predict_spectrum("ir_bands", structure=smiles)
+    hints = [line for line in out.splitlines() if line.startswith("- **C=O")]
+    assert len(hints) == 2 and all("Do not shift" in line for line in hints)
+    assert "Conjugation can lower" not in out
+    assert remote_predict_spectrum("ir_bands", structure=smiles) == out

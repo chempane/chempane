@@ -135,7 +135,7 @@ _IR_TABLE: list[dict] = [
         "hint": "The Fermi doublet — the only proof of an aldehyde vs. a ketone.",
     },
     {
-        "smarts": "[#6][CX3](=O)[#6]",
+        "smarts": "[CX3](=O)([#6])[#6]",
         "group": "C=O (ketone)",
         "low": 1705,
         "high": 1725,
@@ -488,6 +488,85 @@ for _smarts, _group, _low, _high, _intensity, _hint in [
     })
 
 
+# Acylseite: Nur C(=O)–Ar bzw. C(=O)–C=C, nicht C(=O)–O–Ar oder
+# C(=O)–CH₂–Ar. Der erste Treffer je Carbonyl-C entscheidet, nicht je Molekül.
+# Ketone: UCSC, IR Table, S. 1, Ketones (conj.)
+# https://cpb-us-e1.wpmucdn.com/sites.ucsc.edu/dist/9/291/files/2015/11/IR-Table.pdf
+# Aldehyde: LibreTexts, Infrared Spectroscopy Absorption Table, conjugated aldehyde.
+# Weitere Bereiche: Pretsch/Bühlmann/Badertscher, Structure Determination of
+# Organic Compounds, 4. Aufl., doi:10.1007/978-3-540-93810-1, §7.11.1 S. 310
+# (Ar–C=C–CHO), §7.11.3 S. 315 (H-verbrückte Säuren), §7.11.4 S. 317 (Ester).
+# §7.11.5 S. 320 trennt Amide nach H-Brücken und Substitution, nicht nach
+# Arylrest. Bei ihnen bleibt deshalb das vorhandene Amid-I-Fenster bestehen.
+_CONJUGATED = [
+    ("aldehyde", "C(=O)-C=C-c", "aryl enal", 1660, 1695),
+    ("carboxylic acid", "C(=O)-c1c([OX2H])cccc1", "possible internal H bond", 1650, 1670),
+    ("carboxylic acid", "C(=O)-c", "aryl", 1680, 1700),
+    ("carboxylic acid", "C(=O)-C=C", "α,β-unsaturated", 1690, 1715),
+    ("ester", "C(=O)-c1c([OX2H])cccc1", "possible internal H bond", 1670, 1690),
+    ("ester", "C(=O)-c", "aryl on the acyl side", 1715, 1730),
+    ("ester", "C(=O)-C=C", "α,β-unsaturated", 1710, 1730),
+    ("aldehyde", "C(=O)-[c,$(C=C)]", "", 1685, 1710),
+    ("ketone", "C(=O)-[c,$(C=C)]", "", 1665, 1700),
+    ("amide, band I", "C(=O)-[c,$(C=C)]", "", 1630, 1690),
+]
+
+
+def _conjugated_band(kind, detail, low, high, hint=""):
+    if kind == "amide, band I":
+        hint = "General amide I range. Hydrogen bonding and N-substitution affect the position."
+    elif kind == "carboxylic acid":
+        hint = "For hydrogen-bonded acids. Check for the broad O–H band."
+    elif kind == "aldehyde" and not hint:
+        hint = "Check for the aldehyde C–H doublet."
+    return {
+        "group": f"C=O ({kind}) — conjugated" + (f", {detail}" if detail else ""),
+        "low": low, "high": high, "intensity": "strong", "shape": "sharp",
+        "hint": (hint + " Do not shift this range again for conjugation.").strip(),
+    }
+
+
+_ACYL_RULES: dict[str, list] = {}
+_ASSIGNMENT_BANDS = _IR_TABLE.copy()
+for _kind, _pattern, _detail, _low, _high in _CONJUGATED:
+    _band = _conjugated_band(_kind, _detail, _low, _high)
+    _ACYL_RULES.setdefault(f"C=O ({_kind})", []).append((Chem.MolFromSmarts(_pattern), _band))
+    # Ohne Struktur bleiben die Klassen allgemeine Treffer. Amid I mit
+    # identischem Fenster nur einmal anbieten, keine einzelnen Stoffe.
+    if _kind != "amide, band I":
+        _ASSIGNMENT_BANDS.append(_band)
+
+
+# Nur für das jeweilige Molekül, keine pauschale para-Donor-Korrektur.
+# Hüllkurve von Messwerten, kein Unsicherheitsintervall. NIST WebBook,
+# Coblentz, Transmissionsminima in cm⁻¹: Vanillin 2529 (Mineralöl) ≈1665,
+# 2530 (KBr) 1669,4 (auf 5 gerundet 1670), vgl. doi:10.1039/C6FO00569A Abb. 3 (1666).
+# Benzocain: doi:10.3390/polym18091082 Abb. 7 (1678,41), Coblentz 5151
+# (KBr) ≈1686, 1491 und 7393 (CCl₄) ≈1708 bzw. 1711.
+_MEASURED_CARBONYLS = {
+    Chem.MolToSmiles(Chem.MolFromSmiles("COc1cc(C=O)ccc1O")): _conjugated_band(
+        "aldehyde", "vanillin", 1665, 1670, "Reported for solid vanillin (mineral oil mull and KBr)."
+    ),
+    Chem.MolToSmiles(Chem.MolFromSmiles("CCOC(=O)c1ccc(N)cc1")): _conjugated_band(
+        "ester", "benzocaine", 1678, 1711,
+        "Solid samples near 1678–1686, solutions in carbon tetrachloride near 1708–1711 cm⁻¹."
+    ),
+}
+
+
+def _acyl_bands(mol, entry, pattern):
+    """Jeweils am Carbonyl-C (erstes Atom der fünf Grundmuster) ersetzen."""
+    remaining = {match[0] for match in mol.GetSubstructMatches(pattern)}
+    for query, band in _ACYL_RULES[entry["group"]]:
+        sites = remaining.intersection(match[0] for match in mol.GetSubstructMatches(query))
+        if sites:
+            yield _MEASURED_CARBONYLS.get(Chem.MolToSmiles(mol), band)
+            remaining -= sites
+            if not remaining:
+                return
+    yield entry
+
+
 def _parse(structure: str) -> Chem.Mol:
     mol = Chem.MolFromSmiles(structure)
     if mol is None:
@@ -518,17 +597,19 @@ def ir_prediction(structure: str) -> tuple[list[dict], str]:
         target = mol_h if "[H]" in entry["smarts"] else mol
         if not target.HasSubstructMatch(pattern):
             continue
-        if entry["group"] in seen:
-            continue
-        seen.add(entry["group"])
-        band = {k: v for k, v in entry.items() if k != "smarts"}
-        # Bei mehreren Carbonyltypen gilt der Hinweis nur für die jeweilige Zeile.
-        # Vgl. OpenStax, Organic Chemistry, 19.14 (Konjugation und Ringspannung).
-        if band["group"].startswith("C=O") and band["group"] not in _RING_GROUPS:
-            band["hint"] = (
-                band["hint"] + " Conjugation can lower this band and ring strain can raise it."
-            ).strip()
-        bands.append(band)
+        carbonyl = entry["group"].startswith("C=O") and entry["group"] not in _RING_GROUPS
+        variants = _acyl_bands(mol, entry, pattern) if entry["group"] in _ACYL_RULES else (entry,)
+        for variant in variants:
+            if variant["group"] in seen:
+                continue
+            seen.add(variant["group"])
+            band = {k: v for k, v in variant.items() if k != "smarts"}
+            # Vgl. OpenStax, Organic Chemistry, 19.14 (Konjugation und Ringspannung).
+            if carbonyl and variant is entry:
+                band["hint"] = (
+                    band["hint"] + " Conjugation can lower this band and ring strain can raise it."
+                ).strip()
+            bands.append(band)
 
     bands.sort(key=lambda b: b["high"], reverse=True)
     note = ""
@@ -547,7 +628,7 @@ def assign_wavenumber(wavenumber: float, tolerance: float = 0.0) -> list[dict]:
         return []
 
     hits = []
-    for entry in _IR_TABLE:
+    for entry in _ASSIGNMENT_BANDS:
         low = entry["low"] - tolerance
         high = entry["high"] + tolerance
         if not (low <= wavenumber <= high):
