@@ -501,3 +501,11 @@ def test_e2_hinweis_nennt_e2_als_hauptweg():
     from chempane.mechanism_substrate import competition_notes
 
     assert "often the main pathway" in competition_notes("sn2", ["CC(C)I", "[OH-]"])[0]
+
+
+def test_williamson_phenoxide_attacks_benzyl_carbon():
+    steps = build_steps("sn2", ["BrCc1ccccc1", "[O-]c1ccccc1"])
+    assert {_plain(s) for s in steps[-1].molecules} == {_canon("c1ccccc1COc1ccccc1"), "[Br-]"}
+    _arrows_point_at_drawn_atoms(steps)
+    with pytest.raises(UnsupportedSubstrates):
+        build_steps("sn2", ["BrCc1ccccc1", "Oc1ccccc1"])

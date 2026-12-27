@@ -817,8 +817,12 @@ def remote_generate_3d(name_or_smiles: str, label: str = "") -> RemoteMolecule3D
 # Namenssuche zählt mit, damit auch langsame Dienste Plätze frei lassen.
 _COMPARE_SLOT = threading.Lock()
 _MECHANISM_SLOT = threading.Lock()
-_MAX_COMPARE = 24
-_MAX_MECHANISM = 12
+_MAX_COMPARE = 60
+_MAX_MECHANISM = 30
+# Die optionale Vorschau bleibt auf kleine Moleküle beschränkt. Keine
+# weitere Zeichnung nach 50 ms starten, auch wenn noch Partner passen.
+_PREVIEW_ATOMS = 11
+_PREVIEW_SECONDS = 0.050
 
 
 def _pair_inputs(values: list[str]) -> list[str]:
@@ -839,13 +843,14 @@ def remote_compare_molecules(
 ) -> RemotePlotPayload:
     """Compare two molecular structures side by side and highlight differences.
 
-    The common scaffold stays neutral. The search runs on the server for up to
-    one second. A timeout or oversized result is refused. Read-only, no files.
+    The common scaffold stays neutral. For two cyclic structures, ring bonds
+    match only ring bonds. The search on the server stops after one second. The complete
+    result must be under 110,000 characters. Read-only, no files.
     Not this tool for: drawing one molecule or a reaction equation.
 
     Args:
         structures: Exactly two English/IUPAC names or SMILES, up to 500 characters
-            and 24 explicit atoms each, including explicit hydrogen.
+            and 60 explicit atoms each, including explicit hydrogen.
         labels: Optional pair of display labels, up to 40 characters each.
         title: Optional heading, up to 120 characters.
     """
@@ -871,8 +876,8 @@ def remote_generate_mechanism(
 ) -> RemoteMechanismPayload:
     """Draw the steps of a reaction mechanism with curved arrows for two substrates.
 
-    Built on the server for the supplied pair. Unsupported pairs and oversized
-    drawings are refused. Read-only, no files.
+    Built on the server for the supplied pair. The complete result must be
+    under 110,000 characters. Unsupported pairs are refused. Read-only, no files.
     Not this tool for: the net reaction equation or an energy profile.
 
     Args:
@@ -880,8 +885,9 @@ def remote_generate_mechanism(
             (alkene plus HCl, HBr or HI), fischer_ester (acid plus alcohol) or
             ester_hydrolysis_base (alkyl ester plus hydroxide).
         substrates: Exactly two English/IUPAC names or SMILES, at most 500 characters
-            each and 12 heavy atoms in total (12 explicit atoms per structure). For substitution and elimination,
-            give the alkyl halide and its partner.
+            each and 30 heavy atoms in total (up to 30 explicit atoms per
+            structure). For substitution and elimination, give the alkyl halide
+            and its partner. SN2 also accepts phenoxide.
         current_step: 0 for the overview or a step number starting at 1.
     """
     if not _MECHANISM_SLOT.acquire(blocking=False):
@@ -906,12 +912,15 @@ def _hosted_follow_ups(smiles: str, tools) -> list[str]:
     from chempane.mechanism_substrate import FOLLOW_UP_PARTNERS
 
     mol = parse_smiles_input(smiles)
-    if mol is None or mol.GetNumHeavyAtoms() >= _MAX_MECHANISM or mol.GetNumAtoms() > _MAX_MECHANISM:
+    if mol is None or mol.GetNumAtoms() > _PREVIEW_ATOMS:
         return []
     # Die Schrittzahl allein genügt nicht: selbst bei gleicher Kettenlänge
     # entscheidet die konkrete Zeichnung, ob beide JSON-Kopien Platz haben.
     available = []
+    deadline = time.monotonic() + _PREVIEW_SECONDS
     for key in _follow_up_mechanisms(smiles):
+        if time.monotonic() >= deadline:
+            break
         family, partner, first = FOLLOW_UP_PARTNERS[key]
         pair = [partner, smiles] if first else [smiles, partner]
         try:

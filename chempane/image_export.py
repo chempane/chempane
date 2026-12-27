@@ -626,7 +626,12 @@ def _mcs_diff_highlights(
     if key is not None and len(last) == 2 and last[0] == key:
         return last[1]
 
-    mcs = rdFMCS.FindMCS(mols, timeout=mcs_timeout or 10)
+    # Bei zwei Ringsystemen keine Seitenkette auf einen Ring legen. Das
+    # begrenzt auch die Suche bei ähnlichen polycyclischen Gerüsten.
+    if mcs_timeout is not None and all(m.GetRingInfo().NumRings() for m in mols):
+        mcs = rdFMCS.FindMCS(mols, timeout=mcs_timeout, ringMatchesRingOnly=True)
+    else:
+        mcs = rdFMCS.FindMCS(mols, timeout=mcs_timeout or 10)
     if mcs_timeout is not None and mcs.canceled:
         raise ValueError("The common scaffold search timed out. Try two simpler structures.")
     query = Chem.MolFromSmarts(mcs.smartsString) if mcs.smartsString else None

@@ -122,8 +122,8 @@ The `all` setting also enables `compare_molecules` and `generate_mechanism` (19 
 |---|---|
 | `generate_molecule` | 200 heavy atoms; one result of at most 110,000 characters in both modes, see [Result size](#result-size-of-generate_molecule) |
 | `generate_3d` | 80 heavy atoms; embedding stops after 10 s plus a 5 s fallback |
-| `compare_molecules` | Exactly two structures, at most 24 explicit atoms each, two optional labels of up to 40 characters each, title 120. Common scaffold search timeout 1 s |
-| `generate_mechanism` | Exactly two substrates, at most 12 heavy atoms total and 12 explicit atoms per structure. Step 0 shows the overview |
+| `compare_molecules` | Exactly two structures, at most 60 explicit atoms each, two optional labels of up to 40 characters each, title 120. Common scaffold search timeout 1 s. If both structures have rings, ring bonds only match other ring bonds |
+| `generate_mechanism` | Exactly two substrates, at most 30 heavy atoms total and 30 explicit atoms per structure. Step 0 shows the overview |
 | `generate_reaction` | 6 species, 60 heavy atoms in total, conditions 200 characters each, no file formats |
 | `generate_energy_profile` | 9 points (also for the catalyzed path), labels and unit 40 characters, title 120 |
 | `generate_titration_curve` | 6 pKa values, indicator name 40 characters; number ranges as locally |
@@ -167,7 +167,10 @@ What changes with the switch:
   local families, keep the supplied titles without looking up structure identifiers and
   refuse unsupported pairs or failed drawings. Both tools compact SVG and require the
   full response to fit below 110,000 characters. Mechanism follow-ups on structures
-  check the actual partner and drawing size before offering a button.
+  check the actual partner and drawing size before offering a button. This automatic
+  check runs only for structures of up to 11 explicit atoms. After 50 ms it starts no
+  further drawings. A drawing already in progress can finish. Larger structures can
+  still be submitted directly to the mechanism tool.
 
 A new hosted tool needs its own description in `chempane/remote.py` (references to other
 tools are added only when active), per-call limits, a file-free builder in `chempane/server.py`,

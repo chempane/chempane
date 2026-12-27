@@ -28,9 +28,9 @@ FAMILIES = ("sn2", "sn1", "fischer_ester", "addition_hx", "e2", "e1", "ester_hyd
 # Unterstützungsgrenze je Familie, ein Satz — steht wörtlich in Fehlermeldungen.
 SUPPORT = {
     "sn2": ("SN2 draws a methyl, primary or secondary alkyl chloride, bromide or iodide with one "
-            "anionic nucleophile: OH⁻, CN⁻, I⁻, Br⁻, RO⁻, N₃⁻ or RS⁻/HS⁻."),
+            "anionic nucleophile: OH⁻, CN⁻, I⁻, Br⁻, RO⁻, phenoxide, N₃⁻ or RS⁻/HS⁻."),
     "sn1": ("SN1 draws a tertiary or benzylic alkyl chloride, bromide or iodide with water, "
-            "an alcohol or one of the SN2 anions; allylic halides are not drawn."),
+            "an alcohol or one of the SN2 anions except phenoxide; allylic halides are not drawn."),
     "fischer_ester": ("Fischer esterification draws one carboxylic acid (a single COOH) with one "
                       "primary or secondary alcohol."),
     "addition_hx": ("HX addition draws one alkene with a single, unconjugated C=C and HCl, HBr or HI; "
@@ -283,17 +283,21 @@ def _halide_and_nucleophile(frags: list[_Frag], family: str):
             "the substrate has more than one leaving group; pass a halide with exactly one")
     c_idx, x_idx = matches[0]
 
-    table = ANIONIC_NUCLEOPHILES + (NEUTRAL_NUCLEOPHILES if family == "sn1" else [])
+    # Williamson-Ethersynthese mit Phenolat (OpenStax Organic Chemistry,
+    # §18.2 Preparing Ethers). Nur SN2, keine Erweiterung der E2-Basen.
+    table = ANIONIC_NUCLEOPHILES + (
+        NEUTRAL_NUCLEOPHILES if family == "sn1" else [("phenoxide", "[OX1-:3]c1ccccc1")]
+    )
     others = [f for f in frags if f is not substrate]
     found = [(f, hit) for f in others if (hit := _match_nucleophile(f.mol, table))]
     if family == "sn2" and not found and any(_match_nucleophile(f.mol, NEUTRAL_NUCLEOPHILES)
                                              or f.mol.HasSubstructMatch(Chem.MolFromSmarts("[NX3,SX2]"))
                                              for f in others):
         raise UnsupportedSubstrates(
-            f"SN2 here needs an anionic nucleophile from the list {_ANION_LIST}; "
+            f"SN2 here needs an anionic nucleophile from the list {_ANION_LIST}, phenoxide; "
             "a neutral nucleophile (water, alcohol, amine) is not drawn")
     if not found:
-        allowed = _ANION_LIST + (", water, alcohol" if family == "sn1" else "")
+        allowed = _ANION_LIST + (", water, alcohol" if family == "sn1" else ", phenoxide")
         raise UnsupportedSubstrates(f"no supported nucleophile among the substrates (supported: {allowed})")
     if len(found) > 1:
         raise UnsupportedSubstrates("more than one nucleophile among the substrates; pass exactly one")

@@ -5506,9 +5506,9 @@ def generate_mechanism(
 
     Seven mechanism families, each with a stated limit:
     sn2 — methyl, primary or secondary alkyl Cl/Br/I with one anion (OH⁻,
-    CN⁻, I⁻, Br⁻, RO⁻, N₃⁻, RS⁻/HS⁻); a stereocentre is inverted.
+    CN⁻, I⁻, Br⁻, RO⁻, N₃⁻, RS⁻/HS⁻) or phenoxide; a stereocentre is inverted.
     sn1 — tertiary or benzylic alkyl halide with water, an alcohol or one of
-    those anions; not allylic.
+    those anions except phenoxide; not allylic.
     e2 — alkyl halide with a β-H and OH⁻ or RO⁻, one concerted step;
     Saytzeff alkene (Hofmann with tert-butoxide).
     e1 — tertiary or secondary benzylic halide in water or an alcohol.
@@ -5580,6 +5580,8 @@ def _mechanism_figure(reaction_type, substrates, current_step, *, resolve_fn=Non
             try:
                 smi, _mol = resolve_fn(s)
             except Exception as exc:  # noqa: BLE001 — jede Auflösungsart gibt denselben Rat
+                if hosted and isinstance(exc, ValueError) and not isinstance(exc, NameResolutionError):
+                    raise
                 raise misfit(f"'{s}' could not be resolved to a structure ({exc})") from None
             resolved.append(smi)
             shown.append(s.strip() if hosted else _substrate_label(s, _mol))

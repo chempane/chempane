@@ -1075,12 +1075,12 @@ def test_mechanismus_knopf_nur_fuer_lieferbare_familien(alle):
 
 @pytest.mark.parametrize("name,args,reason", [
     ("compare_molecules", {"structures": ["C"] * 3}, "exactly two"),
-    ("compare_molecules", {"structures": ["C" * 25, "C"]}, "24 heavy"),
+    ("compare_molecules", {"structures": ["C" * 61, "C"]}, "60 heavy"),
     ("compare_molecules", {"structures": ["CC", "C"], "labels": ["A"]}, "label"),
     ("compare_molecules", {"structures": ["CC", "C"], "labels": ["A" * 41, "B"]}, "40"),
     ("compare_molecules", {"structures": ["CC", "C"], "title": "a" * 121}, "120"),
     ("generate_mechanism", {"reaction_type": "sn2", "substrates": []}, "exactly two"),
-    ("generate_mechanism", {"reaction_type": "sn2", "substrates": ["C" * 11 + "Br", "[OH-]"]}, "12"),
+    ("generate_mechanism", {"reaction_type": "sn2", "substrates": ["C" * 29 + "Br", "[OH-]"]}, "30 heavy"),
     ("generate_mechanism", {"reaction_type": "sn2", "substrates": ["CCBr", "[OH-]"], "current_step": -1},
      "current_step"),
 ])
@@ -1182,7 +1182,7 @@ def test_limit_is_exclusive(name, alle, monkeypatch):
 @pytest.mark.parametrize("name", NEU)
 def test_explicit_hydrogen_graph_is_bounded(alle, name):
     key = "substrates" if name == "generate_mechanism" else "structures"
-    args = {**FAELLE[name], key: [".".join(["[2H]"] * 30), "CC"]}
+    args = {**FAELLE[name], key: [".".join(["[2H]"] * 61), "CC"]}
     with pytest.raises(ToolError, match="explicit atoms"):
         asyncio.run(alle.call_tool(name, args))
 
@@ -1191,7 +1191,62 @@ def test_explicit_hydrogen_graph_is_bounded(alle, name):
     ("compare_molecules", {"structures": ["N" * 24, "O" * 24], "labels": ["1" * 40, "2" * 40], "title": "T" * 120}),
     ("generate_mechanism", {"reaction_type": "fischer_ester", "substrates": ["CC(=O)O", "CCCCCCCO"]}),
 ])
-def test_pair_at_atom_limit(alle, name, args):
+def test_pair_near_wire_limit(alle, name, args):
     result = asyncio.run(alle.call_tool(name, args))
     assert not result.is_error and _leitung(result) < 110_000
     assert result.structured_content == json.loads(result.content[0].text)
+
+
+def test_larger_structure_comparison_uses_ring_scaffold(alle, monkeypatch):
+    from rdkit.Chem import rdFMCS
+
+    find = rdFMCS.FindMCS
+    seen = []
+
+    def spy(mols, **kwargs):
+        seen.append(kwargs)
+        return find(mols, **kwargs)
+
+    monkeypatch.setattr(rdFMCS, "FindMCS", spy)
+    pair = ["C" * 35 + "c1ccccc1", "C" * 31 + "c1ccccc1"]
+    result = asyncio.run(alle.call_tool("compare_molecules", {"structures": pair}))
+    assert 0 < _leitung(result) < 110_000
+    assert seen == [{"timeout": 1, "ringMatchesRingOnly": True}]
+
+
+@pytest.mark.parametrize("pair", [["N" * 45, "O" * 45], ["N" * 60, "O" * 60]])
+def test_atom_allowance_does_not_override_result_size(alle, pair):
+    with pytest.raises(ToolError, match="too large to show here"):
+        asyncio.run(alle.call_tool("compare_molecules", {"structures": pair}))
+
+
+@pytest.mark.parametrize("pair", [["BrCc1ccccc1", "[O-]c1ccccc1"], ["C" * 12 + "Br", "[OH-]"]])
+def test_larger_sn2_pairs_fit(alle, pair):
+    result = asyncio.run(alle.call_tool("generate_mechanism", {"reaction_type": "sn2", "substrates": pair}))
+    assert _leitung(result) < 110_000 and result.structured_content["substrates_drawn"]
+
+
+def test_mechanism_limit_does_not_claim_resolution_failure(alle):
+    with pytest.raises(ToolError, match="heavy atoms") as error:
+        asyncio.run(alle.call_tool("generate_mechanism", {
+            "reaction_type": "sn2", "substrates": ["C" * 29 + "Br", "[OH-]"]}))
+    assert "could not be resolved" not in str(error.value)
+
+
+def test_preview_stops_after_time_allowance(monkeypatch):
+    clock = [0.0]
+    calls = []
+    real = remote._hosted_steps
+
+    def slow(*args):
+        calls.append(args[0])
+        clock[0] += 0.1
+        return real(*args)
+
+    from types import SimpleNamespace
+    monkeypatch.setattr(remote, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr(remote, "_hosted_steps", slow)
+    assert remote._hosted_follow_ups("CCBr", REMOTE_TOOL_NAMES) == ["sn2"]
+    assert calls == ["sn2"]
+    assert not remote._hosted_follow_ups("C" * 28 + "Br", REMOTE_TOOL_NAMES)
+    assert calls == ["sn2"]
