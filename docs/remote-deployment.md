@@ -205,8 +205,8 @@ with charges and isotope labels.
    chat history or host files. Only the name lookups and 3D requests described below contact other services.
 2. **SMILES or InChI entered alone:** Parsed, laid out, analysed for functional groups and rendered to SVG
    entirely in-memory with RDKit inside the container. No outbound network call is made for these inputs.
-   Keep display text in `label`. In mixed input, a letters-only SMILES token is flagged at five
-   heavy atoms, or at any size with a recognised label word such as `batch`. An underscore
+   Keep display text in `label`. In mixed input, a letters-only SMILES of five or more heavy
+   atoms is refused, and one of any size is refused next to a label word such as `batch`. An underscore
    separates tokens. Unrecognised input such as `CCO reference`, `PhCCNMe` or
    `CCCCNCCClbatch7` can be sent in full as a name.
 3. **Compound names:** Resolved first offline via OPSIN (if Java is available in the image);

@@ -12,8 +12,10 @@ You can type a compound name or a SMILES. Claude passes it to the server, which
 decides as follows:
 
 1. **Whatever RDKit reads as SMILES is a structure.** `O` is water, not oxygen;
-   `CCO` is ethanol. InChI, CXSMILES and a SMILES with a label before or after
-   it (`CCO batch 7`) count as structures too. A structure is drawn locally.
+   `CCO` is ethanol. InChI and CXSMILES count as structures too, and so does a
+   SMILES with brackets, ring digits or bond signs next to a label
+   (`CC(=O)O batch 7`). A structure is drawn locally. A letters-only SMILES next
+   to other text is refused or read as a name, so put display text in `label`.
 2. **Everything else is a name.** It is resolved through OPSIN (offline, needs
    Java, systematic IUPAC names), PubChem and NCI CIR, with English, salt, form
    and rotation-sign spellings as fallbacks. Hits are cross-checked against the

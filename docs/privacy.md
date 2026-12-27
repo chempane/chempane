@@ -28,9 +28,10 @@ is.
 | Spectra, TLC plates, titration curves, `calculate_ph` | Nothing. Computed and drawn locally. |
 | Anki delivery | The `.apkg` file stays on your computer. With AnkiConnect the deck goes to the Anki running on your own computer (`http://127.0.0.1:8765`), and only when you ask for it. |
 
-Keep display text in `label`. In mixed input, a letters-only SMILES token is
-flagged at five heavy atoms, or at any size with a recognised label word such
-as `batch`. A detected but unreadable structure is refused. Other input,
+Keep display text in `label`. In mixed input, a letters-only SMILES of five or more heavy atoms is
+refused, and one of any size is refused next to a label
+word such as `batch`. A structure that is recognised but cannot be read is
+refused too. Other input,
 including `CCO reference`, `PhCCNMe` and `CCCCNCCClbatch7`, can be sent in
 full as a compound name.
 

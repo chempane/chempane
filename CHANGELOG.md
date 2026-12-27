@@ -17,6 +17,7 @@ this project uses [Semantic Versioning](https://semver.org/).
 - New plugin description.
 
 ### Fixed
+- Privacy: more structures typed together with other text are now refused locally instead of being looked up as a name. This covers a letters-only SMILES of five or more heavy atoms next to other text, a SMILES of any size next to a label word such as `batch`, and an InChI that starts with `InChI:` or `1S/` instead of `InChI=`. An underscore now counts as a separator, like a space. Smaller letters-only chains next to other text (`CCO reference`), shorthand such as `PhCCNMe` and a structure glued to a label can still be sent as a name; the privacy page and docs now say so.
 - IR bands: 2-pyridone, cytosine, guanine, quinazolin-4-one and 4-quinolone now list the ring C=O (1640–1700 cm⁻¹) and the ring N–H (2840–3250 cm⁻¹); the carbonyl footnote appears only when a C=O band is listed.
 - IR bands: imidazole, benzimidazole and theophylline now list the ring N–H (2600–3150 cm⁻¹), theobromine the imide N–H (3110–3150 cm⁻¹), pyrrole and indole the ring N–H (3400–3500 cm⁻¹); N-methylated rings such as caffeine list none.
 - IR bands: uracil, thymine, pyrazole, indazole, 1H-1,2,4-triazole, 1H-benzotriazole, 1H-tetrazole, 2-benzimidazolone and uric acid now list a ring N–H band; an N–D ring lists none.

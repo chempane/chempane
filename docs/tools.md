@@ -541,8 +541,8 @@ computer. Online databases are asked for names and data. In detail:
 - **Recognised structures stay local by default.** For drawing, enter a valid
   SMILES or standard InChI on its own. Use `label` for display text. A
   marked SMILES such as `CC(=O)O batch 7` can be recognised even with a
-  label. In mixed input a letters-only SMILES token is flagged at five heavy
-  atoms, or at any size with a recognised label word such as `batch`.
+  label. In mixed input, a letters-only SMILES of five or more heavy atoms
+  is refused, and one of any size is refused next to a label word such as `batch`.
   Unrecognised input such as `CCO reference` can be sent in full as a name.
   The group abbreviations Me, Et, Ph, Bn, Ac, Ts, Boc, tBu, OMe and OEt are
   expanded locally where their place is unambiguous (at the start, at the end
@@ -582,8 +582,8 @@ computer. Online databases are asked for names and data. In detail:
   to PDBe (best structure) and the AlphaFold DB; the PDB ID to the RCSB
   ModelServer, which returns the structure file (backbone atoms and bound groups are taken from it). Names from the curated table
   (lysozyme, trypsin, trastuzumab …) skip the search and only fetch the
-  structure by its PDB ID. No structure you typed is part of these requests:
-  a SMILES with a word before it (`RecA <SMILES>`) counts as a structure.
+  structure by its PDB ID. A recognised structure is not part of these requests:
+  a SMILES with brackets, ring digits or bond signs after a word (`RecA <SMILES>`) counts as a structure.
 
 **Turning on the SMILES lookup.** In Claude Desktop, open Settings →
 Extensions, then the settings of the chempane extension, and turn on
