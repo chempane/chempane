@@ -412,10 +412,15 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
     }
   }
 
-  // Ein Atom-Index gilt nur für die Zeichnung, in der er angeklickt wurde.
+  // Ein Atom bleibt nur festgehalten, solange die gezeigte Zeichnung es enthält: im Lernmodus die Skelettformel,
+  // sonst die gewählte Ansicht; 3D-Modell und Projektionen zeigen keine Markierung. Schweratome behalten ihre Nummer
+  // (AddHs hängt die H hinten an). Das Datenblatt zeichnet nichts und ändert deshalb nichts.
+  const markable = view === "study" ? skeletal.atoms : is3d ? [] : atoms;
+  const atomGone = pinned?.kind === "atom" && view !== "data"
+    && !(markable || []).some((a) => a.idx === pinned.idx && a.el === pinned.el);
   useEffect(() => {
-    setPinned((p) => (p?.kind === "atom" ? null : p));
-  }, [shown, show3d]);
+    if (atomGone) setPinned((p) => (p?.kind === "atom" ? null : p));
+  }, [atomGone]);
 
   function pinGroup(name) {
     setHybPinned(null);

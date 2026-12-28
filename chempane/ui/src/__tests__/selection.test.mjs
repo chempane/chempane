@@ -12,7 +12,7 @@ import { AppContext } from "../AppContext";
 import { ModelContextProvider } from "../ModelContext";
 import { IDENTITY } from "../protein/camera.js";
 import { installPlotTools } from "../utils/plotReadout.js";
-import { MOLECULE } from "./fixtures.mjs";
+import { MOLECULE, lookupSuccess } from "./fixtures.mjs";
 import { buttonByText, click, render, textOf } from "./harness.mjs";
 
 const tick = (ms = 0) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
@@ -458,6 +458,51 @@ test("Study: Atom markieren verrät weder Namen noch Gruppe, auch nicht in der F
   assert.match(asked, /hint about one atom in the compound in the panel.*carbon atom 2.*Don't tell me its name/);
   await p.escape();
   assert.equal(p.container.querySelector(".atom-labels"), null);
+  p.unmount();
+});
+
+// Ein Atom-Pin gilt nur, solange die gezeigte Zeichnung das Atom enthält (Fremdprüfung W22, 28.12.2026).
+const H4 = { idx: 3, el: "H", x: 10, y: 2, hCount: 0, charge: 0 };
+const CONFORMER = { type: "molecule3d", name: "Aspirin", atoms: [{ symbol: "C", x: 0, y: 0, z: 0 }, { symbol: "O", x: 1.2, y: 0, z: 0 }], bonds: [{ a: 0, b: 1, order: 2 }], files: {} };
+function views() {
+  const p = mount(MoleculeView, { ...MOL, views: ["all_h"], viewRequest: { name_or_smiles: "CCO" } });
+  p.app.callServerTool = async (req) => lookupSuccess(req.name === "generate_3d" ? CONFORMER
+    : { type: "molecule", svg: "<svg/>", initialView: "all_h", viewSvg: BONDS, viewAtoms: [...MOL.atoms, H4] });
+  return { ...p, go: (name) => click(buttonByText(p.container, name)), label3: () => textOf(p.container.querySelector(".atom-labels")) };
+}
+
+test("Molekül: im Lernmodus markiertes Atom verfällt, wenn dahinter das 3D-Modell steht", async () => {
+  const p = views();
+  await p.go("3D");
+  assert.ok(p.container.querySelector("[data-view-3d]"));
+  await p.go("Study");
+  await poke(p, 300, 100);
+  assert.match(p.status(), /^Oxygen atom 3/);
+  await p.go("Structure");
+  assert.ok(p.container.querySelector("[data-view-3d]"), "3D steht wieder da");
+  assert.doesNotMatch(await p.context(), /oxygen atom 3/, "Kontext nennt kein Atom, das nicht markiert ist");
+  assert.equal(textOf(p.question()), "Explain the structure");
+  p.unmount();
+});
+
+test("Molekül: ein H aus „All H“ verfällt im Lernmodus, ein Schweratom bleibt", async () => {
+  const p = views();
+  await p.go("All H");
+  await poke(p, 100, 20);
+  assert.match(p.status(), /^Hydrogen atom 4/);
+  await p.go("Study");
+  assert.doesNotMatch(await p.context(), /hydrogen atom/, "die Skelettformel zeigt dieses H nicht");
+  assert.equal(Boolean(p.container.querySelector(".selection-status")), false);
+  await p.go("Structure");
+  await poke(p, 300, 100);
+  await p.label("mine");
+  for (const [name, view] of [["Study", "study"], ["Structure", "structure"], ["2D", "structure"], ["Study", "study"], ["Structure", "structure"]]) {
+    await p.go(name);
+    assert.equal(p.container.querySelector("[data-view-mode]").getAttribute("data-view-mode"), view);
+    assert.match(p.status(), /^Oxygen atom 3/, `${name}: das O steht in jeder dieser Zeichnungen`);
+    assert.equal(p.label3(), "mine", `${name}: auch im Bild`);
+    assert.match(await p.context(), /oxygen atom 3/);
+  }
   p.unmount();
 });
 
