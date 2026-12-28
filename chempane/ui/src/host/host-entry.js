@@ -110,6 +110,7 @@ window.__startHost = async ({ html, toolInput, toolResult, prelude = "", hostCon
   // dass ein Fehler das alte Ergebnis ersetzt und ein Erfolg den Fehler.
   window.__plotTools = () => bridge.listTools({});
   window.__markPlot = (x) => bridge.callTool({ name: "mark_plot_value", arguments: { x } });
+  window.__callPanelTool = (name, args) => bridge.callTool({ name, arguments: args });
   window.__sendToolResult = (result) => bridge.sendToolResult(result);
   window.__cancelTool = (reason) => bridge.sendToolCancelled({ reason });
   const ready = new Promise((resolve) => {

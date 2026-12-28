@@ -2732,3 +2732,6 @@ try {
     process.exitCode = 1;
   }
 }
+
+// W21: Claudes Werkzeuge in der gehosteten Proteinansicht (eigener Lauf, ohne Netz)
+await import("./protein-tools.e2e.mjs");
