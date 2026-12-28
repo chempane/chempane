@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { create } from "../protein/ribbonEngine.js";
 import { buildMesh, buildTube } from "../protein/ribbonGeometry.js";
 
 const F = JSON.parse(readFileSync(new URL("./__fixtures__/ribbon.json", import.meta.url), "utf8"));
@@ -43,4 +44,9 @@ test("Netz: Vorderseiten zeigen nach außen, keine ungültigen Werte", () => {
 test("ohne O-Atome entsteht trotzdem ein gültiges Band", () => {
   const tube = buildTube(F.ca, F.ca.map(() => null), F.ss, 6);
   assert.ok(tube.sides.flat().every(Number.isFinite));
+});
+
+test("nur einzelne Reste: der Zeichner lehnt ab, damit die Spur stehen bleibt", async () => {
+  const segs = [{ chain: { id: "A" }, seq0: 1, ca: [[0, 0, 0]], o: [null], ss: "C" }];
+  await assert.rejects(create(null, { segs, frame: { cx: 0, cy: 0, halfW: 5, halfH: 5 }, colors: new Map() }), /no ribbon/);
 });

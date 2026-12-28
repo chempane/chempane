@@ -53,6 +53,8 @@ function program(gl) {
 
 export async function create(container, scene, options = {}) {
   const { segs, frame } = scene;
+  // Einzelne Reste ergeben kein Band: der Aufrufer zeigt dann die Spur
+  if (!segs.some((seg) => seg.ca.length > 1)) throw new Error("no ribbon for isolated residues");
   const canvas = document.createElement("canvas");
   canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab";
   canvas.setAttribute("data-cartoon", "");

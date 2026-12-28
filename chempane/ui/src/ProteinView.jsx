@@ -302,7 +302,7 @@ export default function ProteinView({ data }) {
           ))}
         </div>
         {engine === "failed" && !onScheme && (
-          <Hint tone="warn">3D cartoon unavailable here (no WebGL) — showing the backbone trace.</Hint>
+          <Hint tone="warn">3D cartoon unavailable here. Showing the backbone trace.</Hint>
         )}
         {noteText && <Hint className="protein-note" data-scheme-caption={scheme?.caption ? "" : undefined} title={noteText}>{noteText}</Hint>}
       </div>
