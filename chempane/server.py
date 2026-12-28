@@ -1144,7 +1144,10 @@ def _load_protein_structure(choice):
     ref = choice.structure
     if ref.source == "pdb":
         return ps.pdb_backbone(ref.pdb, list(ref.chains) or None)
-    backbone, chain = ps.structure_for_accession(choice.accession[0])
+    if ps.HOSTED.get():
+        backbone, chain = ps.structure_for_accession(choice.accession[0], length=choice.length)
+    else:
+        backbone, chain = ps.structure_for_accession(choice.accession[0])
     if backbone.source == "alphafold":
         ref.source, ref.pdb, ref.chains = "alphafold", "", ()
     else:

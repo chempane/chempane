@@ -1,6 +1,7 @@
 """Gehostete Rückgratspur und Grenzen."""
 import asyncio
 import gzip
+from contextvars import ContextVar
 from pathlib import Path
 
 import pytest
@@ -577,3 +578,278 @@ def test_collagen_example_shows_three_chains():
     protein_catalog.select_hosted_example(choice)
     assert (choice.structure.pdb, choice.structure.chains) == ("6HG7", ("A", "B", "C"))
     assert "engineered triple helix" in choice.structure.note
+
+
+def _reviewed(primary, alias="", species="Homo sapiens"):
+    desc = {"recommendedName": {"fullName": {"value": primary}}}
+    if alias:
+        desc["alternativeNames"] = [{"fullName": {"value": alias}}]
+    return {"primaryAccession": "P12345", "proteinDescription": desc,
+            "organism": {"scientificName": species}, "sequence": {"length": 300}}
+
+
+@pytest.mark.parametrize("query,primary,alias,other", [
+    ("beta-lactamase", "Dipeptidase 1", "Beta-lactamase", "Beta-lactamase TEM"),
+    ("transferase", "Other synthase", "Transferase", "Transferase alpha"),
+    ("histone H3", "Histone H3-7", "", "Histone H3.1"),
+    ("tubulin", "Tubulin alpha chain", "", "Tubulin beta chain"),
+    ("example", "Example D", "", "Example 2"),
+])
+def test_hosted_conflicts_require_candidates(monkeypatch, calls, query, primary, alias, other):
+    from chempane import databases
+
+    def search(url, timeout):
+        r = requests.Response()
+        r.status_code = 200
+        entry = _reviewed(primary, alias) if "9606" in url else _reviewed(other, species="Other species")
+        r.json = lambda: {"results": [entry]}
+        return r
+
+    monkeypatch.setattr(databases, "_protein_request", search)
+    monkeypatch.setattr(resolver, "_protein_lookup", databases.uniprot_protein)
+    with pytest.raises(ToolError) as err:
+        call(query)
+    assert other in str(err.value) and not calls
+
+
+def test_single_suffix_is_not_a_match(monkeypatch):
+    from chempane import databases
+
+    r = requests.Response()
+    r.status_code = 200
+    r.json = lambda: {"results": [_reviewed("Example D")]}
+    monkeypatch.setattr(databases, "_protein_request", lambda *args: r)
+    monkeypatch.setattr(resolver, "_protein_lookup", databases.uniprot_protein)
+    with pytest.raises(ToolError, match="Example D"):
+        call("example")
+
+
+@pytest.mark.parametrize("length,warning", [(1000, "fragment"), (80, "fusion")])
+def test_label_unrepresentative_chain(monkeypatch, calls, length, warning):
+    monkeypatch.setattr(resolver, "_protein_lookup", lambda name: dict(
+        name="Example", accession="P12345", organism="Homo sapiens", length=length))
+    monkeypatch.setattr(server, "_load_protein_structure", lambda choice: ps.pdb_backbone("1LYZ", ["A"]))
+    assert warning in call("example protein").structured_content["subtitle"]
+
+
+@pytest.mark.parametrize("count", [12, 31, 849])
+def test_next_experimental_chain_before_bad_extent(monkeypatch, count):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(ps, "HOSTED", ContextVar("hosted", default=True))
+    entries = [dict(pdb_id=pdb, chain_id="A") for pdb in ("1AAA", "2BBB")]
+    monkeypatch.setattr(ps, "_get", lambda url: SimpleNamespace(status_code=200, json=lambda: {"P12345": entries}))
+    monkeypatch.setattr(ps, "pdb_backbone", lambda pdb, chains: SimpleNamespace(
+        residue_count=count if pdb == "1AAA" else 342, identifier=pdb))
+    bb, chain = ps.structure_for_accession("P12345", length=348)
+    assert (bb.identifier, chain) == ("2BBB", "A")
+
+
+def test_ubiquitin_is_mature_chain(monkeypatch, calls):
+    def load(choice):
+        assert choice.structure.pdb == "1UBQ" and choice.structure.chains == ("A",)
+        return ps.pdb_backbone("1LYZ", ["A"])
+
+    monkeypatch.setattr(server, "_load_protein_structure", load)
+    monkeypatch.setattr(resolver, "_protein_lookup", lambda n: None)
+    assert "Ubiquitin" in call("ubiquitin").structured_content["message"]
+
+
+def test_organism_prefix_falls_back_to_real_candidates(monkeypatch, calls):
+    from urllib.parse import unquote
+
+    from chempane import databases
+
+    def search(url, timeout):
+        r = requests.Response()
+        r.status_code = 200
+        candidate = _reviewed("Coat glycoprotein", species="Example virus")
+        r.json = lambda: {"results": [candidate] if 'organism_name:"XYZ"' in unquote(url) else []}
+        return r
+
+    monkeypatch.setattr(databases, "_protein_request", search)
+    monkeypatch.setattr(resolver, "_protein_lookup", databases.uniprot_protein)
+    with pytest.raises(ToolError, match="Coat glycoprotein"):
+        call("XYZ coat protein")
+    assert not calls
+
+
+def test_tau_uses_human_mapt(monkeypatch, calls):
+    from chempane import databases
+
+    monkeypatch.setattr(databases, "human_gene", lambda gene: dict(
+        accession="P10636", name="Microtubule-associated protein tau", gene=gene,
+        organism="Homo sapiens", length=758) if gene == "MAPT" else None)
+    monkeypatch.setattr(resolver, "_protein_lookup", lambda n: None)
+    monkeypatch.setattr(server, "_load_protein_structure", lambda choice: ps.pdb_backbone("1LYZ", ["A"]))
+    assert "MAPT" in call("tau").structured_content["message"]
+
+
+def test_missing_primary_gene_offers_protein_candidates(monkeypatch):
+    from chempane import databases
+
+    monkeypatch.setattr(databases, "_gene_search", lambda *args: [])
+    monkeypatch.setattr(resolver, "_protein_lookup", lambda n: {"choices": ["Example receptor"]})
+    with pytest.raises(ToolError, match="Example receptor"):
+        call("CD20")
+
+
+def test_gene_synonym_offers_primary_before_foreign_alias(monkeypatch, calls):
+    from chempane import databases
+
+    hit = _reviewed("Mitogen-activated protein kinase 1")
+    hit["genes"] = [{"geneName": {"value": "MAPK1"}, "synonyms": [{"value": "ERK2"}]}]
+    monkeypatch.setattr(databases, "_gene_search", lambda *args: [hit])
+    monkeypatch.setattr(resolver, "_protein_lookup", lambda n: pytest.fail("foreign alias"))
+    with pytest.raises(ToolError, match="MAPK1"):
+        call("ERK2")
+    assert not calls
+
+
+def test_short_form_competes_with_unrelated_alias(monkeypatch, calls):
+    from chempane import databases
+
+    target = _reviewed("Programmed cell death protein 1")
+    target["proteinDescription"]["recommendedName"]["shortNames"] = [{"value": "Protein PD-1"}]
+    r = requests.Response()
+    r.status_code = 200
+    r.json = lambda: {"results": [target, _reviewed("Ribosomal subunit", "PD-1")]}
+    monkeypatch.setattr(databases, "_protein_request", lambda *args: r)
+    monkeypatch.setattr(resolver, "_protein_lookup", databases.uniprot_protein)
+    with pytest.raises(ToolError, match="Programmed cell death protein 1"):
+        call("PD-1")
+    assert not calls
+
+
+def test_product_precedes_interacting_protein(monkeypatch, calls):
+    from chempane import databases
+
+    precursor = _reviewed("Pro-glucagon")
+    precursor["proteinDescription"]["contains"] = [{"recommendedName": {"fullName": {"value": "Glucagon"}}}]
+    r = requests.Response()
+    r.status_code = 200
+    r.json = lambda: {"results": [_reviewed("Glucagon receptor"), precursor]}
+    monkeypatch.setattr(databases, "_protein_request", lambda *args: r)
+    monkeypatch.setattr(resolver, "_protein_lookup", databases.uniprot_protein)
+    with pytest.raises(ToolError) as err:
+        call("Glucagon")
+    assert "Pro-glucagon" in str(err.value).split(" / ")[0]
+
+
+def test_family_choices_exclude_misleading_synonym(monkeypatch, calls):
+    from chempane import databases
+
+    r = requests.Response()
+    r.status_code = 200
+    r.json = lambda: {"results": [_reviewed("Other enzyme", "Transferase"),
+                                  _reviewed("Transferase A"), _reviewed("Transferase B")]}
+    monkeypatch.setattr(databases, "_protein_request", lambda *args: r)
+    monkeypatch.setattr(resolver, "_protein_lookup", databases.uniprot_protein)
+    with pytest.raises(ToolError) as err:
+        call("transferase")
+    assert "Transferase A" in str(err.value) and "Other enzyme" not in str(err.value)
+
+
+def test_species_suggestions_do_not_mix_in_host(monkeypatch, calls):
+    from urllib.parse import unquote
+
+    from chempane import databases
+
+    def search(url, timeout):
+        q = unquote(url)
+        r = requests.Response()
+        r.status_code = 200
+        entries = []
+        if 'organism_name:"XYZ"' in q:
+            entries = [_reviewed("Coat glycoprotein", species="Example virus")]
+        elif 'protein_name:"xyz"' in q:
+            entries = [_reviewed("Human enzyme")]
+        r.json = lambda: {"results": entries}
+        return r
+
+    monkeypatch.setattr(databases, "_protein_request", search)
+    monkeypatch.setattr(resolver, "_protein_lookup", databases.uniprot_protein)
+    with pytest.raises(ToolError) as err:
+        call("XYZ coat protein")
+    assert "Coat glycoprotein" in str(err.value) and "Human enzyme" not in str(err.value)
+
+
+def test_family_names_outrank_unrelated_search_hits(monkeypatch, calls):
+    from chempane import databases
+
+    def search(url, timeout):
+        r = requests.Response()
+        r.status_code = 200
+        noise = [_reviewed("Other " + n, "Beta-lactamase domain " + n) for n in "ABCDE"]
+        targets = [_reviewed("Beta-lactamase " + n, species="Other species") for n in "AB"]
+        r.json = lambda: {"results": noise if "9606" in url else targets}
+        return r
+
+    monkeypatch.setattr(databases, "_protein_request", search)
+    monkeypatch.setattr(resolver, "_protein_lookup", databases.uniprot_protein)
+    with pytest.raises(ToolError, match="Beta-lactamase A.*Beta-lactamase B"):
+        call("beta-lactamase")
+
+
+def test_split_number_in_candidates(monkeypatch, calls):
+    from urllib.parse import unquote
+
+    from chempane import databases
+
+    def search(url, timeout):
+        r = requests.Response()
+        r.status_code = 200
+        name = "Heat shock protein HSP 90-alpha" if "protein_name:90" in unquote(url) else "Hsp90 co-chaperone"
+        r.json = lambda: {"results": [_reviewed(name)]}
+        return r
+
+    monkeypatch.setattr(databases, "_protein_request", search)
+    monkeypatch.setattr(resolver, "_protein_lookup", databases.uniprot_protein)
+    with pytest.raises(ToolError, match="Heat shock protein HSP 90-alpha"):
+        call("Hsp90")
+    assert not calls
+
+
+def test_scoped_synonym_survives_many_receptors(monkeypatch, calls):
+    from chempane import databases
+
+    r = requests.Response()
+    r.status_code = 200
+    entries = [_reviewed("Growth hormone receptor " + n) for n in "ABCDE"]
+    entries.append(_reviewed("Somatotropin", "Growth hormone"))
+    r.json = lambda: {"results": entries}
+    monkeypatch.setattr(databases, "_protein_request", lambda *args: r)
+    monkeypatch.setattr(resolver, "_protein_lookup", lambda n: databases.uniprot_protein(
+        "Growth hormone", organism="Homo sapiens"))
+    with pytest.raises(ToolError, match="Somatotropin"):
+        call("human growth hormone")
+    assert not calls
+
+
+def test_chain_exceeding_mature_length_identifies_precursor(monkeypatch, calls):
+    from chempane import databases
+
+    entry = _reviewed("Example protease")
+    entry["sequence"]["length"] = 160
+    entry["features"] = [
+        {"type": kind, "location": {"start": {"value": first}, "end": {"value": last}}}
+        for kind, first, last in [("Signal", 1, 10), ("Propeptide", 11, 40)]
+    ]
+    monkeypatch.setattr(resolver, "_protein_lookup", lambda n: databases._protein_record(entry, n, 0))
+    monkeypatch.setattr(server, "_load_protein_structure", lambda choice: ps.pdb_backbone("1LYZ", ["A"]))
+    subtitle = call("example protease").structured_content["subtitle"]
+    assert "precursor" in subtitle and "120" in subtitle
+
+
+def test_unmapped_extension_warns_even_when_chain_is_shorter(monkeypatch, calls):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(resolver, "_protein_lookup", lambda name: dict(
+        name="Example", accession="P12345", organism="Homo sapiens", length=200))
+    old_get = ps._get
+    entry = dict(pdb_id="1LYZ", chain_id="A", start=1, end=110)
+    monkeypatch.setattr(ps, "_get", lambda url: SimpleNamespace(
+        status_code=200, json=lambda: {"P12345": [entry]}) if "best_structures/" in url else old_get(url))
+    assert "outside" in call("example protein").structured_content["subtitle"]
+    entry["end"] = 129
+    assert "outside" not in call("example protein").structured_content["subtitle"]

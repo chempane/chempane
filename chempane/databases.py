@@ -837,6 +837,27 @@ def _function_text(entry: dict) -> str:
     return ""
 
 
+def _after_propeptide(entry):
+    """Restlänge nur bei lückenlos annotierter N-terminaler Abspaltung."""
+    length = entry.get("sequence", {}).get("length")
+    if not length:
+        return None
+    end = 0
+    for feature in entry.get("features", []):
+        if feature.get("type") not in {"Signal", "Propeptide"}:
+            continue
+        location = feature.get("location", {})
+        start, stop = location.get("start", {}), location.get("end", {})
+        if any(pos.get("modifier", "EXACT") != "EXACT" for pos in (start, stop)):
+            return None
+        if start.get("value") != end + 1 or not end < (stop.get("value") or 0) < length:
+            return None
+        end = stop["value"]
+        if feature["type"] == "Propeptide":
+            return length - end
+    return None
+
+
 def _protein_record(entry: dict, matched: str, rank: int) -> dict:
     desc = entry.get("proteinDescription", {})
     sequence = entry.get("sequence", {})
@@ -852,6 +873,7 @@ def _protein_record(entry: dict, matched: str, rank: int) -> dict:
         # Länge und Masse gelten für die ganze kodierte Sequenz; mit Signal-
         # oder Propeptid ist das reife Protein kürzer (Insulin: 110 → 51 aa).
         "precursor": bool(features & {"Signal", "Propeptide"}),
+        "after_propeptide": _after_propeptide(entry),
         "ec": [ec.get("value", "") for ec in desc.get("recommendedName", {}).get("ecNumbers", [])],
         "function": _function_text(entry),
         "pdb": [
@@ -870,10 +892,163 @@ def _protein_request(url, timeout):
     return requests.get(url, timeout=timeout)
 
 
+def _hosted_protein(variants, organism, search):
+    """Nur eindeutige Volltreffer zeichnen. Teiltreffer liefern Rückfragen."""
+    def key(name):
+        return re.sub(r"[\s-]+", " ", name.casefold()).strip()
+
+    wanted = {key(v) for v in variants}
+    terms = re.sub(r"(?<=[a-z])(?=\d)", " ", key(variants[0])).split()
+    initials = "".join(t[0] for t in terms) if len(terms) >= 3 else ""
+    query = "(" + " OR ".join(f'protein_name:"{v}"' for v in variants) + ") AND reviewed:true"
+    scope = organism or "Homo sapiens"
+    human = scope == "Homo sapiens"
+    scoped = search(query + (" AND organism_id:9606" if human else f' AND organism_name:"{scope}"'))
+
+    def species(e):
+        return e.get("organism", {}).get("scientificName", "")
+
+    def valid(e):
+        return bool(_entry_name(e)) and e.get("sequence", {}).get("length", 21) > _PEPTIDE_MAX
+
+    def in_scope(e):
+        return _is_human(e) if human else species(e) == scope or species(e).startswith(scope + " ")
+
+    def primary(e):
+        return key(_entry_name(e)) in wanted
+
+    def alias(e):
+        match = _name_match(e, variants, short_names=True)
+        return match is not None and match[0] == 0
+
+    def prefix(e):
+        return any(re.match(re.escape(v) + r"(?:\b|\d)", key(_entry_name(e))) for v in wanted)
+
+    def record(e):
+        return _protein_record(e, variants[0], 0)
+
+    def rank(e):
+        # 0–3: empfohlener Name oder Spaltprodukt. 4–5: Zweitnamen
+        # und ähnliche Schreibweisen. 6–7: nur thematisch verwandt.
+        title = key(_entry_name(e))
+        if primary(e) or (organism and alias(e)):
+            return 0
+        desc = e["proteinDescription"]
+        products = [*desc.get("contains", []), *desc.get("includes", [])]
+        for part in products:
+            if key(part.get("recommendedName", {}).get("fullName", {}).get("value", "")) in wanted:
+                return 1
+        names = {key(n) for n in _protein_names(e)}
+        for part in [desc, *products]:
+            for label in [part.get("recommendedName", {}), *part.get("alternativeNames", [])]:
+                names.update(key(n["value"]) for n in label.get("shortNames", []))
+        if any("protein " + v in names for v in wanted):
+            return 1
+        if any(title.endswith(" " + v) for v in wanted) and not re.search(
+                r"\b(of|activating|binding to) ", title):
+            return 1
+        # Nur zusätzliche Wörter prüfen: „binding“ gehört etwa bei
+        # „TATA-binding protein“ selbst zum Namen.
+        if any(v.replace(" ", "") in title.replace(" ", "") and v not in title for v in wanted):
+            return 2
+        if initials and any(n.startswith(initials + " ") for n in names):
+            return 2
+        if all(t in title.split() for t in terms) and len(title.split()) == len(terms) + 1:
+            return 2
+        extra = set(title.split()) - set(terms)
+        if extra.intersection({"binding", "like", "associated", "inhibitor", "regulator", "activator",
+                               "transactivator", "related", "coactivator", "cofactor", "interacting",
+                               "partner", "regulatory", "modifying", "damage", "anchor", "elongation",
+                               "capping", "co", "companion", "releasing", "activating", "phosphatase"}):
+            return 7
+        if prefix(e):
+            return 2
+        if names & wanted:
+            return 3
+        if all(any(word.startswith(t) for word in title.split()) for t in terms):
+            return 3
+        if any(n.endswith(" " + v) for n in names for v in wanted):
+            return 4
+        if any(all(t in n.split() for t in terms) and len(n.split()) <= len(terms) + 1 for n in names):
+            return 4
+        if any(n.startswith(v + " ") for n in names for v in wanted):
+            return 5
+        return 6
+
+    entries = [e for e in scoped if valid(e) and in_scope(e)]
+    exact = [e for e in entries if primary(e)]
+    if len(exact) == 1:
+        return record(exact[0])
+    aliases = [e for e in entries if alias(e)]
+    # Die beiden kuratierten Standardnamen aus W18 haben Vorrang.
+    if not exact and len(aliases) == 1 and (key(variants[0]), aliases[0].get("primaryAccession")) in {
+        ("transferrin", "P02787"), ("e cadherin", "P12830")
+    }:
+        return record(aliases[0])
+    local_count = len(entries)
+    if not organism:
+        entries.extend(e for e in search(query) if valid(e) and not _is_human(e))
+    direct = [e for e in entries if primary(e)]
+    starts = [e for e in entries if prefix(e)]
+    if not local_count and len(direct) == 1 and len(starts) == 1:
+        return record(direct[0])
+    if (not starts and len(aliases) == 1
+            and not any(e is not aliases[0] and rank(e) <= 1 for e in entries[:local_count])):
+        return record(aliases[0])
+
+    # Artkürzel am Anfang getrennt versuchen. Ein Viruseintrag kann ein
+    # Vorläufer mit vielen Spaltprodukten sein. Keine Wirtstreffer beimischen.
+    head, _, rest = variants[0].partition(" ")
+    if not entries and not organism and rest:
+        scoped = search(f'organism_name:"{head}" AND protein_name:"{rest}" AND reviewed:true')
+        if hits := [e for e in scoped if valid(e)]:
+            return _protein_candidates(hits, related=True)
+
+    # Nur für die Rückfrage: Wortstellung, Abkürzungen und römische Ziffern.
+    if (not organism and 2 <= len(terms) <= 5 and all(t.isascii() and t.isalnum() for t in terms)
+            and not any(rank(e) <= 1 and _is_human(e) for e in entries)):
+        numerals = {"i": "1", "ii": "2", "iii": "3", "iv": "4"}
+        words = " AND ".join(f"protein_name:{numerals.get(t, t)}*" for t in terms)
+        if initials and len(terms[-1]) == 1:
+            words = f'({words}) OR protein_name:"{initials}"'
+        words = f"({words})"
+        if re.fullmatch(r"[A-Z]{2,6}-[A-Z]{2,6}", head) and not entries:
+            genes = " OR ".join(f'gene_exact:"{g}"' for g in head.split("-"))
+            hits = search(f"({genes}) AND reviewed:true AND organism_id:9606")
+            if hits:
+                return _protein_candidates(hits, related=True)
+        if not entries or any(_is_human(e) for e in entries):
+            scope_filter = " AND organism_id:9606" if entries else ""
+            entries.extend(e for e in search(words + " AND reviewed:true" + scope_filter) if valid(e))
+    if not entries:
+        return None
+
+    # Mehrere echte Familienmitglieder verdrängen kollidierende Synonyme.
+    # Ansonsten können z. B. fremde Bindungspartner alle vier Plätze füllen.
+    members = [e for e in starts if rank(e) <= 2]
+    if len({_entry_name(e) for e in members}) >= 2:
+        entries = [e for e in entries if rank(e) <= 2 or (organism and alias(e))]
+    scored = [(rank(e), e) for e in entries]
+    scored.sort(key=lambda pair: (pair[0] > 3, not _is_human(pair[1]), pair[0]))
+    limit = max(5, scored[0][0])
+    return _protein_candidates([e for score, e in scored if score <= limit], related=limit > 5)
+
+
+def _protein_candidates(entries, *, related):
+    options = {}
+    for entry in entries:
+        name = _entry_name(entry)
+        species = entry.get("organism", {}).get("scientificName", "")
+        options.setdefault(name, f"{name} ({species}, {entry['primaryAccession']})")
+        if len(options) == 4:
+            break
+    return {"choices": list(options.values()), "related": related}
+
+
 def uniprot_protein(
     name: str, *, details: bool = False, timeout=PROTEIN_TIMEOUT, organism: str = ""
 ) -> dict | None:
-    """Bester geprüfter (Swiss-Prot) Eintrag, dessen Name `name` gleicht — sonst None.
+    """Swiss-Prot-Eintrag, gehostet bei Mehrdeutigkeit nur Vorschläge unter choices.
 
     Rang: Mensch vor anderen Organismen, dann gleicher Name vor Variante vor
     Familienkette, dann alphabetisch nach dem passenden Namen ("Hemoglobin
@@ -883,48 +1058,36 @@ def uniprot_protein(
     """
     from chempane import protein_structure as ps
 
-    hosted = ps.HOSTED.get()
-    # Eine weltweite Seite enthält nur 25 Treffer. Erst separat nach dem
-    # Menschen suchen, sonst verdrängt ein Tier den passenden Kurznamen.
-    if hosted and not organism:
-        human_hit = uniprot_protein(name, details=details, timeout=timeout, organism="Homo sapiens")
-        if human_hit:
-            return human_hit
     variants = protein_name_variants(name)
     if not variants[0]:
         return None
-    query = "(" + " OR ".join(f'protein_name:"{v}"' for v in variants) + ") AND reviewed:true"
-    # E8: Organismus aus der Eingabe ("human lysozyme", "bovine trypsin") —
-    # dann zählt dieser Organismus statt des Menschen als bevorzugt.
-    if hosted and organism == "Homo sapiens":
-        query += " AND organism_id:9606"
-    elif organism:
-        query += f' AND organism_name:"{organism}"'
-    url = _UNIPROT_PROTEIN_URL.format(
-        query=quote(query, safe=""),
-        fields=_PROTEIN_DETAIL_FIELDS if details else _PROTEIN_FIELDS,
-    )
-    try:
+
+    def search(query):
+        url = _UNIPROT_PROTEIN_URL.format(
+            query=quote(query, safe=""),
+            fields=_PROTEIN_DETAIL_FIELDS if details else _PROTEIN_FIELDS,
+        )
         resp = _protein_request(url, timeout)
         resp.raise_for_status()
-        entries = resp.json().get("results", [])
+        return resp.json().get("results", [])
+
+    try:
+        if ps.HOSTED.get():
+            return _hosted_protein(variants, organism, search)
+        query = "(" + " OR ".join(f'protein_name:"{v}"' for v in variants) + ") AND reviewed:true"
+        if organism:
+            query += f' AND organism_name:"{organism}"'
+        entries = search(query)
+    except ps.TooLarge:
+        raise
     except Exception as exc:
-        if hosted:
-            if isinstance(exc, ps.TooLarge):
-                raise
+        if ps.HOSTED.get():
             raise ps.StructureUnavailable("UniProt unavailable") from exc
         logger.warning("UniProt protein lookup failed for %r", name, exc_info=True)
         return None
     hits = []
     for entry in entries:
-        if hosted and organism:
-            species = entry.get("organism", {}).get("scientificName", "")
-            if organism == "Homo sapiens":
-                if not _is_human(entry):
-                    continue
-            elif species != organism and not species.startswith(organism + " "):
-                continue
-        if match := _name_match(entry, variants, short_names=hosted):
+        if match := _name_match(entry, variants):
             rank, matched = match
             human = True if organism else _is_human(entry)
             # Bis 20 Reste ist es ein Peptid mit lesbarer Strukturformel
@@ -942,10 +1105,6 @@ def uniprot_protein(
     hits.sort(key=lambda h: h[0])
     _, entry, matched, rank = hits[0]
     record = _protein_record(entry, matched, rank)
-    if hosted and rank == 0:
-        names = dict.fromkeys(_entry_name(e) for key, e, _, r in hits if r == 0 and key[0] == hits[0][0][0])
-        if len(names) > 1:
-            record["choices"] = list(names)[:4]
     # Weitere Einträge nur, wenn der Name nicht genau einen Eintrag trifft
     # ("trypsin" → Trypsin-1/-2/-3) — und nur aus derselben Organismengruppe.
     others, seen = [], {matched.casefold()}
@@ -1077,13 +1236,20 @@ def gene_symbol_form(symbol: str) -> str:
 
 
 def human_gene(symbol: str) -> dict | None:
-    """Nur eindeutige geprüfte menschliche Treffer, ohne bakterielle Umschreibung."""
+    """Primäres menschliches Gensymbol, bei Synonymen nur Kandidaten."""
     from chempane import protein_structure as ps
 
     try:
         entries = _gene_search(f'gene_exact:"{symbol}" AND organism_id:9606 AND reviewed:true', PROTEIN_TIMEOUT)
         matches = [e for e in entries if _is_human(e) and symbol in _gene_names(e)[0]]
-        return _gene_record(matches[0], symbol) if len(matches) == 1 else None
+        if len(matches) == 1:
+            return _gene_record(matches[0], symbol)
+        choices = []
+        for e in entries:
+            primary, synonyms = _gene_names(e)
+            if _is_human(e) and primary and symbol in primary + synonyms:
+                choices.append(f"{_entry_name(e)} ({primary[0]})")
+        return {"choices": choices[:4]} if choices else None
     except (requests.RequestException, ValueError, LookupError, TypeError, AttributeError) as exc:
         raise ps.StructureUnavailable("UniProt unavailable") from exc
 

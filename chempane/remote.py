@@ -1921,25 +1921,37 @@ def remote_generate_protein_or_antibody(name: str) -> RemoteProteinPayload:
     deadline = ps.HOSTED_DEADLINE.set(time.monotonic() + ps._HOSTED_SECONDS)
     cpu = ps.HOSTED_CPU.set(_EMBED_BUDGET.charge)
     try:
-        if gene:
+        base, species = protein_catalog.organism_hint(name)
+        human = not species or species == "Homo sapiens"
+        if human and base.casefold() == "tau":
+            gene = "MAPT"
+        if human and base.casefold() == "ubiquitin":
+            choice = protein_catalog.ProteinChoice(
+                kind="curated", query=name, title="Ubiquitin", organism="Homo sapiens",
+                accession=("P0CG48",), structure=protein_catalog.StructureRef(
+                    "pdb", "1UBQ", ("A",), note="mature ubiquitin, one unit of polyubiquitin-C"))
+        elif gene:
             from chempane.databases import human_gene
 
             record = human_gene(gene)
-            if not record:
-                raise ValueError("No unique human gene match. Give the full protein name and species.")
-            choice = protein_catalog.from_gene_record(record, name)
+            if record and record.get("choices"):
+                raise ValueError("Retry with a primary human gene symbol: " + " / ".join(record["choices"]))
+            choice = protein_catalog.from_gene_record(record, name) if record else None
         else:
             choice = resolver.protein_choice(name)
         if not choice:
-            record = resolver._protein_lookup(name)
+            record = resolver._protein_lookup("human " + gene if gene else name)
             if record:
                 options = record.get("choices")
                 if not options and record.get("others"):
                     options = [record["name"], *(item["name"] for item in record["others"])]
                 if options:
-                    raise ValueError("Multiple proteins match. Retry with a full name: " + " / ".join(options[:4]))
+                    label = "Related UniProt entries only" if record.get("related") else "UniProt search results"
+                    raise ValueError(f"Please specify the full protein name and species. {label}: "
+                                     + " / ".join(options[:4]))
             if not record or record.get("family"):
-                raise ValueError("No unique protein found. Give a more specific protein name and species or a gene symbol.")
+                raise ValueError("Give a more specific full protein name and species or a primary gene symbol.")
+            gene = None
             choice = protein_catalog.from_uniprot_record(record, name)
         protein_catalog.select_hosted_example(choice)
         backbone = _load_protein_structure(choice)
@@ -1950,6 +1962,16 @@ def remote_generate_protein_or_antibody(name: str) -> RemoteProteinPayload:
                     and choice.length and view.residues < choice.length):
                 extent = f"{view.residues} of {choice.length} residues in the UniProt entry"
             subtitle = f"{choice.source_label} · Cα trace · {extent}"
+            if choice.kind in {"gene", "uniprot"} and len(choice.structure.chains) <= 1:
+                if choice.length and view.residues > choice.length:
+                    subtitle += f" · possible fusion construct or tag (UniProt length {choice.length})"
+                elif choice.after_propeptide and view.residues > choice.after_propeptide:
+                    subtitle += (f" · possible precursor or extension ({choice.after_propeptide} residues"
+                                 " after N-terminal propeptide removal)")
+                elif ps.small_fragment(view.residues, choice.length):
+                    subtitle += " · short fragment, not a complete fold"
+                if backbone.outside_mapping and (not choice.length or view.residues <= choice.length):
+                    subtitle += " · residues outside the PDBe mapping (possible tag or fusion)"
             if note := protein_catalog.hosted_structure_note(choice):
                 note = note.removesuffix(", with its four hemes")
                 subtitle += f" · {note}"

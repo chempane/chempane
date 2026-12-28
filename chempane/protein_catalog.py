@@ -343,6 +343,7 @@ class ProteinChoice:
     length: int | None = None
     mass_da: int | None = None
     precursor: bool = False
+    after_propeptide: int | None = None
     structure: StructureRef | None = None
     alternatives: str = ""
     other_reading: str = ""
@@ -641,6 +642,7 @@ def from_uniprot_record(record: dict, query: str) -> ProteinChoice:
         length=record.get("length"),
         mass_da=record.get("mass"),
         precursor=bool(record.get("precursor")),
+        after_propeptide=record.get("after_propeptide"),
         structure=StructureRef("best"),
         family=bool(record.get("family")),
         others=list(record.get("others", [])),

@@ -45,7 +45,7 @@ import time
 from concurrent.futures import Future
 from contextlib import nullcontext
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from urllib.parse import quote
 
 import requests
@@ -226,6 +226,9 @@ class Backbone:
     # DSSP-artige Zuweisung (protein_ss), weil die Datei für die gezeigten
     # Ketten keine Angaben hat
     ss_source: str = "deposited"
+    # label_seq_id zählt innerhalb des Konstrukts, anders als auth_seq_id.
+    label_span: tuple[int, int] | None = None
+    outside_mapping: bool = False
 
     @property
     def residue_count(self) -> int:
@@ -477,7 +480,9 @@ def backbone_from_mmcif(
     with_ca = {k for k, r in residues.items() if "CA" in r["atoms"]}
     het_groups = {k: g for k, g in het_groups.items() if g["poly"] not in with_ca}
     ligands = _select_ligands(het_groups, segments, wanted, comp_names)
+    labels = [int(seq) for _, seq in with_ca if seq.isdecimal()] if HOSTED.get() else []
     return Backbone(segments=segments, source=source, identifier=identifier, chains=chain_ids,
+                    label_span=(min(labels), max(labels)) if labels else None,
                     ligands=ligands, ss_source=ss_source)
 
 
@@ -651,25 +656,60 @@ def pdb_backbone(pdb_id: str, chains: list[str] | None = None) -> Backbone:
     return _cached(("pdb", pdb, tuple(chains or ())), build)
 
 
-def best_pdb_chain(accession: str) -> tuple[str, str] | None:
-    """(PDB-ID, Kette) der besten Struktur laut PDBe — None, wenn es keine gibt.
-
-    PDBe antwortet ohne Eintrag mit 404 und {"message": …}: das heißt „keine
-    PDB-Struktur" (→ AlphaFold), nicht „Quelle gestört".
-    """
+def _pdb_chains(accession: str) -> list[dict]:
+    """Experimentelle Ketten in der Reihenfolge von PDBe."""
     resp = _get(_PDBE_BEST_URL.format(acc=accession))
     if resp.status_code == 404:
-        return None
+        return []
     if resp.status_code != 200:
         raise StructureUnavailable(f"PDBe answered {resp.status_code} for {accession}")
     try:
         entries = resp.json().get(accession, [])
     except ValueError as exc:
         raise StructureUnavailable(f"PDBe sent no JSON for {accession}") from exc
-    if not entries:
-        return None
-    best = entries[0]
-    return best["pdb_id"].upper(), best["chain_id"]
+    return entries
+
+
+def best_pdb_chain(accession: str) -> tuple[str, str] | None:
+    entries = _pdb_chains(accession)
+    return (entries[0]["pdb_id"].upper(), entries[0]["chain_id"]) if entries else None
+
+
+def small_fragment(count: int, length: int | None) -> bool:
+    return count < 30 or bool(length and count < 0.15 * length)
+
+
+def _representative_chain(entries, length):
+    # Höchstens drei verschiedene Experimente unter dem gemeinsamen Zeitlimit.
+    fallback = error = None
+    seen = set()
+    for entry in entries:
+        pdb, chain = entry["pdb_id"].upper(), entry["chain_id"]
+        if pdb in seen:
+            continue
+        seen.add(pdb)
+        try:
+            bb = pdb_backbone(pdb, [chain])
+        except (TooLarge, StructureUnavailable) as exc:
+            error = exc
+        else:
+            # Ein unaufgelöster Abschnitt kann eine Fusion in der bloßen
+            # Restzahl verbergen. Der Cache gehört der Kette, nicht der
+            # UniProt-Zuordnung, deshalb nur die Rückgabe ergänzen.
+            start, end = entry.get("start"), entry.get("end")
+            if (start and end and bb.label_span
+                    and (bb.label_span[0] < start or bb.label_span[1] > end)):
+                bb = replace(bb, outside_mapping=True)
+            n = bb.residue_count
+            if not small_fragment(n, length) and (not length or n <= length):
+                return bb, chain
+            if fallback is None:
+                fallback = bb, chain
+        if len(seen) == 3:
+            break
+    if fallback:
+        return fallback
+    raise error
 
 
 def alphafold_backbone(accession: str) -> Backbone:
@@ -695,12 +735,20 @@ def alphafold_backbone(accession: str) -> Backbone:
     return _cached(("af", accession), build)
 
 
-def structure_for_accession(accession: str) -> tuple[Backbone, str]:
+def structure_for_accession(accession: str, *, length: int | None = None) -> tuple[Backbone, str]:
     """Beste PDB-Kette, sonst AlphaFold. Zweiter Wert: Ketten-ID bzw. "".
 
     Hängt PDBe (gemessen: 15-s-Timeout), wird AlphaFold gefragt
     statt aufzugeben — ein Modell ist besser als keine Zeichnung.
     """
+    if HOSTED.get():
+        try:
+            entries = _pdb_chains(accession)
+        except StructureUnavailable:
+            entries = []
+        if entries:
+            return _representative_chain(entries, length)
+        return alphafold_backbone(accession), ""
     try:
         best = best_pdb_chain(accession)
     except StructureUnavailable as exc:
