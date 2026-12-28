@@ -91,8 +91,8 @@ test("Klick auf ein Atom ohne Gruppe hält das Atom selbst fest", async () => {
   const { container, unmount } = mount(React.createElement(MoleculeView, { data }));
   const canvas = container.querySelector(".structure-canvas");
   await fire(canvas, "click", { clientX: 300, clientY: 100 });
-  assert.match(note(container), /Oxygen atom/i);
-  assert.match(note(container), /Pinned/);
+  // Seit W22 im gemeinsamen Baustein: Nummer (und Nachbarn, wenn die Zeichnung sie trägt) statt „Pinned.“
+  assert.match(textOf(container.querySelector(".selection-status")), /Oxygen atom 3 \(O\)/);
   assert.equal(chip(container, "Ester").getAttribute("aria-pressed"), "false");
   await fire(canvas, "click", { clientX: 300, clientY: 100 });
   assert.match(note(container), /Click a group to pin it/);

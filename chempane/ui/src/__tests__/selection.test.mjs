@@ -1,0 +1,437 @@
+// Auswahl-Baustein in den vier Panels (W22): Klick wählt aus, Markierung im Bild, Statuszeile, gesendeter Satz,
+// Kontext vor Nachricht, eigene Beschriftung, Escape hebt auf. Echte Pixel und WebGL prüft src/host/protein-tools.e2e.mjs.
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, test } from "node:test";
+import React, { act } from "react";
+
+import MoleculeView from "../MoleculeView";
+import ProteinView, { viewerDeps } from "../ProteinView";
+import SpectrumView from "../SpectrumView";
+import TlcView from "../TlcView";
+import { AppContext } from "../AppContext";
+import { ModelContextProvider } from "../ModelContext";
+import { IDENTITY } from "../protein/camera.js";
+import { installPlotTools } from "../utils/plotReadout.js";
+import { MOLECULE } from "./fixtures.mjs";
+import { buttonByText, click, render, textOf } from "./harness.mjs";
+
+const tick = (ms = 0) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+const CAPS = { message: { text: {} }, updateModelContext: { text: {}, image: {} } };
+
+let rect;
+beforeEach(() => {
+  rect = Element.prototype.getBoundingClientRect;
+  Element.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 200, right: 400, bottom: 200, x: 0, y: 0 });
+});
+afterEach(() => { Element.prototype.getBoundingClientRect = rect; });
+
+function mount(View, data, caps = CAPS) {
+  const log = [];
+  let told = ""; // der Host behält nur den letzten Kontext
+  const app = {
+    getHostCapabilities: () => caps,
+    sendToolListChanged: async () => {},
+    callServerTool: async () => ({ isError: true }),
+    updateModelContext: async (p) => (log.push(["context", p.content[0].text]), (told = p.content[0].text), {}),
+    sendMessage: async (p) => (log.push(["message", p.content[0].text]), {}),
+  };
+  installPlotTools(app);
+  const tree = (d) => React.createElement(AppContext.Provider, { value: app },
+    React.createElement(ModelContextProvider, { app, delay: 0 }, React.createElement(View, { data: d })));
+  const view = render(tree(data));
+  const c = view.container;
+  return {
+    ...view, app, log,
+    async show(next) { view.rerender(tree(next)); await tick(); await tick(5); },
+    chip: (text) => [...c.querySelectorAll("button.select-chip")].find((b) => textOf(b).startsWith(text)),
+    status: () => textOf(c.querySelector(".selection-status .selection-text")),
+    question: () => c.querySelector("[data-testid='continue-row'] button"),
+    escape: () => act(async () => { document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); }),
+    async label(text) {
+      const input = c.querySelector("input.selection-note");
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(input, text);
+        input.dispatchEvent(new window.Event("input", { bubbles: true }));
+      });
+    },
+    async ask() {
+      await tick(5);
+      log.length = 0;
+      await click(this.question());
+      assert.deepEqual(log.map(([k]) => k).slice(-1), ["message"]);
+      return log.at(-1)[1];
+    },
+    context: async () => { await tick(5); return told; },
+  };
+}
+
+// --- Protein -----------------------------------------------------------------------------------
+
+const b64 = (Typed, values) => Buffer.from(new Typed(values).buffer).toString("base64");
+const seg = (n, x0, ss, r) => ({ ss, r,
+  ca: b64(Int16Array, Array.from({ length: n }, (_, i) => [x0 + 15 * i, Math.round(23 * Math.cos(i * 1.75)), Math.round(23 * Math.sin(i * 1.75))]).flat()) });
+const PROTEIN = {
+  type: "protein", name: "demo protein", remote: true, files: {},
+  protein: { title: "Demo protein", subtitle: "PDB 9XYZ", source: "pdb", identifier: "9XYZ", colorBy: "ss", chains: [
+    { id: "A", label: "chain A", color: "#0072B2", segments: [seg(20, -200, "CCEEEEEECCCEEEEECCCC", [[4, 20]]), seg(8, 200, "HHHHHHCC", [[35, 8]])] },
+    { id: "B", label: "chain B", color: "#E69F00", segments: [seg(8, 100, "CEEEEECC", [[1, 8]])] },
+  ] },
+};
+const HOT = "#c2188f";
+
+async function protein(data = PROTEIN, { broken = false, caps } = {}) {
+  const original = { ...viewerDeps };
+  const scene = {};
+  let view = { turn: IDENTITY, zoom: 1, pan: [0, 0] };
+  viewerDeps.createRibbon = async (host, s, options) => {
+    if (broken) throw new Error("no WebGL2 context");
+    Object.assign(scene, { colors: s.colors, options });
+    options.onDraw((p) => [400 + p[0], 250 - p[1]], 800, 500);
+    return { dispose() {}, intro() {}, setBackground() {}, resetView() {}, async setStyle() {},
+      async setColors(c) { scene.colors = c; options.onDraw((p) => [400 + p[0], 250 - p[1]], 800, 500); },
+      getView: () => view, setView: async (v) => { view = v; }, framing: () => view, idle: async () => true,
+      picture: () => ({ url: "data:image/jpeg;base64,UElD", width: 10, height: 6 }) };
+  };
+  const warn = console.warn;
+  if (broken) console.warn = () => {};
+  const p = mount(ProteinView, data, caps);
+  await tick();
+  await tick(5);
+  const c = p.container;
+  return {
+    ...p, scene,
+    hot: () => [...scene.colors].filter(([, v]) => v === HOT).map(([k]) => k),
+    labels: () => [...c.querySelectorAll("[data-highlight-label] text")].filter((t) => t.getAttribute("visibility") === "visible").map((t) => t.textContent),
+    call: async (name, args) => { let r; await act(async () => { r = await p.app.oncalltool({ name, arguments: args }); }); await tick(5); return r.content[0].text; },
+    close() { p.unmount(); Object.assign(viewerDeps, original); console.warn = warn; },
+  };
+}
+
+test("Protein: Strang anklicken markiert, beschriftet, misst und fragt", async () => {
+  const p = await protein();
+  try {
+    assert.equal(p.status(), "Pick a strand to mark it in the structure");
+    assert.deepEqual([...p.container.querySelectorAll("[data-select]")].map(textOf), ["β16–11", "β215–19"]);
+    await click(p.chip("β1"));
+    assert.equal(p.chip("β1").getAttribute("aria-pressed"), "true");
+    assert.deepEqual(p.hot(), ["A:3", "A:4", "A:5", "A:6", "A:7", "A:8"]);
+    assert.deepEqual(p.labels(), ["β1 6–11"]);
+    assert.match(p.status(), /^β-strand 1 · chain A 6–11 · 6 residues · \d+\.\d Å end to end$/);
+    assert.equal(textOf(p.question()), "Explain this strand");
+    assert.match(await p.ask(), /residues 6–11 \(β-strand 1\) of demo protein, PDB 9XYZ chain A/);
+    await click(p.chip("β2"));
+    assert.match(p.status(), /^β1, β2 · chain A · 11 residues · \d+\.\d Å between their middle Cα atoms \(8, 17\)$/);
+    assert.match(await p.context(), /Selected by the user: chain A residues 6–11 \(β-strand 1\) and 15–19 \(β-strand 2\)/);
+    assert.equal(p.labels().length, 2);
+    await click(buttonByText(p.container, "Pin labels"));
+    assert.deepEqual(p.labels(), ["β2 15–19"], "gelöst: nur die letzte");
+    await p.escape();
+    assert.deepEqual([p.hot(), p.labels(), p.status()], [[], [], "Pick a strand to mark it in the structure"]);
+    assert.doesNotMatch(await p.context(), /Selected by the user/);
+  } finally { p.close(); }
+});
+
+test("Protein: Kontext geht vor der Nachricht raus und trägt dieselbe Auswahl", async () => {
+  const p = await protein();
+  try {
+    p.log.length = 0;
+    await act(async () => {
+      p.chip("β1").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    });
+    await click(p.question());
+    const last = p.log.slice(-2);
+    assert.deepEqual(last.map(([k]) => k), ["context", "message"]);
+    for (const [, text] of last) assert.match(text, /6–11 \(β-strand 1\)/);
+  } finally { p.close(); }
+});
+
+test("Protein: alle, Helices, andere Kette, eigene Beschriftung", async () => {
+  const p = await protein();
+  try {
+    await click(p.chip("All strands"));
+    assert.equal(p.hot().length, 11);
+    assert.equal(p.chip("All strands").getAttribute("aria-pressed"), "true");
+    await click(buttonByText(p.container, "Helices"));
+    await click(p.chip("α1"));
+    assert.match(p.status(), /^β1, β2, α1 · chain A · 17 residues$/);
+    await click(buttonByText(p.container, "B"));
+    assert.ok(p.chip("β1"), "Kette B hat nur Stränge: die Knöpfe wechseln mit");
+    await click(p.chip("β1"));
+    assert.match(p.status(), /^β1 \(A\), β2 \(A\), α1 \(A\), β1 \(B\) · 22 residues$/, "erst über Ketten hinweg steht die Kette am Namen");
+    assert.match(await p.ask(), /of chain A and residues 2–6 \(β-strand 1\) of chain B in demo protein/);
+    await p.label("my \"site\"");
+    assert.deepEqual(p.labels(), ["my site"]);
+    assert.equal(buttonByText(p.container, "Pin labels"), undefined);
+    assert.match(await p.ask(), /I labelled them "my site"\./);
+    assert.match(await p.context(), /labelled "my site"/);
+    await click(p.chip("Whole protein"));
+    assert.deepEqual(p.hot(), []);
+    assert.equal(p.chip("Whole protein").getAttribute("aria-pressed"), "true");
+  } finally { p.close(); }
+});
+
+test("Protein: Auswahl und Claudes Hervorhebung lösen sich ab, „Previous view“ führt sauber zurück", async () => {
+  const p = await protein();
+  try {
+    await click(p.chip("β1"));
+    assert.match(await p.call("highlight_residues", { chain: "A", ranges: [{ from: 35, to: 38 }], label: "site" }), /highlighted "site" \(chain A 35–38\)/);
+    assert.equal(p.chip("β1").getAttribute("aria-pressed"), "false", "der Knopf behauptet nichts, was nicht im Bild ist");
+    assert.equal(p.status(), "Marked by Claude: site · 4 residues");
+    assert.match(await p.ask(), /marked part "site" of demo protein, PDB 9XYZ chain A, residues 35–38/);
+    await click(p.chip("β2"));
+    assert.match(await p.context(), /Selected by the user: chain A residues 15–19/);
+    assert.match(await p.call("capture_view", {}), /selected by the user: chain A residues 15–19/);
+    await click(buttonByText(p.container, "Previous view"));
+    assert.equal(p.status(), "Marked by Claude: site · 4 residues", "Claudes Hervorhebung ist nicht verloren");
+    await click(buttonByText(p.container, "Previous view"));
+    assert.match(p.status(), /^β-strand 1/, "davor stand die Auswahl des Nutzers");
+    assert.match(await p.context(), /Selected by the user: chain A residues 6–11/);
+    assert.equal(buttonByText(p.container, "Previous view"), undefined);
+    // Dreht Claude nur, überlebt die spätere Auswahl des Nutzers den Weg zurück
+    await p.call("rotate_view", { axis: "y", degrees: 40 });
+    await click(p.chip("β2"));
+    await click(buttonByText(p.container, "Previous view"));
+    assert.match(p.status(), /^β1, β2 · chain A/);
+  } finally { p.close(); }
+});
+
+test("Protein ohne WebGL2: Knöpfe da, Markierung und Beschriftung in der Spur", async () => {
+  const p = await protein(PROTEIN, { broken: true });
+  try {
+    assert.ok(p.container.querySelector("svg[data-backbone]"));
+    await click(p.chip("β1"));
+    assert.ok([...p.container.querySelectorAll("svg[data-backbone] path")].some((e) => e.getAttribute("stroke") === HOT));
+    assert.equal(textOf(p.container.querySelector("svg[data-backbone] [data-mark]")), "β1 6–11");
+    assert.match(await p.context(), /Shown as trace.*Selected by the user/s);
+    await p.escape();
+    assert.equal(p.container.querySelector("[data-mark]"), null);
+  } finally { p.close(); }
+});
+
+test("Protein: ohne `message` kein Frageknopf, Auswahl geht; hinter dem Schema schweigt sie", async () => {
+  const p = await protein({ ...PROTEIN, protein: { ...PROTEIN.protein, scheme: { start: "structure", highlight: "fab", caption: "General IgG1" } } }, { caps: { updateModelContext: { text: {} } } });
+  try {
+    assert.equal(p.question(), null);
+    await click(p.chip("β1"));
+    assert.equal(p.hot().length, 6);
+    await click(buttonByText(p.container, "Scheme"));
+    assert.doesNotMatch(await p.context(), /Selected by the user/);
+    assert.ok(p.container.querySelector(".select-panel[data-behind][aria-hidden='true']"));
+    await click(buttonByText(p.container, "Structure"));
+    assert.match(await p.context(), /Selected by the user/);
+  } finally { p.close(); }
+});
+
+test("Protein: ein anderer Datensatz erbt keine Auswahl; ohne Nummern keine Knöpfe", async () => {
+  const bare = { ...PROTEIN, protein: { ...PROTEIN.protein, chains: PROTEIN.protein.chains.map((c) => ({ ...c, segments: c.segments.map(({ r: _, ...s }) => s) })) } };
+  const p = await protein();
+  try {
+    await click(p.chip("β1"));
+    await p.label("site");
+    await p.show({ ...PROTEIN, name: "other", protein: { ...PROTEIN.protein, chains: [PROTEIN.protein.chains[0]] } });
+    assert.equal(p.status(), "Pick a strand to mark it in the structure");
+    assert.deepEqual([p.hot(), p.labels()], [[], []]);
+    assert.doesNotMatch(await p.context(), /Selected by|site/);
+    await p.show(bare);
+    assert.equal(p.container.querySelector(".select-panel"), null);
+  } finally { p.close(); }
+});
+
+test("Baustein: viele Elemente erst auf Wunsch, Gewähltes bleibt sichtbar", async () => {
+  const ss = `C${"EEEECC".repeat(16)}`;
+  const p = await protein({ ...PROTEIN, protein: { ...PROTEIN.protein, chains: [{ id: "A", segments: [seg(ss.length, -400, ss, [[1, ss.length]])] }] } });
+  try {
+    const count = () => p.container.querySelectorAll("[data-select]").length;
+    assert.equal(count(), 10);
+    await click(buttonByText(p.container, "Show all 16"));
+    assert.equal(count(), 16);
+    await click(p.chip("β16"));
+    await click(buttonByText(p.container, "Show fewer"));
+    assert.equal(count(), 11);
+    assert.equal(p.chip("β16").getAttribute("aria-pressed"), "true");
+  } finally { p.close(); }
+});
+
+// --- Spektrum ------------------------------------------------------------------------------------
+
+const readout = { box: [0, 0, 400, 200], x: { label: "Wavenumber [cm⁻¹]", lim: [4000, 0] }, y: { label: "Transmission [%]", lim: [0, 100] },
+  series: [{ name: "", color: "#000", x: [4000, 0], y: [100, 0] }] };
+const SPECTRUM = { type: "spectrum", spectrum_type: "ir", name: "Aspirin", files: {},
+  svg: `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 200' width='400' height='200'><desc id="chempane-readout">${JSON.stringify(readout)}</desc></svg>` };
+
+test("Spektrum: Klick hält Wert mit Einheit fest, Satz und Kontext tragen ihn, Clear und Escape lösen", async () => {
+  const p = mount(SpectrumView, SPECTRUM);
+  const stage = p.container.querySelector(".plot-svg");
+  const at = (x) => act(async () => { stage.dispatchEvent(new window.MouseEvent("click", { bubbles: true, clientX: x, clientY: 50 })); });
+  assert.match(p.status(), /Click the curve/);
+  await at(100);
+  assert.equal(p.status(), "3000 cm⁻¹ · Transmission 75 %");
+  assert.equal(textOf(p.question()), "Explain this point");
+  await p.label("O–H");
+  assert.equal(textOf(p.container.querySelector(".plot-note-label")), "O–H");
+  assert.match(await p.ask(), /IR spectrum of Aspirin: 3000 cm⁻¹ · Transmission 75 %\. I labelled it "O–H"\./);
+  assert.match(await p.context(), /Selected reading: 3000 cm⁻¹ · Transmission 75 %, labelled "O–H" by the user/);
+  await click(buttonByText(p.container, "Clear"));
+  assert.equal(p.container.querySelector(".plot-readout"), null, "auch im Bild gelöst");
+  assert.match(p.status(), /Click the curve/);
+  await at(200);
+  assert.equal(p.container.querySelector("input.selection-note").value, "", "die Beschriftung galt dem alten Punkt");
+  await p.escape();
+  assert.equal(p.container.querySelector(".plot-readout"), null);
+  assert.equal(textOf(p.question()), "Explain this spectrum");
+  p.unmount();
+});
+
+test("Spektrum und DC: ein neuer Datensatz im selben Panel beginnt ohne Auswahl", async () => {
+  const s = mount(SpectrumView, SPECTRUM);
+  await act(async () => { s.container.querySelector(".plot-svg").dispatchEvent(new window.MouseEvent("click", { bubbles: true, clientX: 100, clientY: 50 })); });
+  await s.show({ ...SPECTRUM, name: "Benzoic acid" });
+  assert.match(s.status(), /Click the curve/);
+  assert.doesNotMatch(await s.context(), /Selected reading/);
+  s.unmount();
+  const t = mount(TlcView, TLC);
+  await click(t.chip("0.65"));
+  await t.show({ ...TLC, name: "Andere Platte" });
+  assert.deepEqual(rings(t.container), []);
+  assert.match(t.status(), /^Pick a spot/);
+  t.unmount();
+});
+
+test("Spektrum MS: keine Ablesung, keine Statuszeile, alter Knopf", () => {
+  const p = mount(SpectrumView, { ...SPECTRUM, spectrum_type: "ms", svg: "<svg viewBox='0 0 4 2'></svg>" });
+  assert.equal(p.container.querySelector(".selection-status"), null);
+  assert.equal(textOf(p.question()), "Explain this spectrum");
+  p.unmount();
+});
+
+// --- DC --------------------------------------------------------------------------------------------
+
+const ell = (id, x, y) => `<g id="patch_${id}"><path d="M ${x} ${y + 7} C ${x + 30} ${y + 7} ${x + 30} ${y - 7} ${x} ${y - 7} C ${x - 30} ${y - 7} ${x - 30} ${y + 7} ${x} ${y + 7} z" clip-path="url(#c)"/></g>`;
+const LANES = [{ name: "Edukt", spots: [{ rf: 0.3, label: "Edukt" }] }, { name: "Reaktion", spots: [{ rf: 0.3, label: "Edukt" }, { rf: 0.65, label: "Produkt" }] }];
+// Achse: Rf 0 bei y = 180, Rf 1 bei y = 20
+const plate = (spots, lanes = LANES) => `<svg viewBox='0 0 400 200' width='400' height='200'>
+  <g id="patch_1"><path d="M 0 0"/></g><g id="patch_3"><path d="M 0 0 L 400 0 L 400 200 z" clip-path="url(#c)"/></g>
+  ${lanes.map((l, i) => `<g id="xtick_${i + 1}"><g><text x="${100 + 150 * i}" y="195">${l.name}</text></g></g>`).join("")}
+  <g id="ytick_1"><g><use x="10" y="180"/></g><g><text>0.0</text></g></g><g id="ytick_2"><g><use x="10" y="20"/></g><g><text>1.0</text></g></g>
+  ${spots.map(([x, rf], i) => ell(i + 5, x, 180 - 160 * rf)).join("")}</svg>`;
+const TLC = { type: "tlc", name: "Veresterung", solvent: "EtOAc", files: {}, lanes: LANES, svg: plate([[100, 0.3], [250, 0.3], [250, 0.65]]) };
+const rings = (c) => [...c.querySelectorAll("#chempane-selection-layer [data-spot]")].map((e) => e.getAttribute("data-spot"));
+
+test("DC: Knopf oder Fleck wählen, Ring und ΔRf in der Platte, Satz mit Bahn, Rf und Name", async () => {
+  const p = mount(TlcView, TLC);
+  await click(p.chip("0.65"));
+  assert.deepEqual(rings(p.container), ["2"]);
+  assert.equal(p.status(), "Reaktion · Rf 0.65 · Produkt");
+  assert.match(await p.ask(), /spot at Rf 0\.65 \("Produkt"\) in the lane "Reaktion" on the TLC plate "Veresterung" \(mobile phase EtOAc\)/);
+  const stage = p.container.querySelector(".plot-svg");
+  const tap = (x, y) => act(async () => { stage.dispatchEvent(new window.MouseEvent("click", { bubbles: true, clientX: x, clientY: y })); });
+  await tap(100, 132);
+  assert.deepEqual(rings(p.container), ["0", "2"]);
+  assert.equal(p.status(), "ΔRf 0.35 · different lanes (Edukt, Reaktion)");
+  assert.equal(textOf(p.container.querySelector("#chempane-selection-layer text")), "ΔRf 0.35");
+  assert.match(await p.ask(), /Their ΔRf is 0\.35/);
+  assert.match(await p.context(), /Selected by the user: Rf 0\.65 "Produkt" in lane "Reaktion"; Rf 0\.30 "Edukt" in lane "Edukt" \(ΔRf 0\.35/);
+  await tap(330, 20);
+  assert.equal(rings(p.container).length, 2, "daneben geklickt ändert nichts");
+  await p.label("neu");
+  assert.equal(textOf(p.container.querySelector("#chempane-selection-layer text")), "neu · ΔRf 0.35");
+  await p.escape();
+  assert.deepEqual(rings(p.container), []);
+  assert.equal(textOf(p.question()), "Explain this TLC plate");
+  p.unmount();
+});
+
+test("DC: Hover ist nur Vorschau und löscht nichts", async () => {
+  const p = mount(TlcView, TLC);
+  await click(p.chip("0.65"));
+  await act(async () => { p.chip("0.30").dispatchEvent(new window.MouseEvent("mouseover", { bubbles: true })); });
+  assert.equal(p.container.querySelectorAll("#chempane-selection-layer ellipse").length, 2);
+  await act(async () => { p.chip("0.30").dispatchEvent(new window.MouseEvent("mouseout", { bubbles: true })); });
+  assert.deepEqual(rings(p.container), ["2"]);
+  p.unmount();
+});
+
+test("DC: passt das Bild nicht zu den Daten, bleibt die Auswahl in der Knopfzeile", async () => {
+  for (const svg of [plate([[100, 0.3], [250, 0.3]]), plate([[100, 0.3], [250, 0.3], [250, 0.5]]), plate([[100, 0.3], [180, 0.3], [250, 0.65]]), "<svg viewBox='0 0 4 2'></svg>"]) {
+    const p = mount(TlcView, { ...TLC, svg });
+    await click(p.chip("0.65"));
+    assert.deepEqual(rings(p.container), []);
+    assert.equal(p.status(), "Reaktion · Rf 0.65 · Produkt");
+    p.unmount();
+  }
+});
+
+test("DC: eine Bahn mit einem Fleck, leere Bahn", async () => {
+  const lanes = [{ name: "Edukt", spots: [{ rf: 0.3 }] }, { name: "leer", spots: [] }];
+  const p = mount(TlcView, { ...TLC, lanes, svg: plate([[100, 0.3]], lanes) });
+  assert.match(p.status(), /Pick the spot/);
+  await click(p.chip("0.30"));
+  assert.deepEqual(rings(p.container), ["0"]);
+  assert.equal(p.status(), "Edukt · Rf 0.30");
+  assert.match(textOf(p.container.querySelector(".tlc-rf")), /leer—/);
+  p.unmount();
+});
+
+// --- Molekül ---------------------------------------------------------------------------------------
+
+const BONDS = "<svg viewBox='0 0 40 20'><path class='bond-0 atom-0 atom-1' d='M0 0'/><path class='bond-1 atom-1 atom-2' d='M0 0'/></svg>";
+const MOL = { ...MOLECULE, svg: BONDS, functionalGroups: [{ name: "Ester", atomIndices: [0, 1], count: 1, color: "#d35400" }],
+  stereoWarnings: [{ kind: "atom", atoms: [1], label: "x" }] };
+const poke = (p, x, y) => act(async () => { p.container.querySelector(".structure-canvas").dispatchEvent(new window.MouseEvent("click", { bubbles: true, clientX: x, clientY: y })); });
+
+test("Molekül: einzelnes Atom mit Nummer im Bild, Nachbarn, Satz, eigener Beschriftung", async () => {
+  const p = mount(MoleculeView, MOL);
+  await poke(p, 300, 100);
+  assert.equal(p.status(), "Oxygen atom 3 (O), bonded to C2");
+  assert.equal(textOf(p.container.querySelector(".atom-labels")), "O3");
+  assert.equal(textOf(p.question()), "Explain this oxygen atom");
+  await p.label("carbonyl");
+  assert.equal(textOf(p.container.querySelector(".atom-labels")), "carbonyl");
+  assert.match(await p.ask(), /one atom in Aspirin \(SMILES .*\): oxygen atom 3 \(O\), bonded to C2 \(C\)\. I labelled it "carbonyl"\./);
+  assert.match(await p.context(), /oxygen atom 3 \(O\), bonded to C2 \(C\), labelled "carbonyl" by the user, not part of a detected functional group/);
+  await p.escape();
+  assert.equal(p.container.querySelector(".atom-labels"), null);
+  assert.equal(textOf(p.question()), "Explain the structure");
+  p.unmount();
+});
+
+test("Molekül: Klick auf ein Atom wählt die Gruppe, der zweite das Atom, der dritte löst", async () => {
+  const p = mount(MoleculeView, MOL);
+  await poke(p, 200, 100);
+  assert.equal(textOf(p.question()), "Explain this ester");
+  await poke(p, 200, 100);
+  assert.equal(p.status(), "Carbon atom 2 (C), bonded to C1, O3");
+  assert.match(await p.context(), /part of the Ester group/);
+  await poke(p, 200, 100);
+  assert.equal(textOf(p.question()), "Explain the structure");
+  p.unmount();
+});
+
+test("Molekül: Stereozentrum und Gruppe teilen sich einen Pin", async () => {
+  const p = mount(MoleculeView, MOL);
+  const button = p.container.querySelector("[data-testid='stereo-note'] button");
+  await click(button);
+  assert.equal(textOf(p.container.querySelector(".atom-labels")), "C2");
+  assert.equal(textOf(p.question()), "Explain this stereocentre");
+  assert.match(await p.ask(), /left open at the stereocentre at carbon atom 2 \(C\), bonded to C1 \(CH3\) and O3 \(O\)\. Explain how the substituents decide R or S/);
+  assert.match(await p.context(), /Pinned selection: the stereocentre at carbon atom 2/);
+  await click(p.container.querySelector("button.functional-group"));
+  assert.equal(button.getAttribute("aria-pressed"), "false");
+  assert.equal(p.container.querySelector(".atom-labels"), null);
+  p.unmount();
+});
+
+test("Study: Atom markieren verrät weder Namen noch Gruppe, auch nicht in der Frage", async () => {
+  const p = mount(MoleculeView, MOL);
+  await click(buttonByText(p.container, "Study"));
+  await poke(p, 200, 100);
+  assert.equal(p.status(), "Carbon atom 2 (C), bonded to C1, O3");
+  const all = [...p.container.querySelectorAll("*")].flatMap((e) => [...e.attributes].map((a) => a.value)).join(" ") + p.container.textContent;
+  for (const secret of [/aspirin/i, /ester/i]) assert.doesNotMatch(all, secret);
+  const asked = await p.ask();
+  assert.doesNotMatch(asked, /aspirin|ester/i);
+  assert.match(asked, /hint about one atom in the compound in the panel.*carbon atom 2.*Don't tell me its name/);
+  await p.escape();
+  assert.equal(p.container.querySelector(".atom-labels"), null);
+  p.unmount();
+});

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import StructureCanvas from "./StructureCanvas";
 import { Button, Facts, PanelBody, StageBar } from "./Panel";
+import { SelectionStatus } from "./Selection";
 import { groupInfo } from "../utils/groupInfo";
 
 // Lernmodus (U4b): die Zeichnung bleibt, Kernwerte und Gruppen sind verdeckt.
@@ -14,7 +15,7 @@ import { groupInfo } from "../utils/groupInfo";
 // Gruppen. Verdecktes = --surface-1 mit gestrichelter --line-strong-Kante, die einzige gestrichelte
 // Form im Panel. In Fill bekommt die Bühne dieselbe Flex-Kette wie Structure (B9, frame.css).
 
-export default function StudyPanel({ uid, svg, atoms, groups, facts, revealed, focusGroup, onReveal, onFocusGroup, onRevealAll, onCover }) {
+export default function StudyPanel({ uid, svg, atoms, groups, facts, revealed, focusGroup, onReveal, onFocusGroup, onRevealAll, onCover, pinnedAtom, atomText, atomLabels, note, onPickAtom, onClearAtom }) {
   const [hover, setHover] = useState(null);
   const open = (key) => revealed.includes(key);
   // Nur Aufgedecktes ist für die Struktur „sichtbar“: sonst verriete der Hover-Glow,
@@ -27,7 +28,10 @@ export default function StudyPanel({ uid, svg, atoms, groups, facts, revealed, f
         <Button className="study-button" onClick={onCover}>Cover again</Button>
       </>} />
       <StructureCanvas svg={svg} atoms={atoms} groups={shownGroups}
-        hoveredGroup={hover || focusGroup} onHoverGroup={setHover} />
+        hoveredGroup={hover || focusGroup} onHoverGroup={setHover} pinnedAtom={pinnedAtom} labels={atomLabels} onPickAtom={onPickAtom} />
+      {/* W22: ein Atom lässt sich auch hier markieren. Die Zeile sagt nur, was die Zeichnung ohnehin zeigt
+          (Element, Nummer, Nachbarn), nie die Gruppe: Sie kann noch verdeckt sein. */}
+      {atomText && <SelectionStatus text={atomText} note={note} onClear={onClearAtom} />}
       <Facts aria-label="Key facts" items={facts.map((f) => ({
         key: f.key, label: f.label,
         value: open(f.key) ? f.value : <button type="button" className="study-cover" aria-label={`Show ${f.label.toLowerCase()}`}

@@ -16,14 +16,18 @@ import ExpandButton from "./components/ExpandButton";
 import ContinueRow from "./components/ContinueRow";
 import StudyPanel from "./components/StudyPanel";
 import { Button, Chip, Facts, Hint, Panel, PanelBody, PanelFoot, PanelHead, PanelState, Stage, StageBar } from "./components/Panel";
+import { SelectionStatus, useEscape } from "./components/Selection";
 import { useModelContextReport } from "./ModelContext";
-import { moleculeFollowUps, studyFollowUps } from "./utils/followUps.js";
-import { moleculeContext, moleculeSummary, studyItems } from "./utils/modelContext.js";
+import { atomFollowUps, moleculeFollowUps, studyFollowUps } from "./utils/followUps.js";
+import { atomLine } from "./utils/atomInfo.js";
+import { cleanNote } from "./utils/selection.js";
+import { describeStereo, drawnOf, moleculeContext, moleculeSummary, studyItems } from "./utils/modelContext.js";
 import { useAppBridge, useHostContext } from "./AppContext";
 import { canRequestFullscreen } from "./utils/useHostLayout";
 import { panelBackground, serializeLiveSvg } from "./utils/serializeSvg";
 import { extractToolError, loadToolData, TOOL_ERROR_FALLBACK } from "./utils/toolData";
 import { canUseTool } from "./utils/remoteTools.js";
+import { STEREO_COLOR } from "./utils/highlight.js";
 
 // Ein ruhiger Satz statt eines Stacktrace: der Klick muss sichtbar landen,
 // sonst sieht ein Fehlschlag aus wie ein toter Knopf.
@@ -143,7 +147,11 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
   const orderedOverlay = pinned?.kind === "ordered" && ordered && !(show3d && conformer)
     && (drawingCache[drawing] ? drawing : "skeletal") === "skeletal"
     ? { atomIndices: ordered.atomIndices, color: ordered.color } : undefined;
-  const stereo = useStereoHighlight(data.stereoWarnings || []);
+  // W22: Das Stereozentrum teilt sich den einen Pin mit Gruppe und Atom
+  const stereo = useStereoHighlight(data.stereoWarnings || [], pinned?.kind === "stereo", () => {
+    setHybPinned(null);
+    setPinned((p) => (p?.kind === "stereo" ? null : { kind: "stereo" }));
+  });
   const formula = data.formula ?? props.formula;
   const smiles = data.smiles ?? props.smiles;
   // SMILES zuerst: die sind laut Tool-Doku immer aufloesbar, ein Name kann
@@ -414,7 +422,10 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
     setPinned((p) => (p?.kind === "group" && p.name === name ? null : { kind: "group", name }));
   }
   function pickAtom(atom, group) {
-    if (group) return pinGroup(group.name);
+    // Erster Klick: die Gruppe; noch einer auf ein Atom derselben Gruppe: das Atom allein (W22)
+    const inside = group && ((pinned?.kind === "group" && pinned.name === group.name)
+      || (pinned?.kind === "atom" && group.atomIndices.includes(pinned.idx)));
+    if (group && !inside) return pinGroup(group.name);
     setHybPinned(null);
     setPinned((p) => (p?.kind === "atom" && p.idx === atom.idx ? null : { kind: "atom", idx: atom.idx, el: atom.el }));
   }
@@ -428,6 +439,16 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
     setHybPinned((p) => (p === name ? null : name));
   }
   const clearPin = () => setPinned(null);
+  // Ein markiertes Atom gilt der gezeigten Zeichnung, im Lernmodus der Skelettformel
+  const drawn = { ...(view === "study" ? skeletal : { svg, atoms }), smiles };
+  const atomText = pinned?.kind === "atom" ? atomLine(drawn, pinned.idx) : "";
+  const stereoText = pinned?.kind === "stereo" ? describeStereo(data.stereoWarnings, drawnOf(data)) : "";
+  // Der Zeiger steht nach dem Klick noch auf dem Atom: Die Vorschau seiner Gruppe darf es nicht gleich wieder verdecken
+  const preview = pinned?.kind === "atom" && groups.find((g) => g.name === hoveredGroup)?.atomIndices.includes(pinned.idx) ? null : hoveredGroup;
+  const pinNote = { value: pinned?.note || "", set: (note) => setPinned((p) => p && { ...p, note }) };
+  const atomLabels = pinned?.kind === "atom" ? [{ idx: pinned.idx, text: cleanNote(pinned.note) || `${pinned.el}${pinned.idx + 1}` }]
+    : pinned?.kind === "stereo" ? stereo.highlightAtoms.map((idx) => ({ idx, text: `${data.atoms?.find((a) => a.idx === idx)?.el || ""}${idx + 1}` })) : [];
+  useEscape(Boolean(pinned || hybPinned) && view !== "data" && !(showVariants && variants), () => { clearPin(); setHybPinned(null); });
 
   const items = studyItems(data);
   const reveal = (key) => {
@@ -442,7 +463,7 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
   // sie nichts — sonst läse Claude die Ausgangsstruktur samt alter Auswahl.
   const hiddenByVariants = showVariants && Boolean(variants);
   const { flush, canAsk } = useModelContextReport(
-    hiddenByVariants ? "" : moleculeContext(data, { view, drawing: shown, is3d: show3d && Boolean(conformer), pinned, revealed, sources: sheet?.sources,
+    hiddenByVariants ? "" : moleculeContext(data, { view, drawing: shown, is3d: show3d && Boolean(conformer), pinned, drawn, revealed, sources: sheet?.sources,
       hybridization: canHyb && hybOpen ? hybPinned : null,
       newman: shown === "newman" ? drawingCache.newman?.newman : undefined }),
     hiddenByVariants ? "" : moleculeSummary(data),
@@ -452,8 +473,10 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
   const can3d = canUseTool(data, "generate_3d");
   const canSave = canUseTool(data, "save_png");
   const followUps = view === "study"
-    ? studyFollowUps({ name: data.name, smiles, nameRevealed: nameOpen })
-    : moleculeFollowUps({ name: data.name, smiles, groups, mechanisms: data.followUpMechanisms, pinned, remote, remoteTools: data.remoteTools });
+    ? [...(atomText ? atomFollowUps({ name: data.name, smiles, pinned, drawn, study: true, nameRevealed: nameOpen }) : []),
+      ...studyFollowUps({ name: data.name, smiles, nameRevealed: nameOpen })]
+    : moleculeFollowUps({ name: data.name, smiles, groups, mechanisms: data.followUpMechanisms, pinned, remote, remoteTools: data.remoteTools,
+      warnings: data.stereoWarnings, drawn: pinned?.kind === "stereo" ? drawnOf(data) : drawn });
 
   if (showVariants && variants) {
     return (
@@ -509,6 +532,10 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
         <StudyPanel uid={uid} svg={skeletal.svg} atoms={skeletal.atoms} groups={groups} revealed={revealed}
           focusGroup={studyFocus} onReveal={reveal} onFocusGroup={setStudyFocus}
           facts={facts.filter((f) => f.value).map(({ key, label, value }) => ({ key, label, value }))}
+          pinnedAtom={pinned?.kind === "atom" ? pinned.idx : undefined} atomText={atomText} atomLabels={pinned?.kind === "atom" ? atomLabels : []}
+          note={pinNote} onClearAtom={clearPin}
+          onPickAtom={(atom) => { setStudyFocus(null); setHybPinned(null);
+            setPinned((p) => (p?.kind === "atom" && p.idx === atom.idx ? null : { kind: "atom", idx: atom.idx, el: atom.el })); }}
           onRevealAll={() => setRevealed(items.map((i) => i.key))}
           onCover={() => { setRevealed([]); setStudyFocus(null); }} />
       ) : view === "structure" ? (
@@ -523,10 +550,10 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
                 <Ball3DCanvas key={turn3d} atoms={conformer.atoms} bonds={conformer.bonds || []} />
               </Stage>
             : <StructureCanvas svg={svg} atoms={atoms} groups={groups}
-                hoveredGroup={hybHover ? null : hoveredGroup || (pinned?.kind === "group" ? pinned.name : null)}
+                hoveredGroup={hybHover ? null : preview || (pinned?.kind === "group" ? pinned.name : null)}
                 overlay={(canHyb && hybOpen ? hybGroups.find((g) => g.name === (hybHover || hybPinned)) : undefined) || orderedOverlay}
                 pinnedAtom={pinned?.kind === "atom" ? pinned.idx : undefined}
-                onHoverGroup={setHoveredGroup} onPickAtom={pickAtom} highlightAtoms={stereo.highlightAtoms} />}
+                onHoverGroup={setHoveredGroup} onPickAtom={pickAtom} highlightAtoms={stereo.highlightAtoms} labels={atomLabels} />}
           {!is3d && shown === "newman" && drawingCache.newman?.newman
             && <NewmanControls info={drawingCache.newman.newman} busy={newmanBusy} onLoad={loadNewman} />}
           {/* Kernwerte und Stereo-Satz teilen eine umbrechende Zeile: im Chat steht der Satz rechts neben
@@ -551,14 +578,17 @@ export default function MoleculeView({ data, expandable = true, initialSheet = n
           {/* Fischer eines Ringzuckers zeigt die offene Kette; die Gruppen stammen aus der
               Ringform (Halbacetal statt Aldehyd) und stünden dort falsch. Das Etikett
               „Functional groups“ lebt nur noch als Name der Sektion (§5.1). */}
-          {!is3d && (groups.length > 0 || canHyb) && !(shown === "fischer" && data.projectionNote)
+          {!is3d && (groups.length > 0 || canHyb || atomText || stereoText) && !(shown === "fischer" && data.projectionNote)
             && <section className="group-section" aria-label="Functional groups">
               <div className="group-section-row">
                 <FunctionalGroupList groups={groups} pinnedGroup={pinned?.kind === "group" ? pinned.name : null}
                   onHoverGroup={setHoveredGroup} onPin={pinGroup} />
                 {canHyb && <Button className="hybridization-toggle" aria-expanded={hybOpen} onClick={toggleHybridization}
                   title="Show the hybridization of each heavy atom">Hybridization</Button>}
-                {groups.length > 0
+                {(atomText || stereoText) && !preview
+                  ? <SelectionStatus text={atomText || `Open: ${stereoText}`} note={atomText ? pinNote : undefined} onClear={clearPin}
+                      color={atomText ? undefined : STEREO_COLOR} />
+                  : groups.length > 0
                   && <GroupNote groups={groups} hoveredGroup={hoveredGroup} pinned={pinned} canAsk={canAsk} onClear={clearPin} />}
               </div>
             </section>}

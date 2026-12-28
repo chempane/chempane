@@ -28,6 +28,8 @@ export default function StructureCanvas({
   onPickAtom,
   // Markierung von außen ohne Gruppe der Liste (Hybridisierung): { atomIndices, color }.
   overlay,
+  // Beschriftung markierter Atome: [{ idx, text }].
+  labels,
   style,
 }) {
   const [hoveredAtom, setHoveredAtom] = useState(null);
@@ -126,6 +128,7 @@ export default function StructureCanvas({
         atoms={atoms}
         highlight={resolveHighlight({ groups, hoveredGroup, atomIndices: highlightAtoms, pinnedAtom, overlay })}
         svgContainerRef={svgContainerRef}
+        labels={labels}
       />
       <AtomTooltip atom={hoveredAtom} position={tooltipPos} />
     </Stage>

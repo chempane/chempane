@@ -19,15 +19,15 @@ export function stereoAtoms(warnings) {
 }
 
 /**
- * Zustand fuer Hinweis + Glow: Hover zeigt, Klick haelt fest. Liefert die
+ * Zustand fuer Hinweis + Glow: Hover zeigt, Klick haelt fest. Der Pin gehoert der Ansicht (W22): ein Platz
+ * fuer Gruppe, Atom und Stereozentrum, sonst zeigte das Bild etwas anderes als Satz und Kontext. Liefert die
  * Props fuer StereoNote und die Atomliste fuer StructureCanvas.
  */
-export function useStereoHighlight(warnings) {
+export function useStereoHighlight(warnings, pinned, onTogglePin) {
   const [hovered, setHovered] = useState(false);
-  const [pinned, setPinned] = useState(false);
   const active = hovered || pinned;
   return {
-    noteProps: { warnings, hovered, pinned, onHover: setHovered, onTogglePin: () => setPinned((p) => !p) },
+    noteProps: { warnings, hovered, pinned, onHover: setHovered, onTogglePin },
     highlightAtoms: active ? stereoAtoms(warnings) : [],
   };
 }
