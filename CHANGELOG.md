@@ -8,7 +8,7 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- TLC plates can show spots in the color seen on the plate: each spot takes an optional `color` (yellow, orange, red, pink, purple, blue, blue-green, green, yellow-green, brown, gray), and the question sent from the panel names it. Without a color the spot is drawn in the same gray as before. A name close to the solvent front now moves below its spot instead of being crossed by the front line.
+- TLC plates can show spots in the color seen on the plate: each spot takes an optional `color` (yellow, orange, red, pink, purple, blue, blue-green, green, yellow-green, brown, gray), and the question sent from the panel names it. Without a color the spot is drawn in the same gray as before. A name close to the solvent front moves below its spot when there is room, instead of being crossed by the front line.
 
 - The hosted connector draws proteins as shaded 3D ribbons with arrows for strands, instead of a flat backbone line. Without WebGL2 the panel keeps the flat line.
 

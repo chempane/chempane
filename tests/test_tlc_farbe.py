@@ -63,3 +63,18 @@ def test_label_never_touches_the_solvent_front(rf):
     box = text.get_window_extent(canvas.get_renderer())
     front = ax.transData.transform((1, 1.0))[1]
     assert box.y1 < front or box.y0 > front
+
+
+@pytest.mark.parametrize("rfs", [(0.81, 0.92), (0.80, 0.93), (0.85, 0.93), (0.70, 0.81, 0.92)])
+def test_names_of_neighbours_near_the_front_do_not_cover_each_other(rfs):
+    """Fremdprüfung 28.12.2026: 0,81 und 0,92 schrieben ihre Namen an dieselbe Stelle."""
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    from chempane.tlc import build_figure
+
+    names = [f"substance {i}" for i in range(len(rfs))]
+    fig = build_figure([{"name": "A", "spots": [{"rf": r, "label": n} for r, n in zip(rfs, names, strict=True)]}])
+    renderer = FigureCanvasAgg(fig).get_renderer()
+    boxes = [t.get_window_extent(renderer) for t in fig.axes[0].texts if t.get_text() in names]
+    assert len(boxes) == len(rfs)
+    assert not [(a, b) for i, a in enumerate(boxes) for b in boxes[i + 1:] if a.overlaps(b)]

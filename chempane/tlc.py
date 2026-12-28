@@ -50,7 +50,11 @@ SPOT_HEIGHT = 0.05
 # oberhalb von LABEL_CEILING_RF liegen Frontlinie und Front-Beschriftung.
 LABEL_MIN_GAP = 0.09
 LABEL_FLOOR_RF = 0.10
-LABEL_CEILING_RF = 0.91
+LABEL_CEILING_RF = 0.93
+# Ab hier berührt der Name über dem Fleck schon die Frontlinie. Er weicht nach unten aus, wenn dort Platz
+# für zwei Namen ist (der des unteren Nachbarn steht über dessen Fleck); sonst bleibt er oben.
+LABEL_FRONT_RF = 0.91
+LABEL_TWO_NAMES_GAP = 0.15
 
 # Feste Bahnbreite in Zoll: die Beschriftung bleibt bei 2 wie bei 8 Bahnen
 # gleich luftig, die Figur wächst stattdessen in der Breite.
@@ -140,6 +144,10 @@ def _label_sides(rfs: Sequence[float]) -> list[bool]:
         above_rf = rfs[order[pos + 1]]
         if above_rf - rfs[idx] < LABEL_MIN_GAP and rfs[idx] >= LABEL_FLOOR_RF:
             sides[idx] = False
+    if order and LABEL_FRONT_RF < rfs[order[-1]] <= LABEL_CEILING_RF:
+        top = rfs[order[-1]]
+        if len(order) == 1 or top - rfs[order[-2]] >= LABEL_TWO_NAMES_GAP:
+            sides[order[-1]] = False
     return sides
 
 
