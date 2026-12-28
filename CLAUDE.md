@@ -332,6 +332,19 @@ only, opt-in) covers name, key facts and groups — nothing in that mode may lea
 `aria-label`, file paths). `test:host` switches the capabilities on and off and sends `toolinput` before
 `toolresult` (placeholder in `components/ToolPlaceholder.jsx`).
 
+**A selection is one shared building block (W22, 28.12.2026).** `components/Selection.jsx` (`SelectChips`, `SelectionStatus`,
+`useEscape`) knows no chemistry: a view passes a list of `{id, label}`, a text for the status line and a sentence function in
+`utils/followUps.js`. Protein (`protein/selection.js`), spectrum, TLC plate (`utils/tlcSpots.js`) and molecule
+(`utils/atomInfo.js`) use it. Rules: the sentence spells the selection out (whether a host passes the context text on is
+unproven), the selection is also reported through `useModelContextReport`, hover never clears it, Escape does, and study mode
+names neither compound nor group. In the protein view the user's selection and Claude's highlight share one slot, so exactly
+one applies and "Previous view" restores the other. TLC rings appear only when count, lane and Rf of every spot match the axes
+in the SVG; otherwise the selection stays in the button row. Atom neighbours come from the RDKit classes in the SVG; the hosted
+path strips them (`compact_svg`), so the panel reads the SMILES and uses it only when elements and bond lengths match the atom
+list. Strand and helix numbers are counted along the chain by the panel and need not match the literature; the sentence sent to
+Claude says how they are counted.
+`ui/src/host/selection.e2e.mjs` runs all four panels at the end of `test:host`.
+
 **Tool titles, annotations and prompts live next to the registration.** `_TOOL_LABELS` in `server.py` gives
 every tool a human `title` and honest `ToolAnnotations` (a tool that writes under the output folder is not
 read-only; `export_anki_deck` is destructive because it updates notes in Anki); a new tool needs an entry, and

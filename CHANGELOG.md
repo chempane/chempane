@@ -12,6 +12,8 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 - In the hosted protein view, Claude can look at and steer the ribbon model through five tools the panel itself offers: `capture_view`, `highlight_residues`, `zoom_to_residues`, `rotate_view` and `set_color_mode`. Each needs the user's permission in the host. A "Previous view" button steps back, and a change waits while the user is dragging the model. Hosts that do not call panel tools are unaffected.
 
+- The panel lets the user pick parts of a result and ask about them. Protein: strands and helices as buttons per chain, coloured and named in the model, with residue count and, for two sections, the Cα distance. Spectrum: the pinned point. TLC plate: spots, with ΔRf for two. Molecule: a single atom or a stereocentre. A status line states what is selected, an optional own label appears in the picture, and "Continue in chat" sends a sentence that spells the selection out. Escape clears it. In study mode the selection names neither compound nor group. In the hosted protein view the stage in the chat is 440 px high instead of 520, so model and buttons fit together.
+
 - The hosted connector adds `compare_molecules` for two structures and `generate_mechanism` for reaction steps with curved arrows. Two starter prompts compare alcohols and show an SN2 mechanism.
 
 - The public hosted connector now offers `generate_3d`: a rotatable 3D model for structures of up to 80 heavy atoms. The server builds one model at a time; other 3D requests that arrive while it is busy get a message to retry shortly.
