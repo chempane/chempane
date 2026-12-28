@@ -854,6 +854,14 @@ def _protein_record(entry: dict, matched: str, rank: int) -> dict:
     }
 
 
+def _protein_request(url, timeout):
+    from chempane import protein_structure as ps
+
+    if ps.HOSTED.get():
+        return ps._hosted_get(url, timeout)
+    return requests.get(url, timeout=timeout)
+
+
 def uniprot_protein(
     name: str, *, details: bool = False, timeout=PROTEIN_TIMEOUT, organism: str = ""
 ) -> dict | None:
@@ -878,10 +886,16 @@ def uniprot_protein(
         fields=_PROTEIN_DETAIL_FIELDS if details else _PROTEIN_FIELDS,
     )
     try:
-        resp = requests.get(url, timeout=timeout)
+        resp = _protein_request(url, timeout)
         resp.raise_for_status()
         entries = resp.json().get("results", [])
-    except Exception:
+    except Exception as exc:
+        from chempane import protein_structure as ps
+
+        if ps.HOSTED.get():
+            if isinstance(exc, ps.TooLarge):
+                raise
+            raise ps.StructureUnavailable("UniProt unavailable") from exc
         logger.warning("UniProt protein lookup failed for %r", name, exc_info=True)
         return None
     hits = []
@@ -987,7 +1001,7 @@ def _has_pdb(entry: dict) -> bool:
 
 def _gene_search(query: str, timeout, size: int = 25) -> list[dict]:
     url = _GENE_URL.format(query=quote(query, safe=""), size=size, fields=_GENE_FIELDS)
-    resp = requests.get(url, timeout=timeout)
+    resp = _protein_request(url, timeout)
     resp.raise_for_status()
     return resp.json().get("results", [])
 
@@ -1032,6 +1046,18 @@ def _pick_gene_entry(entries: list[dict], gene: str) -> tuple[dict | None, list[
 def gene_symbol_form(symbol: str) -> str:
     """"RecA" → "recA" (bakterielle Genschreibweise: erster Buchstabe klein)."""
     return symbol[:1].lower() + symbol[1:]
+
+
+def human_gene(symbol: str) -> dict | None:
+    """Nur eindeutige geprüfte menschliche Treffer, ohne bakterielle Umschreibung."""
+    from chempane import protein_structure as ps
+
+    try:
+        entries = _gene_search(f'gene_exact:"{symbol}" AND organism_id:9606 AND reviewed:true', PROTEIN_TIMEOUT)
+        matches = [e for e in entries if _is_human(e) and symbol in _gene_names(e)[0]]
+        return _gene_record(matches[0], symbol) if len(matches) == 1 else None
+    except (requests.RequestException, ValueError, LookupError, TypeError, AttributeError) as exc:
+        raise ps.StructureUnavailable("UniProt unavailable") from exc
 
 
 def uniprot_gene(symbol: str, organism: str = "", *, timeout=PROTEIN_TIMEOUT) -> dict | None:
@@ -1106,7 +1132,13 @@ def uniprot_gene(symbol: str, organism: str = "", *, timeout=PROTEIN_TIMEOUT) ->
                 others.append(short)
         record["others"] = others[:3]
         return record
-    except Exception:
+    except Exception as exc:
+        from chempane import protein_structure as ps
+
+        if ps.HOSTED.get():
+            if isinstance(exc, ps.TooLarge):
+                raise
+            raise ps.StructureUnavailable("UniProt unavailable") from exc
         logger.warning("UniProt gene lookup failed for %r", symbol, exc_info=True)
         return None
 

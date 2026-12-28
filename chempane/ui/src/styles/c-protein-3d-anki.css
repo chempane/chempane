@@ -24,6 +24,8 @@
 .protein-cartoon-host[data-shown] { visibility: visible; }
 .protein-scheme { position: absolute; inset: 0; background: var(--surface-0); }
 /* Legende und die eine Hint-Zeile gehören zusammen: enger Abstand statt des Zonen-Abstands 16. */
+/* Bei der gehosteten Spur bleibt die Quellenangabe auch unter der Fab-Erklärung lesbar. */
+[data-protein-viewer="trace"] ~ .protein-extras .protein-note { display: block; -webkit-line-clamp: unset; overflow: visible; }
 .protein-extras { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; color: var(--text-2); }
 .protein-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); font-size: var(--text-meta); line-height: var(--lh-meta); color: var(--text-2); }
 .protein-legend .legend-item { display: inline-flex; align-items: center; gap: 6px; }

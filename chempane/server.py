@@ -1302,6 +1302,19 @@ def _protein_payload(name: str, label: str, exc: NameResolutionError, cls, fmts=
             {f: render_scheme[f](subtitle=sub) for f in fmts},
         )
         files.update({f"scheme_{f}": path for f, path in scheme.items()})
+    protein = _protein_panel(choice, backbone, view, title, subtitle)
+    return cls(
+        name=label or name.strip(),
+        subtitle=subtitle,
+        message=_protein_text(name, choice, backbone, view),
+        files=files,
+        protein=protein,
+    )
+
+
+def _protein_panel(choice, backbone, view, title, subtitle):
+    from chempane import protein_render as pr
+
     color_by = "chain" if len(view.chains) > 1 else "ss"
     panel_scheme = None
     if choice.scheme:
@@ -1314,7 +1327,7 @@ def _protein_payload(name: str, label: str, exc: NameResolutionError, cls, fmts=
             panel_scheme = {"start": "structure", "highlight": "fab" if fab else "igg",
                             "caption": f"The structure shown (PDB {backbone.identifier}) is "
                                        + ("one Fab arm of the IgG." if fab else "the whole antibody.")}
-    protein = ProteinView(
+    return ProteinView(
         title=title,
         subtitle=subtitle,
         source=backbone.source,
@@ -1322,17 +1335,10 @@ def _protein_payload(name: str, label: str, exc: NameResolutionError, cls, fmts=
         colorBy=color_by,
         chains=pr.panel_chains(view),
         ligands=pr.panel_ligands(view),
-        citation=citation,
+        citation=_protein_citation(choice, backbone),
         plddtMean=view.plddt_mean,
         ssSource=view.ss_source,
         scheme=panel_scheme,
-    )
-    return cls(
-        name=label or name.strip(),
-        subtitle=subtitle,
-        message=_protein_text(name, choice, backbone, view),
-        files=files,
-        protein=protein,
     )
 
 

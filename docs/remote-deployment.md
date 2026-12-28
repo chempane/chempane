@@ -134,11 +134,12 @@ generate_molecule,generate_reaction,generate_energy_profile,generate_titration_c
 Remove the last two entries to return to the previous 17 tools. Remove `generate_3d` as well
 for the 16-tool fallback frozen in `tests/__snapshots__/remote/tools-ohne-3d.json`.
 The explicit list keeps future additions disabled until reviewed. The `all` setting enables
-every supported tool, currently the same 19, frozen separately in `tests/__snapshots__/remote/tools-all.json`.
+every supported tool, currently 20 including the optional protein viewer, frozen separately in `tests/__snapshots__/remote/tools-all.json`.
 
 | Tool | Limits per call (on top of the 500/120-character input limits) |
 |---|---|
 | `generate_molecule` | 200 heavy atoms; one result of at most 110,000 characters in both modes, see [Result size](#result-size-of-generate_molecule) |
+| `generate_protein_or_antibody` | Name up to 120 characters, one request at a time, 1 MiB decoded per download, 1,500 residues, two structures cached by ID. Rotatable Cα trace without Mol* or ligands. Linux requires 80 MiB available (minimum of MemAvailable and cgroup v2 headroom excluding inactive file cache). Missing both readings returns a retry message. Parsing and rendering share the comparison and 3D slot and CPU credit. Downloads share a 19.5 s deadline and never hold the CPU slot. Recognizable sequence and structure inputs are rejected locally. Any other text entered as a protein name may reach UniProt. The symbols TP53 (also p53), EGFR, KRAS, BRCA1, INS and GAPDH default to human entries. |
 | `generate_3d` | 80 heavy atoms; embedding stops after 10 s plus a 5 s fallback |
 | `compare_molecules` | Exactly two structures, at most 60 explicit atoms each, two optional labels of up to 40 characters each, title 120. Common scaffold search timeout 1 s. If both structures have rings, ring bonds only match other ring bonds |
 | `generate_mechanism` | Exactly two substrates, at most 30 heavy atoms total and 30 explicit atoms per structure. Step 0 shows the overview |

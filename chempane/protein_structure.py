@@ -41,7 +41,12 @@ import logging
 import math
 import re
 import threading
+import time
+from concurrent.futures import Future
+from contextlib import nullcontext
+from contextvars import ContextVar
 from dataclasses import dataclass, field
+from urllib.parse import quote
 
 import requests
 
@@ -245,12 +250,20 @@ def _helix_type(conf_type: str, helix_class: str = "") -> str | None:
 def _ss_map(tables: dict) -> dict[tuple[str, int], str]:
     ss: dict[tuple[str, int], str] = {}
 
+    remaining = 4 * _HOSTED_RESIDUES if HOSTED.get() else None
+
     def mark(row: dict, code: str):
+        nonlocal remaining
         try:
             asym = row["beg_label_asym_id"]
             beg, end = int(row["beg_label_seq_id"]), int(row["end_label_seq_id"])
         except (KeyError, ValueError):
             return
+        if remaining is not None:
+            length = end - beg + 1
+            if not 0 < length <= remaining:
+                return
+            remaining -= length
         for seq in range(beg, end + 1):
             ss.setdefault((asym, seq), code)
 
@@ -315,7 +328,10 @@ def _ligand_name(code: str, comp_names: dict[str, str]) -> str:
 
 
 def _xyz(row: dict) -> XYZ:
-    return (float(row["Cartn_x"]), float(row["Cartn_y"]), float(row["Cartn_z"]))
+    xyz = (float(row["Cartn_x"]), float(row["Cartn_y"]), float(row["Cartn_z"]))
+    if HOSTED.get() and not all(math.isfinite(x) for x in xyz):
+        raise StructureUnavailable("Invalid coordinates")
+    return xyz
 
 
 def backbone_from_mmcif(
@@ -393,10 +409,11 @@ def backbone_from_mmcif(
             res["b"] = row.get("B_iso_or_equiv", "0")
 
     total = sum(1 for v in per_asym.values() for r in v if "CA" in r["atoms"])
-    if total > MAX_RESIDUES:
+    limit = _HOSTED_RESIDUES if HOSTED.get() else MAX_RESIDUES
+    if total > limit:
         raise TooLarge(
             f"The structure has {total} residues in the selected chains; the backbone "
-            f"view is limited to {MAX_RESIDUES}."
+            f"view is limited to {limit}."
         )
     segments: list[Segment] = []
     has_deposited = False
@@ -454,6 +471,8 @@ def backbone_from_mmcif(
     for s in segments:
         if s.chain not in chain_ids:
             chain_ids.append(s.chain)
+    if HOSTED.get() and (not chain_ids or (wanted and not wanted.issubset(chain_ids))):
+        raise StructureUnavailable("Missing protein chains")
     comp_names = {r.get("id", ""): r.get("name", "") for r in tables.get("_chem_comp", [])}
     with_ca = {k for k, r in residues.items() if "CA" in r["atoms"]}
     het_groups = {k: g for k, g in het_groups.items() if g["poly"] not in with_ca}
@@ -502,24 +521,109 @@ _CACHE_LOCK = threading.Lock()
 _CACHE_MAX = 32
 
 
+HOSTED = ContextVar("protein_hosted", default=False)
+_HOSTED_CACHE: dict[tuple, Backbone] = {}
+_HOSTED_RESIDUES = 1500
+_HOSTED_BYTES = 1024 * 1024
+
+
+_HOSTED_SECONDS = 19.5
+HOSTED_DEADLINE = ContextVar("protein_deadline", default=None)
+HOSTED_CPU = ContextVar("protein_cpu", default=nullcontext)
+# Ein verspäteter DNS- oder Header-Abruf darf keine unbeschränkte Zahl
+# weiterer Threads nach sich ziehen. Nur ein Proteinauftrag ist aktiv.
+_DOWNLOADS = threading.BoundedSemaphore(2)
+
+
+def _hosted_get(url: str, timeout=_TIMEOUT) -> requests.Response:
+    deadline = HOSTED_DEADLINE.get() or time.monotonic() + _HOSTED_SECONDS
+    if not isinstance(url, str) or time.monotonic() >= deadline or not _DOWNLOADS.acquire(blocking=False):
+        raise StructureUnavailable("Protein download unavailable")
+    result = Future()
+
+    def download():
+        try:
+            result.set_result(_download(url, timeout, deadline))
+        except Exception as exc:
+            result.set_exception(exc)
+        finally:
+            _DOWNLOADS.release()
+
+    try:
+        threading.Thread(target=download, daemon=True).start()
+    except RuntimeError:
+        _DOWNLOADS.release()
+        raise
+    try:
+        return result.result(timeout=max(0, deadline - time.monotonic()))
+    except (TimeoutError, requests.exceptions.BaseHTTPError) as exc:
+        raise StructureUnavailable("Protein download failed") from exc
+
+
+def _download(url, timeout, deadline):
+    # Die Modelladresse kommt aus fremdem JSON. Keine Weiterleitung zu anderen Diensten.
+    if not url.startswith(("https://models.rcsb.org/v1/", "https://www.ebi.ac.uk/pdbe/",
+                           "https://alphafold.ebi.ac.uk/files/", "https://alphafold.ebi.ac.uk/api/",
+                           "https://rest.uniprot.org/uniprotkb/")):
+        raise StructureUnavailable("Unexpected protein source")
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise StructureUnavailable("Protein download timed out")
+    timeout = tuple(min(t, remaining) for t in timeout)
+    with requests.get(url, timeout=timeout, stream=True, allow_redirects=False) as response:
+        if 300 <= response.status_code < 400:
+            raise StructureUnavailable("Unexpected redirect")
+        data = bytearray()
+        # read1 kehrt auch bei einzelnen Bytes zurück. iter_content allein
+        # kann trotz Lesezeitlimit unbegrenzt auf einen vollen Block warten.
+        if hasattr(response.raw, "read1"):
+            chunks = iter(lambda: response.raw.read1(16384, decode_content=True), b"")
+        else:
+            chunks = response.iter_content(16384)
+        for chunk in chunks:
+            if time.monotonic() >= deadline:
+                raise StructureUnavailable("Protein download timed out")
+            if len(data) + len(chunk) > _HOSTED_BYTES:
+                raise TooLarge("Protein download too large (1 MiB limit). Try a smaller structure.")
+            data.extend(chunk)
+        response._content = bytes(data)
+        response._content_consumed = True
+        response.encoding = "utf-8"
+        return response
+
+
 def _cached(key: tuple, build):
+    cache, limit = (_HOSTED_CACHE, 2) if HOSTED.get() else (_CACHE, _CACHE_MAX)
     with _CACHE_LOCK:
-        if key in _CACHE:
-            return _CACHE[key]
+        if key in cache:
+            return cache[key]
     value = build()
     with _CACHE_LOCK:
-        while len(_CACHE) >= _CACHE_MAX:
-            _CACHE.pop(next(iter(_CACHE)))
-        _CACHE[key] = value
+        while len(cache) >= limit:
+            cache.pop(next(iter(cache)))
+        cache[key] = value
     return value
 
 
 def _get(url: str) -> requests.Response:
     try:
-        resp = requests.get(url, timeout=_TIMEOUT)
+        if HOSTED.get():
+            return _hosted_get(url)
+        return requests.get(url, timeout=_TIMEOUT)
     except requests.RequestException as exc:
         raise StructureUnavailable(f"network error for {url}: {exc}") from exc
-    return resp
+
+
+def _parse_model(text, chains, source, identifier):
+    with HOSTED_CPU.get()():
+        try:
+            return backbone_from_mmcif(text, chains, source=source, identifier=identifier)
+        except TooLarge:
+            raise
+        except (ValueError, LookupError, OverflowError) as exc:
+            if not HOSTED.get():
+                raise
+            raise StructureUnavailable("Invalid protein model") from exc
 
 
 def pdb_backbone(pdb_id: str, chains: list[str] | None = None) -> Backbone:
@@ -527,10 +631,19 @@ def pdb_backbone(pdb_id: str, chains: list[str] | None = None) -> Backbone:
     pdb = pdb_id.upper()
 
     def build():
-        resp = _get(_MODELSERVER_URL.format(pdb=pdb))
+        url = _MODELSERVER_URL.format(pdb=pdb)
+        if HOSTED.get() and chains and len(chains) == 1:
+            from chempane.protein_catalog import CURATED
+
+            # Die sechs Kopien von 1ATJ sprengen zusammen das Downloadlimit.
+            # Bei dynamischen Treffern ebenfalls nur die gewählte Kette holen.
+            if pdb == "1ATJ" or not any(row.pdb == pdb for row in CURATED):
+                chain = quote(chains[0], safe="")
+                url = url.replace("/full?", f"/atoms?auth_asym_id={chain}&")
+        resp = _get(url)
         if resp.status_code != 200:
             raise StructureUnavailable(f"ModelServer answered {resp.status_code} for {pdb}")
-        backbone = backbone_from_mmcif(resp.text, chains, source="pdb", identifier=pdb)
+        backbone = _parse_model(resp.text, chains, "pdb", pdb)
         if not backbone.segments:
             raise StructureUnavailable(f"no Cα atoms for chains {chains} in {pdb}")
         return backbone
@@ -577,7 +690,7 @@ def alphafold_backbone(accession: str) -> Backbone:
         if cif.status_code != 200:
             raise StructureUnavailable(f"AlphaFold file answered {cif.status_code}")
         model_id = url.rsplit("/", 1)[-1].removesuffix(".cif")
-        return backbone_from_mmcif(cif.text, None, source="alphafold", identifier=model_id)
+        return _parse_model(cif.text, None, "alphafold", model_id)
 
     return _cached(("af", accession), build)
 

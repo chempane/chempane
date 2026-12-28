@@ -21,8 +21,11 @@ import ipaddress
 import json
 import logging
 import os
+import re
+import sys
 import threading
 import time
+import unicodedata
 from collections import deque
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -38,6 +41,7 @@ from mcp.server.transport_security import (
     TransportSecuritySettings,
 )
 from mcp.types import CallToolResult, Icon, TextContent, ToolAnnotations
+from pydantic import BaseModel
 from starlette.applications import Starlette
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import ClientDisconnect, Request
@@ -55,6 +59,7 @@ from chempane.payloads import (
     Molecule3DPayload,
     MoleculeCore,
     PlotPayload,
+    ProteinView,
     ReactionPayload,
     SpectrumPayload,
     SpectrumPeak,
@@ -189,6 +194,7 @@ REMOTE_TOOL_NAMES = (
     "calculate_lab",
     "compare_molecules",
     "generate_mechanism",
+    "generate_protein_or_antibody",
 )
 
 _REMOTE_INSTRUCTIONS = """\
@@ -422,7 +428,7 @@ def remote_generate_molecule(
         resolved = resolve(cleaned)
     except NameResolutionError as exc:
         if exc.kind == "protein":
-            raise ValueError(
+            raise _ProteinInput(
                 f"'{cleaned}' is a protein or antibody. This remote pilot draws small-molecule "
                 "2D structures only (up to 200 heavy atoms)."
             ) from exc
@@ -560,7 +566,7 @@ def _limited_resolver(max_heavy: int, budget: list[int] | None = None, *, bound_
             resolved = resolve(cleaned)
         except NameResolutionError as exc:
             if exc.kind == "protein":
-                raise ValueError(
+                raise _ProteinInput(
                     f"{_shown(cleaned)} is a protein or antibody. This server draws small molecules only."
                 ) from exc
             raise
@@ -749,7 +755,7 @@ class _Credit:
         self.last = now
         if self.spent >= self.capacity:
             seconds = int((self.spent - self.capacity) * 60 / self.per_minute) + 1
-            raise ToolError(f"3D and comparison: {reason}. Please retry in about {seconds} seconds.")
+            raise ToolError(f"3D, comparison and protein rendering: {reason}. Please retry in about {seconds} seconds.")
 
 
 @dataclass
@@ -776,7 +782,7 @@ class _EmbeddingBudget:
 
     @contextmanager
     def charge(self):
-        with _short_wait(_CPU_SLOT, "3D and comparison are busy. Please retry shortly."):
+        with _short_wait(_CPU_SLOT, "3D, comparison and protein rendering are busy. Please retry shortly."):
             with self._account():
                 yield
 
@@ -790,7 +796,7 @@ class _EmbeddingBudget:
         account = self.accounts.get(key)
         if account is None:
             if len(self.accounts) >= _MAX_ACCOUNTS:
-                raise ToolError("3D and comparison accounting is at capacity. Please retry later.")
+                raise ToolError("3D, comparison and protein rendering accounting is at capacity. Please retry later.")
             account = _Credit(1, 1)
         account.check(now, "your network has used its CPU credit")
         self.emergency.check(now, "server-wide CPU limit reached")
@@ -1727,7 +1733,197 @@ def _hints(online: bool, title: str) -> ToolAnnotations:
 
 
 # Name → (Funktion, Titel, ruft resolve() auf einen Namen auf, Panel-Werkzeug).
+class _ProteinInput(ValueError):
+    pass
+
+
+def _hosted_errors(fn, active):
+    if "generate_protein_or_antibody" not in active:
+        return _user_facing_errors(fn)
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except _ProteinInput as exc:
+            raise ValueError("This is a protein or antibody. Use generate_protein_or_antibody with its name.") from exc
+
+    return _user_facing_errors(wrapper)
+
+
+class RemoteProteinPayload(BaseModel):
+    """Rotatable backbone trace with source identifier."""
+
+    type: str = "protein"
+    remote: bool = True
+    remoteTools: list[str] = []
+    name: str
+    subtitle: str
+    message: str
+    protein: ProteinView
+
+
+_PROTEIN_SLOT = threading.Lock()
+
+
+def _protein_memory_busy() -> bool:
+    if sys.platform != "linux":
+        return False
+
+    available = []
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            match line.split():
+                case ["MemAvailable:", kb, "kB"]:
+                    available.append(int(kb) * 1024)
+                    break
+    except (OSError, ValueError):
+        pass
+
+    # Auf Fly fehlt die cgroup-Grenze. Im Container zählt der kleinere Spielraum.
+    root = Path("/sys/fs/cgroup")
+    try:
+        limit = int((root / "memory.max").read_text())
+    except (OSError, ValueError):  # Auch „max“ bedeutet keine zusätzliche Grenze.
+        pass
+    else:
+        try:
+            used = int((root / "memory.current").read_text())
+        except (OSError, ValueError):
+            return True
+        inactive = 0
+        try:
+            for line in (root / "memory.stat").read_text().splitlines():
+                match line.split():
+                    case ["inactive_file", size]:
+                        inactive = int(size)
+                        break
+        except (OSError, ValueError):
+            pass
+        available.append(limit - max(0, used - inactive))
+
+    # Rund 40 MiB Mehrbedarf mit vollem Cache, dazu Platz für parallele 2D-Aufrufe.
+    return min(available, default=0) < 80 * 1024**2
+
+
+# Kurze Buchstabenfolgen können sowohl Genkürzel als auch Sequenzen sein.
+_HUMAN_GENES = {"TP53", "EGFR", "BRCA1", "KRAS", "INS", "GAPDH"}
+
+
+def _protein_input(name):
+    from chempane import protein_catalog as catalog
+    from chempane.protein_structure import _THREE_TO_ONE
+
+    error = "Give a protein name, without a sequence, structure or label. Try human insulin."
+    if any(not ch.isprintable() or unicodedata.category(ch).startswith("M") for ch in name):
+        raise ValueError(error)
+    name = _check_text(name, "Protein name", 120)
+    if not name or re.search(r'[>:"|=]|\b(?:sequence|peptide|fasta)\b', name, re.I):
+        raise ValueError(error)
+    symbol = re.sub(r"(?i)^(?:human|homo sapiens) | (?:human|homo sapiens)$", "", name)
+    gene = "TP53" if symbol.casefold() == "p53" else symbol
+    if gene in _HUMAN_GENES:
+        return name, gene
+    if structure_notation(name) or parse_smiles_input(name) is not None:
+        raise ValueError(error)
+    if catalog.curated_choice(name):
+        return name, None
+    if re.search(r"\b[A-Z]{14}-[A-Z]{10}-[A-Z]\b", name, re.I):
+        raise ValueError(error)
+    compact = re.sub(r"[ ._-]", "", name).upper()
+    if (re.fullmatch(r"[ACGTU]{4,}", compact)
+            or re.fullmatch(r"[ACDEFGHIKLMNPQRSTVWY]{8,}", compact)
+            or re.fullmatch(r"(?:" + "|".join(_THREE_TO_ONE) + r"){2,}", compact)):
+        raise ValueError(error)
+    for word in name.split():
+        if (re.fullmatch(r"[A-Z]{3,}", word)
+                or re.fullmatch(r"(?:Ph|Me|Et|Bu|Pr|Cl|Br|[CHNOSPFI]|[0-9]){3,}", word)
+                or re.search(r"[A-Z]{6,}", word)):
+            raise ValueError(error)
+    return name, None
+
+
+def _protein_hints(choice):
+    hints = []
+    if choice.others:
+        names = ", ".join(item["name"] for item in choice.others)
+        hints.append(f"Also found in: {names}." if choice.kind == "gene"
+                     else f"UniProt lists more proteins under this name: {names}.")
+    if choice.alternatives:
+        hints.append(f"Other common sources: {choice.alternatives}.")
+    if choice.other_reading:
+        hints.append(choice.other_reading + ".")
+    if choice.by_name_for:
+        hints.append(f"Matched by protein name, not by gene {choice.by_name_for}. Check the organism.")
+    return " ".join(hints)
+
+
+def remote_generate_protein_or_antibody(name: str) -> RemoteProteinPayload:
+    """Show a protein or antibody as a rotatable Cα backbone trace, with its source.
+    Give a protein name, antibody name or gene symbol (optionally with species), up to 120 characters.
+    Examples: insulin, hemoglobin, trastuzumab. A Fab is one arm, not an intact antibody.
+    Uses curated entries or UniProt, PDB and predicted AlphaFold models. Processed on the server
+    without writing files. Downloads up to 1 MiB each, at most 1,500 residues. No sequences or SMILES.
+    """
+    from chempane import protein_catalog, protein_render, resolver
+    from chempane import protein_structure as ps
+    from chempane.server import _load_protein_structure, _protein_panel
+
+    name, gene = _protein_input(name)
+    if _protein_memory_busy() or not _PROTEIN_SLOT.acquire(blocking=False):
+        raise ToolError("The protein viewer is busy. Please retry in a few seconds.")
+    token = ps.HOSTED.set(True)
+    deadline = ps.HOSTED_DEADLINE.set(time.monotonic() + ps._HOSTED_SECONDS)
+    cpu = ps.HOSTED_CPU.set(_EMBED_BUDGET.charge)
+    try:
+        if gene:
+            from chempane.databases import human_gene
+
+            record = human_gene(gene)
+            if not record:
+                raise ValueError("No unique human gene match. Give the full protein name and species.")
+            choice = protein_catalog.from_gene_record(record, name)
+        else:
+            choice = resolver.protein_choice(name)
+        if not choice:
+            record = resolver._protein_lookup(name)
+            if not record or record.get("family"):
+                raise ValueError("No unique protein found. Try a more specific name with species, such as human insulin.")
+            choice = protein_catalog.from_uniprot_record(record, name)
+        backbone = _load_protein_structure(choice)
+        with _EMBED_BUDGET.charge():
+            view = protein_render.make_view(backbone, choice.structure.chain_labels)
+            subtitle = f"{choice.source_label} · Cα trace · {view.residues} residues"
+            if choice.structure.note:
+                note = choice.structure.note.removesuffix(", with its four hemes")
+                subtitle += f" · {note}"
+            if backbone.ligands:
+                subtitle += " · ligands not shown"
+            protein = _protein_panel(choice, backbone, view, choice.figure_title, subtitle)
+            protein.ligands = []
+            message = f"{choice.headline}. {subtitle}. {protein.citation}."
+            if hints := _protein_hints(choice):
+                message += " " + hints
+            if protein.scheme:
+                message += " " + protein.scheme["caption"]
+            if view.plddt_mean is not None:
+                message += f" Predicted model, mean pLDDT {view.plddt_mean}."
+            return RemoteProteinPayload(name=name, subtitle=subtitle, protein=protein, message=message)
+    except ps.TooLarge as exc:
+        raise ValueError(str(exc)) from exc
+    except ps.NoStructure as exc:
+        raise ValueError("No structure available. Try a different protein or species.") from exc
+    except (ps.StructureUnavailable, LookupError, TypeError, AttributeError, ArithmeticError) as exc:
+        raise ValueError("Protein structure unavailable. Retry later or specify a different species.") from exc
+    finally:
+        ps.HOSTED_CPU.reset(cpu)
+        ps.HOSTED_DEADLINE.reset(deadline)
+        ps.HOSTED.reset(token)
+        _PROTEIN_SLOT.release()
+
+
 _EXTRA_TOOLS = {
+    "generate_protein_or_antibody": (remote_generate_protein_or_antibody, "Show a protein or antibody", True, True),
     "compare_molecules": (remote_compare_molecules, "Compare two structures", True, True),
     "generate_mechanism": (remote_generate_mechanism, "Draw a reaction mechanism", True, True),
     "generate_3d": (remote_generate_3d, "Show a 3D structure", True, True),
@@ -1828,9 +2024,10 @@ def _molecule_result(fn, tools: tuple[str, ...] | None, cls=None):
 
 _AREA_LINES = (
     (
-        ("generate_molecule", "generate_3d", "compare_molecules"),
+        ("generate_molecule", "generate_3d", "compare_molecules", "generate_protein_or_antibody"),
         "Structures: one compound as a 2D drawing{}.",
-        {"generate_3d": "a rotatable 3D conformer", "compare_molecules": "a comparison of two structures"},
+        {"generate_3d": "a rotatable 3D conformer", "compare_molecules": "a comparison of two structures",
+         "generate_protein_or_antibody": "a rotatable protein or antibody backbone trace"},
     ),
     (
         ("generate_reaction", "generate_energy_profile", "generate_mechanism"),
@@ -1938,7 +2135,9 @@ def _tool_description(fn) -> str:
 _DISTINCTIONS = {
     "compare_molecules": ("two structures side by side", ("generate_molecule", "generate_reaction")),
     "generate_mechanism": ("steps with curved arrows", ("generate_reaction", "generate_energy_profile")),
-    "generate_molecule": ("a single compound", ("compare_molecules",)),
+    "generate_molecule": ("a single compound", ("compare_molecules", "generate_protein_or_antibody")),
+    "generate_3d": ("a small-molecule conformer", ("generate_protein_or_antibody",)),
+    "generate_protein_or_antibody": ("proteins or antibodies", ("generate_molecule", "generate_3d")),
     "generate_reaction": ("the net equation", ("compare_molecules", "generate_mechanism")),
     "generate_energy_profile": ("an energy diagram", ("generate_mechanism",)),
 }
@@ -1971,7 +2170,7 @@ def create_remote_server(tools: tuple[str, ...] | None = None, usage: _UsageCoun
         instructions=_remote_instructions(active),
         version=_pkg_version(PACKAGE),
     )
-    tool_fn = _user_facing_errors(remote_generate_molecule)
+    tool_fn = _hosted_errors(remote_generate_molecule, active)
     if extended:
         cls = RemoteMoleculeMechanismsPayload if "generate_mechanism" in active else RemoteMoleculeToolsPayload
         tool_fn = _molecule_result(tool_fn, active, cls)
@@ -1997,9 +2196,9 @@ def create_remote_server(tools: tuple[str, ...] | None = None, usage: _UsageCoun
         if name not in _EXTRA_TOOLS:
             continue
         fn, title, online, panel = _EXTRA_TOOLS[name]
-        registered = _user_facing_errors(fn)
+        registered = _hosted_errors(fn, active)
         if panel:
-            limit = MAX_RESULT_CHARS - int(name in ("compare_molecules", "generate_mechanism"))
+            limit = MAX_RESULT_CHARS - int(name in ("compare_molecules", "generate_mechanism", "generate_protein_or_antibody"))
             registered = _panel_result(registered, active, max_chars=limit)
         if usage is not None:
             registered = _counted(registered, name, usage)
@@ -2317,7 +2516,7 @@ Use the separate label field for display text where available.</p>{elsewhere}
 <p>A compound name is resolved to a structure. Systematic names are read on the server first. To look a
 name up or to cross-check that reading, the name itself can be sent to PubChem (U.S. National Institutes
 of Health) and to the NCI Chemical Identifier Resolver in the United States. To recognise the name of a
-protein or an enzyme, which this server does not draw, the name can also be sent to UniProt (run by
+protein or an enzyme, the name can also be sent to UniProt (run by
 EMBL-EBI, SIB and PIR). No user or account data is included.</p>{conformers}
 <h2>What is stored</h2>
 <p>Nothing about what you draw is kept in a database or a file. The server has no database and no user
@@ -2361,6 +2560,7 @@ alleged infringement.</p>
 # kurze Texte über Beschriftung und Titel hinaus, Zahlen). Fehlt ein Werkzeug, scheitert die Seite
 # laut (KeyError) statt still zu wenig zu nennen.
 _RECEIVES = {
+    "generate_protein_or_antibody": (False, ("protein or antibody names, gene symbols and species",), ()),
     "compare_molecules": (True, ("comparison labels",), ()),
     "generate_mechanism": (True, ("mechanism family",), ("step number",)),
     "generate_molecule": (True, (), ()),
@@ -2413,6 +2613,14 @@ def _privacy_fields(tools: tuple[str, ...]) -> dict[str, str]:
     return {
         "receives": ", ".join(parts[:-1]) + ", and " + parts[-1],
         "elsewhere": (
+            ("<p>For protein or antibody requests through generate_protein_or_antibody, only UniProt receives "
+             "names, gene symbols or species for lookup. UniProt may also receive any other text in this field. "
+             "PDBe and AlphaFold DB receive accession IDs, "
+             "RCSB receives PDB IDs. No protein query from this tool goes to PubChem or NCI. "
+             "Up to two structures are cached in memory by ID until replacement or restart. "
+             "Protein rendering shares the CPU credit for comparisons and 3D models. Credit is tracked "
+             "in memory by hashed network address (IPv4 or IPv6 /64), without the protein name.</p>"
+             if "generate_protein_or_antibody" in tools else "") +
             "\n<p>Everything else a tool receives (numbers, labels, titles, conditions, formulas) is used on "
             "the server only and sent to no other service.</p>"
         ),

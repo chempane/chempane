@@ -447,3 +447,19 @@ test("Umbau C: „from the complex …“ wandert aus dem Untertitel in die Hint
   assert.match(hint.textContent, /Structure: PDB 3I40/);
   unmount();
 });
+
+test("gehostete Spur lädt keine Engine und meldet keinen WebGL-Fehler", async () => {
+  const original = viewerDeps.loadEngine;
+  let loads = 0;
+  viewerDeps.loadEngine = async () => { loads++; throw new Error("not bundled"); };
+  const { container, unmount } = render(React.createElement(ProteinView, { data: { ...PROTEIN, remote: true, files: {} } }));
+  try {
+    await flush();
+    assert.equal(loads, 0);
+    assert.ok(pieces(container).length);
+    assert.ok(!textOf(container).includes("unavailable"));
+  } finally {
+    unmount();
+    viewerDeps.loadEngine = original;
+  }
+});

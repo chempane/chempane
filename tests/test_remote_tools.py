@@ -58,11 +58,12 @@ UPDATE_HINT = (
 GESAMT_MAX = 120_000
 EXTRA = tuple(n for n in REMOTE_TOOL_NAMES if n != "generate_molecule")
 NEU = ("compare_molecules", "generate_mechanism")
-VORHER = tuple(n for n in REMOTE_TOOL_NAMES if n not in NEU)
+PROTEIN = "generate_protein_or_antibody"
+VORHER = tuple(n for n in REMOTE_TOOL_NAMES if n not in (*NEU, PROTEIN))
 OHNE_3D = tuple(n for n in VORHER if n != "generate_3d")
 AUSROLLLISTE = ",".join(OHNE_3D)
 PANEL_TOOLS = (
-    *NEU,
+    *NEU, PROTEIN,
     "generate_molecule",
     "generate_3d",
     "generate_reaction",
@@ -78,11 +79,12 @@ PANEL_TOOLS = (
 TEXT_TOOLS = ("predict_spectrum", "calculate_ph", "calculate_solution", "calculate_content",
               "calculate_pharmacokinetics", "calculate_lab")
 # Werkzeuge, die einen Namen über resolve() nach außen auflösen können.
-ONLINE = {*NEU, "generate_molecule", "generate_3d", "generate_reaction", "predict_spectrum"}
+ONLINE = {*NEU, PROTEIN, "generate_molecule", "generate_3d", "generate_reaction", "predict_spectrum"}
 
 ASPIRIN = "CC(=O)Oc1ccccc1C(=O)O"
 # Je Werkzeug ein Alltagsfall, der eine getippte Struktur annimmt (wo es eine annimmt).
 FAELLE = {
+    PROTEIN: {"name": "insulin"},
     "compare_molecules": {"structures": ["CCO", "CCN"]},
     "generate_mechanism": {"reaction_type": "sn2", "substrates": ["CCBr", "[OH-]"]},
     "generate_molecule": {"name_or_smiles": ASPIRIN},
@@ -120,6 +122,17 @@ def _schalter_aus_der_umgebung_entfernt(monkeypatch):
     for key in list(os.environ):
         if key.startswith(("CHEMPANE_REMOTE_TOOLS", "CHEMDRAW_REMOTE_TOOLS")):
             monkeypatch.delenv(key)
+
+
+@pytest.fixture
+def protein_cache(monkeypatch):
+    import gzip
+
+    from chempane import protein_structure as ps
+
+    data = gzip.decompress((Path(__file__).parent / "__fixtures__" / "pdb" / "3I40.cif.gz").read_bytes())
+    backbone = ps.backbone_from_mmcif(data.decode(), ["A", "B"], source="pdb", identifier="3I40")
+    monkeypatch.setattr(ps, "_HOSTED_CACHE", {("pdb", "3I40", ("A", "B")): backbone})
 
 
 @pytest.fixture(scope="module")
@@ -199,7 +212,7 @@ def test_positivliste_ohne_datenbank_und_dateiwerkzeuge():
     Die drei Rechenwerkzeuge des Pharma-Profils standen hier bis 12.12.2026; seitdem sind sie gehostet
     (nur Zahlen und Formeln, kein Netz, kleine Textantworten)."""
     for name in ("lookup", "lookup_molecule_data", "batch_generate", "generate_scope_table",
-                 "generate_protein_or_antibody", "export_anki_deck", "save_png", "load_panel_part"):
+                 "export_anki_deck", "save_png", "load_panel_part"):
         assert name not in REMOTE_TOOL_NAMES
 
 
@@ -210,7 +223,7 @@ def test_positivliste_in_fester_reihenfolge():
         "generate_titration_curve", "generate_species_distribution", "predict_spectrum", "calculate_ph",
         "generate_spectrum", "generate_tlc", "generate_calibration_curve", "generate_pk_curve",
         "generate_dose_response", "calculate_solution", "calculate_content", "calculate_pharmacokinetics", "calculate_lab",
-        *NEU,
+        *NEU, PROTEIN,
     )
     assert set(PANEL_TOOLS) | set(TEXT_TOOLS) == set(REMOTE_TOOL_NAMES)
     assert set(FAELLE) == set(REMOTE_TOOL_NAMES)
@@ -302,6 +315,7 @@ def test_generate_molecule_beschreibung_nur_um_aktiven_vergleich_ergaenzt(alle):
     assert _tool_list(create_remote_server(VORHER))[0]["description"] == frozen["description"]
     assert mit["description"] == frozen["description"] + (
         "Not this tool for: two structures side by side — use compare_molecules.\n"
+        "Not this tool for: proteins or antibodies — use generate_protein_or_antibody.\n"
     )
     for key in ("inputSchema", "annotations", "title", "_meta"):
         assert mit[key] == frozen[key], key
@@ -366,6 +380,7 @@ def test_instructions_beschreiben_die_bereiche_und_weisen_nicht_an(alle):
 
 
 @pytest.mark.parametrize("name", PANEL_TOOLS)
+@pytest.mark.usefixtures("protein_cache")
 def test_panel_ergebnis_traegt_remote_und_die_werkzeugliste(alle, name):
     result = asyncio.run(alle.call_tool(name, FAELLE[name]))
     assert not result.is_error
@@ -404,6 +419,7 @@ def test_koeffizienten_knopf_wiederholt_den_aufruf_mit_dem_request(alle):
 
 
 @pytest.mark.parametrize("name", REMOTE_TOOL_NAMES)
+@pytest.mark.usefixtures("protein_cache")
 def test_kein_werkzeug_schreibt_eine_datei(alle, name, tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
@@ -452,6 +468,7 @@ def netz_gesperrt(monkeypatch):
 
 
 @pytest.mark.parametrize("name", REMOTE_TOOL_NAMES)
+@pytest.mark.usefixtures("protein_cache")
 def test_getippte_struktur_loest_keine_netzanfrage_aus(alle, name, netz_gesperrt):
     asyncio.run(alle.call_tool(name, FAELLE[name]))
     assert netz_gesperrt == []
@@ -549,7 +566,7 @@ def test_grenzen_je_aufruf(alle, name, args, meldung):
         asyncio.run(alle.call_tool(name, args))
 
 
-def test_protein_wird_abgelehnt_statt_von_strukturdatenbanken_geholt(alle, monkeypatch):
+def test_protein_wird_abgelehnt_statt_von_strukturdatenbanken_geholt(monkeypatch):
     from chempane.resolver import NameResolutionError
 
     def protein(name):
@@ -557,7 +574,7 @@ def test_protein_wird_abgelehnt_statt_von_strukturdatenbanken_geholt(alle, monke
 
     monkeypatch.setattr(remote, "resolve", protein)
     with pytest.raises(ToolError, match="protein or antibody. This server draws small molecules only"):
-        asyncio.run(alle.call_tool("generate_3d", {"name_or_smiles": "hemoglobin"}))
+        asyncio.run(create_remote_server(("generate_3d",)).call_tool("generate_3d", {"name_or_smiles": "hemoglobin"}))
 
 
 def test_3d_einbettung_hat_einen_zeitdeckel(alle, monkeypatch):
@@ -1064,7 +1081,9 @@ def test_hosted_sn2_names_starter_partner(alle):
 
 
 ZAEUNE = {
-    "generate_molecule": {"compare_molecules"},
+    "generate_molecule": {"compare_molecules", PROTEIN},
+    "generate_3d": {PROTEIN},
+    PROTEIN: {"generate_molecule", "generate_3d"},
     "generate_reaction": {"compare_molecules", "generate_mechanism"},
     "generate_energy_profile": {"generate_mechanism"},
     "compare_molecules": {"generate_molecule", "generate_reaction"},
@@ -1289,3 +1308,10 @@ def test_sn2_starter_uses_two_standalone_structures(fly_liste):
     assert "concerted" in text
     result = asyncio.run(server.call_tool("generate_mechanism", {"reaction_type": "sn2", "substrates": substrates}))
     assert len(result.structured_content["steps"]) == 3
+
+def test_protein_disclosure():
+    page = _datenschutzseite(REMOTE_TOOL_NAMES)
+    for service in ("UniProt", "PDBe", "RCSB", "AlphaFold DB"):
+        assert service in page
+    assert "two structures are cached" in page
+    assert "AlphaFold DB" not in _datenschutzseite(VORHER)

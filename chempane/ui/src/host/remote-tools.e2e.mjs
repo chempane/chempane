@@ -32,6 +32,7 @@ const SWITCH = MODE === "all" ? "all" : EXPECTED.join(",");
 // Je Werkzeug ein Aufruf; `ready` ist der Selektor, an dem das Panel als gerendert gilt.
 const CASES = [
   { name: "generate_molecule", args: { name_or_smiles: "CC(=O)Oc1ccccc1C(=O)O", label: "Aspirin" }, ready: ".structure-canvas svg" },
+  { name: "generate_protein_or_antibody", args: { name: "insulin" }, ready: "svg[data-backbone]" },
   { name: "compare_molecules", args: { structures: ["CCO", "CCN"] }, ready: ".plot-svg svg" },
   { name: "generate_mechanism", args: { reaction_type: "sn2", substrates: ["CCBr", "[OH-]"] }, ready: ".mech-tile-svg svg" },
   { name: "generate_3d", args: { name_or_smiles: "Cn1c(=O)c2c(ncn2C)n(C)c1=O", label: "Caffeine" }, ready: ".m3d-stage svg" },

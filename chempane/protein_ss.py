@@ -59,8 +59,10 @@ def assign(n: np.ndarray, ca: np.ndarray, c: np.ndarray, o: np.ndarray,
     pairs_a, pairs_d = [], []
     valid_ca = ~np.isnan(ca).any(axis=1)
     idx = np.arange(count)
-    for start in range(0, count, 512):
-        block = slice(start, min(count, start + 512))
+    # Kleinere Distanzmatrizen begrenzen die Speicherspitze bei langen Ketten.
+    block_size = 64
+    for start in range(0, count, block_size):
+        block = slice(start, min(count, start + block_size))
         d = np.linalg.norm(ca[block, None, :] - ca[None, :, :], axis=2)
         a_idx, d_idx = np.nonzero(d < _CA_PAIR)
         a_idx = a_idx + start

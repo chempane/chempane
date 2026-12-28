@@ -142,6 +142,10 @@ export default function ProteinView({ data }) {
 
   // Engine starten — einmal je Datensatz; Fehlschlag = SVG-Spur bleibt.
   useEffect(() => {
+    if (data.remote) {
+      setEngine("trace");
+      return undefined;
+    }
     let alive = true;
     let made = null;
     setEngine("loading");
@@ -174,7 +178,7 @@ export default function ProteinView({ data }) {
     };
     // Farbe/Darstellung folgen per eigenem Effekt, ohne Neuaufbau
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [segs, protein.ligands]);
+  }, [segs, protein.ligands, data.remote]);
 
   // Einblend-Drehung erst nach dem Umschalten auf „ready“: dann stehen Leisten
   // und Hinweis, und die Ruhelage passt zur endgültigen Fläche
@@ -301,7 +305,8 @@ export default function ProteinView({ data }) {
       </div>
       <ContinueRow actions={proteinFollowUps(data)} flush={flush} />
       <PanelFoot files={fileEntries(data.files)}>
-        <ExportPngButton size="sm" filename={`${data.name || "protein"}-cartoon`}
+        <ExportPngButton size="sm" allowServerSave={!data.remote}
+          filename={`${data.name || "protein"}-${data.remote ? "trace" : "cartoon"}`}
           getSvg={exportSource}
           background={() => panelBackground(viewer.current)} />
       </PanelFoot>

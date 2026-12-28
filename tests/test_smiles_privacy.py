@@ -517,6 +517,7 @@ _TEXT = "Probe batch-7"
 
 # Name → Liste von Argumenten, die keine Netzanfrage auslösen dürfen (Struktur getippt oder nur Zahlen/Texte).
 GEHOSTET_OHNE_NETZ = {
+    "generate_protein_or_antibody": [{"name": AMID}],
     "compare_molecules": [{"structures": ["CCO", "CCN"], "labels": ["A", "B"], "title": _TEXT}],
     "generate_mechanism": [{"reaction_type": "sn2", "substrates": ["CCBr", "[OH-]"]}],
     "generate_molecule": [{"name_or_smiles": BROMID, "label": _TEXT}, {"name_or_smiles": _inchi(AMID)},
@@ -552,6 +553,7 @@ GEHOSTET_OHNE_NETZ = {
 }
 # Werkzeuge, die einen Namen über resolve() auflösen: Name → Argumente.
 GEHOSTET_NAME = {
+    "generate_protein_or_antibody": {"name": "aquaporin"},
     "compare_molecules": {"structures": ["Koffein", "CCN"]},
     "generate_mechanism": {"reaction_type": "sn2", "substrates": ["Koffein", "[OH-]"]},
     "generate_molecule": {"name_or_smiles": "Koffein"},
@@ -590,6 +592,12 @@ def _gehostete_namen():
 @pytest.mark.parametrize("name", _gehostete_namen())
 def test_gehostet_struktur_zahlen_und_texte_gehen_nirgendwohin(abfang, gehostet, name):
     for args in GEHOSTET_OHNE_NETZ[name]:
+        if name == "generate_protein_or_antibody":
+            from mcp.server.mcpserver.exceptions import ToolError
+
+            with pytest.raises(ToolError, match="protein name"):
+                _gehostet_rufen(gehostet, name, args)
+            continue
         result = _gehostet_rufen(gehostet, name, args)
         assert not result.is_error, (name, args, result.content[0].text[:200])
     assert not abfang.lecks(), "\n".join(abfang.lecks())
@@ -614,6 +622,8 @@ def test_gehostet_ein_name_geht_nur_an_die_genannten_empfaenger(abfang, gehostet
     assert abfang.aufrufe, "Gar nicht gefragt: der Test prüft dann nichts."
     hosts = {urlparse(u).hostname for _, u, _ in abfang.aufrufe}
     assert hosts <= _EMPFAENGER, hosts - _EMPFAENGER
+    if name == "generate_protein_or_antibody":
+        assert hosts == {"rest.uniprot.org"}
 
 
 def test_gehostet_name_tools_sind_genau_die_offenen():
@@ -630,6 +640,7 @@ def test_gehostet_name_tools_sind_genau_die_offenen():
 # Gemischte Schreibweisen, die lokal schon einmal hinausgingen (E8, E12): Struktur mit Etikett, Genkürzel
 # oder Proteinwort davor, Reaktions-SMILES. Ein Fehler ist erlaubt, hinausgehen darf die Struktur nicht.
 GEHOSTET_GEMISCHT = {
+    "generate_protein_or_antibody": ["LipA " + AMID, "CCO", "batch7_c1ccccc1CCN", _inchi(AMID)],
     "compare_molecules": ["CCO batch-7", "batch7_c1ccccc1CCN"],
     "generate_mechanism": ["CCBr batch-7", "CCCCNCCCl ELN-4711"],
     "generate_molecule": [BROMID + " batch-7", "(S)-" + BROMID, "batch-7 " + BROMID, "RecA " + BROMID,
@@ -641,6 +652,8 @@ GEHOSTET_GEMISCHT = {
 
 
 def _gemischt_args(name: str, text: str) -> dict:
+    if name == "generate_protein_or_antibody":
+        return {"name": text}
     if name == "compare_molecules":
         return {"structures": ["CCN", text]}
     if name == "generate_mechanism":
