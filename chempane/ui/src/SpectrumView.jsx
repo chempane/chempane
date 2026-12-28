@@ -18,11 +18,15 @@ import { canUseTool } from "./utils/remoteTools.js";
 export default function SpectrumView({ data }) {
   const [reading, setReading] = useState(null); // { data, text, release }
   const [noted, setNoted] = useState({ data: null, text: "" });
-  const mark = useCallback((text, release) => setReading(text ? { data, text, release } : null), [data]);
+  // PlotFigure löst den Punkt auch selbst (erneuter Klick, Escape auf der Kurve); die Beschriftung galt ihm und geht mit.
+  const mark = useCallback((text, release) => {
+    setReading(text ? { data, text, release } : null);
+    if (!text) setNoted({ data: null, text: "" });
+  }, [data]);
   const held = reading?.data === data ? reading : null;
   const point = held?.text || "";
   const note = point && noted.data === data ? noted.text : "";
-  const clear = () => { setNoted({ data: null, text: "" }); held?.release(); };
+  const clear = () => held?.release();
   useEscape(Boolean(point), clear);
   const { flush } = useModelContextReport(genericContext("spectrum", data)
     + (point ? `\nSelected reading: ${point}${cleanNote(note) ? `, labelled "${cleanNote(note)}" by the user` : ""}` : ""), data.name || "spectrum");

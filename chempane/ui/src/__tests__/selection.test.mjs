@@ -282,6 +282,31 @@ test("Spektrum: Klick hält Wert mit Einheit fest, Satz und Kontext tragen ihn, 
   p.unmount();
 });
 
+test("Spektrum: jeder Weg, der den Punkt löst, löscht auch die eigene Beschriftung", async () => {
+  const ways = {
+    "erneuter Klick": (stage, at) => at(100),
+    "Escape auf der Kurve": (stage) => act(async () => { stage.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); }),
+    "Escape im Panel": (stage, at, p) => p.escape(),
+    Clear: (stage, at, p) => click(buttonByText(p.container, "Clear")),
+  };
+  for (const [way, release] of Object.entries(ways)) {
+    const p = mount(SpectrumView, SPECTRUM);
+    const stage = p.container.querySelector(".plot-svg");
+    const at = (x) => act(async () => { stage.dispatchEvent(new window.MouseEvent("click", { bubbles: true, clientX: x, clientY: 50 })); });
+    await at(100);
+    await p.label("O–H");
+    await release(stage, at, p);
+    assert.match(p.status(), /Click the curve/, `${way}: gelöst`);
+    await at(200);
+    assert.match(p.status(), /^2000 cm⁻¹/);
+    assert.equal(p.container.querySelector("input.selection-note").value, "", `${way}: Feld`);
+    assert.equal(Boolean(p.container.querySelector(".plot-note-label")), false, `${way}: Bild`);
+    assert.doesNotMatch(await p.ask(), /O–H/, `${way}: Satz`);
+    assert.doesNotMatch(await p.context(), /O–H/, `${way}: Kontext`);
+    p.unmount();
+  }
+});
+
 test("Spektrum und DC: ein neuer Datensatz im selben Panel beginnt ohne Auswahl", async () => {
   const s = mount(SpectrumView, SPECTRUM);
   await act(async () => { s.container.querySelector(".plot-svg").dispatchEvent(new window.MouseEvent("click", { bubbles: true, clientX: 100, clientY: 50 })); });
