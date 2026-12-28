@@ -6,8 +6,11 @@
 //
 // Der Host behält nur das letzte Update, also trägt jeder Text den vollen Zustand.
 import { groupInfo } from "./groupInfo.js";
+import { cleanNote } from "./selection.js";
 import { concertedKind } from "./mechanismFamilies.js";
 import { chainIds, elements, shownSpans, spanText } from "../protein/residues.js";
+import { selectionLine } from "../protein/selection.js";
+import { describeAtom, elementName } from "./atomInfo.js";
 
 export const MAX_CONTEXT = 3800;
 
@@ -17,14 +20,7 @@ function clip(text) {
   return text.length <= MAX_CONTEXT ? text : `${text.slice(0, MAX_CONTEXT - 1)}…`;
 }
 
-const ELEMENTS = {
-  C: "carbon", H: "hydrogen", N: "nitrogen", O: "oxygen", S: "sulfur", P: "phosphorus",
-  F: "fluorine", Cl: "chlorine", Br: "bromine", I: "iodine", B: "boron", Si: "silicon",
-};
-
-export function elementName(el) {
-  return ELEMENTS[el] || el || "unknown";
-}
+export { elementName };
 
 const DRAWINGS = {
   skeletal: "2D skeletal formula",
@@ -70,7 +66,14 @@ function stereoLine(warnings) {
   return parts.length ? `Stereochemistry: ${parts.join(", ")} (the input leaves the configuration open)` : "";
 }
 
-function pinnedLine(pinned, groups, highlight) {
+/** Die Skelettformel als { atoms, svg, smiles } für utils/atomInfo.js. */
+export const drawnOf = (data) => ({ atoms: data.atoms, svg: data.svg, smiles: data.smiles ?? data.properties?.smiles });
+
+/** Ein Atom samt Nachbarn, soweit die Zeichnung sie hergibt. */
+const atomText = (pinned, data) => describeAtom(data.drawn ?? drawnOf(data), pinned.idx)
+  || `${elementName(pinned.el)} atom (${pinned.el}, atom index ${pinned.idx})`;
+
+function pinnedLine(pinned, groups, highlight, data = {}) {
   if (!pinned) return "";
   if (pinned.kind === "group") {
     const group = (groups || []).find((g) => g.name === pinned.name);
@@ -87,10 +90,26 @@ function pinnedLine(pinned, groups, highlight) {
       + "When the user says \"this\" or \"these\", they mean this marking.";
   }
   if (pinned.kind === "atom") {
-    return `Pinned selection: a single ${elementName(pinned.el)} atom (${pinned.el}, atom index ${pinned.idx}), `
-      + "not part of a detected functional group. When the user says \"this atom\", they mean it.";
+    const group = (groups || []).find((g) => g.atomIndices?.includes(pinned.idx));
+    const own = cleanNote(pinned.note);
+    return `Pinned selection: a single ${atomText(pinned, data)}${own ? `, labelled "${own}" by the user` : ""}, `
+      + `${group ? `part of the ${groupInfo(group.name).label} group` : "not part of a detected functional group"}. `
+      + `Atom index ${pinned.idx}; the panel counts atoms from 1, these are not IUPAC locants. When the user says \"this atom\", they mean it.`;
+  }
+  if (pinned.kind === "stereo") {
+    return `Pinned selection: ${describeStereo(data.stereoWarnings, drawnOf(data))}, configuration not specified by the input. `
+      + "When the user says \"this centre\" or \"this stereocentre\", they mean it.";
   }
   return "";
+}
+
+/** Offene Stereoelemente in Worten, mit Nachbarn: „carbon atom 2 (CH), bonded to …“. */
+export function describeStereo(warnings, drawn) {
+  const el = new Map((drawn?.atoms || []).map((a) => [a.idx, a.el]));
+  const parts = (warnings || []).filter((w) => w.atoms?.length).map((w) => (w.kind === "double_bond"
+    ? `the double bond between ${w.atoms.slice(0, 2).map((i) => `${el.get(i) || "?"}${i + 1}`).join(" and ")}`
+    : `the stereocentre at ${describeAtom(drawn, w.atoms[0]) || `atom ${w.atoms[0] + 1}`}`));
+  return parts.slice(0, 12).join("; ") + (parts.length > 12 ? `; and ${parts.length - 12} more` : "");
 }
 
 // --- Lernmodus ------------------------------------------------------------------
@@ -170,9 +189,12 @@ export function moleculeContext(data, state = {}) {
   const groups = data.functionalGroups || [];
   for (const line of [groupsLine(groups), stereoLine(data.stereoWarnings)]) if (line) lines.push(line);
   if (state.view !== "study") {
-    const pin = pinnedLine(state.pinned, groups, data.highlight);
+    const pin = pinnedLine(state.pinned, groups, data.highlight, { ...data, drawn: state.drawn });
     if (pin) lines.push(pin);
     lines.push(...hybridizationLines(data, state.hybridization));
+  } else if (state.pinned?.kind === "atom") {
+    // Ohne die Gruppe zu nennen: Sie kann noch verdeckt sein
+    lines.push(`The user marked the ${atomText(state.pinned, { ...data, drawn: state.drawn })}. When they say "this atom", they mean it.`);
   }
   return clip(lines.join("\n"));
 }
@@ -337,7 +359,9 @@ export function proteinContext(data, { segs = [], colour, style, highlight, sche
   const lines = [genericContext("protein", data)];
   if (scheme) lines.push("The user has the antibody domain scheme open, not the 3D structure. Residue numbers belong to the Structure tab behind it.");
   else if (colour) lines.push(`Shown as ${style === "trace" ? "trace" : "cartoon"}, coloured by ${colour}.`);
-  if (highlight && !scheme) {
+  if (highlight?.parts && !scheme) {
+    lines.push(`Selected by the user: ${selectionLine(highlight.parts, highlight.note)}. When the user says "this part", they mean this selection.`);
+  } else if (highlight && !scheme) {
     lines.push(`Highlighted: ${highlight.label ? `"${highlight.label}", ` : ""}chain ${highlight.chain} ${spanText(highlight.shown, 24)}. `
       + "When the user says \"this part\", they mean this section.");
   }

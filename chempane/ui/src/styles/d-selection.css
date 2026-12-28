@@ -1,0 +1,38 @@
+/* W22: der gemeinsame Auswahl-Baustein (components/Selection.jsx). Knöpfe = .chip, .btn aus frame.css.
+   Nur Tokens; die Farbe der Auswahl kommt als --group-color von der Ansicht. */
+.select-panel { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+/* Hinter dem Domänenschema nur unsichtbar: Die Bühne soll beim Reiterwechsel ihre Höhe behalten. */
+.select-panel[data-behind] { visibility: hidden; }
+.select-axes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-right: var(--space-1); }
+@media (max-width: 619px) { .select-axes { flex: 1 0 100%; margin: 0; } }
+.select-axes .seg { flex-wrap: wrap; }
+.select-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.select-chip { height: 28px; min-height: 28px; padding: 0 10px; gap: 6px; font-variant-numeric: tabular-nums; }
+.select-chip:not([aria-pressed="true"]) > .chip-dot { display: none; }
+.select-chip:disabled { color: var(--text-2); cursor: default; }
+.select-detail { color: var(--text-2); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-regular); }
+.select-more { height: 28px; min-height: 28px; padding: 0 var(--space-2); }
+.selection-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-2); min-height: 32px; padding: 0 var(--space-1); border-radius: var(--radius-m); font-size: var(--text-body); line-height: var(--lh-body); }
+.selection-status.is-active { padding-left: var(--space-3); background: color-mix(in srgb, var(--group-color, var(--accent)) 10%, var(--bg)); }
+.selection-text { display: inline-flex; align-items: center; gap: var(--space-2); flex: 1 1 0; min-width: min(200px, 100%); padding: 4px 0; font-variant-numeric: tabular-nums; }
+.selection-text > .group-dot { background: var(--group-color, var(--accent)); }
+.selection-hint { font-size: var(--text-meta); line-height: var(--lh-meta); color: var(--text-2); }
+.selection-actions { display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; margin-left: auto; gap: 2px; }
+.selection-note { flex: 0 1 150px; min-width: 90px; width: 150px; height: 26px; margin-right: var(--space-1); padding: 0 var(--space-2); border: var(--line-w) solid var(--line); border-radius: var(--radius-s); background: var(--surface-0); color: var(--text); font: inherit; font-size: var(--text-meta); }
+.selection-note::placeholder { color: var(--text-2); opacity: 1; }
+.selection-actions .btn { height: 28px; min-height: 28px; padding: 0 var(--space-2); }
+.selection-pins[aria-pressed="true"] { color: var(--text); background: color-mix(in srgb, var(--group-color, var(--accent)) 14%, transparent); }
+/* Finger brauchen größere Ziele als die Maus. */
+@media (pointer: coarse) {
+  .select-chip, .select-more, .selection-actions .btn, .selection-note { height: 40px; min-height: 40px; }
+  .selection-note { font-size: 16px; } /* darunter zoomt iOS beim Antippen */
+}
+/* Molekül: Nummer oder eigene Beschriftung am markierten Atom, über dem Schein */
+.atom-labels { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.atom-labels text { fill: var(--accent); stroke: var(--bg); stroke-width: 4; stroke-linejoin: round; paint-order: stroke; font-size: 13px; font-weight: 600; }
+.group-section-row > .selection-status { flex: 1 1 min(420px, 100%); }
+/* DC: die Rf-Zeile trägt die Flecken als Knöpfe */
+.panel-facts.tlc-rf dd { margin-top: 2px; }
+.tlc-svg[data-pickable] { cursor: pointer; }
+/* Spektrum schmal: Die Schrift im SVG schrumpft mit, der Wert steht dann nur in der Statuszeile */
+@media (max-width: 619px) { .plot-panel:has(> .spectrum-reading.is-active) .plot-readout { display: none; } }

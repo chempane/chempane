@@ -319,15 +319,15 @@ test("E19: Panel ohne feste Höhe, eine Bildfläche für Cartoon, Spur und Schem
 });
 
 // Etappe 5 (16.11.2026): im Chat eine feste Höhe statt eines Quadrats bis 720 px. Umbau C
-// (17.11.2026, Spezifikation §5.12): Struktur zählt als 3D — 520 px statt 280, volle Breite.
-test("Umbau C: das Protein-Stylesheet gibt der Proteinfläche im Chat volle Breite und 520 px Höhe", async () => {
+// (17.11.2026, Spezifikation §5.12): Struktur zählt als 3D — 440 px (bis W22 520), volle Breite.
+test("das Protein-Stylesheet gibt der Proteinfläche im Chat volle Breite und 440 px Höhe (W22)", async () => {
   const { readFileSync } = await import("node:fs");
   // A0 (17.11.2026): die Protein-Regeln stehen in styles/c-protein-3d-anki.css.
   const css = readFileSync(new URL("../styles/c-protein-3d-anki.css", import.meta.url), "utf8");
   const rule = /\.protein-stage \{([^}]*)\}/.exec(css);
   assert.ok(rule, ".protein-stage fehlt");
   assert.ok(!rule[1].includes("aspect-ratio"), ".protein-stage: kein Quadrat mehr");
-  for (const decl of ["width: 100%", "height: 520px", "position: relative"]) {
+  for (const decl of ["width: 100%", "height: 440px", "position: relative"]) {
     assert.ok(rule[1].includes(decl), `.protein-stage: ${decl}`);
   }
   assert.ok(!/\d+vh/.test(rule[1]), "keine vh-Höhe — die Größenmeldung misst max-content");

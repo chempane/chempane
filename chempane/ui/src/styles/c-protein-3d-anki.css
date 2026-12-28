@@ -15,9 +15,10 @@
 :root[data-host-height] .panel[data-fill].m3d-panel > .stage-3d.m3d-stage { max-height: 100cqw; }
 
 /* --- Protein und Antikörper (§5.12) -----------------------------------------------------------
-   Struktur zählt als 3D: im Chat volle Breite × 520, Schema dieselbe Fläche (kein Sprung beim
+   Struktur zählt als 3D: im Chat volle Breite × 440 (bis W22 520; Bild und Auswahl-Knöpfe sollen
+   zusammen auf einen Bildschirm passen), Schema dieselbe Fläche (kein Sprung beim
    Reiterwechsel). In Fill nimmt die Bühne den Rest (frame.css), nie unter 240 px. */
-.protein-stage { position: relative; display: flex; width: 100%; height: 520px; min-height: 0; flex-shrink: 0; }
+.protein-stage { position: relative; display: flex; width: 100%; height: 440px; min-height: 0; flex-shrink: 0; }
 :root[data-host-height] .panel[data-fill].protein-panel > .stage.protein-stage { min-height: 240px; }
 /* Cartoon (Mol*-Canvas) und Schema liegen über der SVG-Spur in derselben Fläche. */
 .protein-cartoon-host { position: absolute; inset: 0; visibility: hidden; }

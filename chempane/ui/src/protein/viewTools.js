@@ -10,6 +10,7 @@
 //   Panel-Zustand (ModelContext.attach) und nur ersatzweise ins Ergebnis.
 import { AXES, about, angles, times } from "./camera.js";
 import { chainIds, select, shownSpans, spanText } from "./residues.js";
+import { selectionLine } from "./selection.js";
 
 export const HIGHLIGHT_COLOR = "#c2188f";
 export const MODE_NAMES = { ss: "secondary structure", chain: "chain", rainbow: "rainbow N to C", plddt: "confidence" };
@@ -124,7 +125,9 @@ export function describeView({ style, mode, highlight, pane }, camera, about_ = 
   const turned = yaw || pitch || roll ? `turned yaw ${yaw}°, pitch ${pitch}°, roll ${roll}° from the starting view` : "starting angle";
   return [
     `View: ${style === "trace" ? "trace" : "cartoon"}, coloured by ${MODE_NAMES[mode]}, ${turned}, zoom ${camera.zoom.toFixed(1)}×`
-      + (highlight ? `, highlighted ${highlight.label ? `"${highlight.label}" ` : ""}(chain ${highlight.chain} ${spanText(highlight.shown, 24)})` : ", no highlight") + ".",
+      + (!highlight ? ", no highlight"
+        : highlight.parts ? `, selected by the user: ${selectionLine(highlight.parts, highlight.note)}`
+          : `, highlighted ${highlight.label ? `"${highlight.label}" ` : ""}(chain ${highlight.chain} ${spanText(highlight.shown, 24)})`) + ".",
     pane === "scheme" && "The user has the domain scheme open instead of this 3D view.",
     about_.structure,
     about_.build && `Panel build: ${about_.build}.`,
@@ -287,4 +290,25 @@ export function placeLabel(points, project, w, h, length) {
   const x = half * 2 >= w ? w / 2 : Math.min(w - half, Math.max(half, (Math.max(0, x0) + Math.min(w, x1)) / 2));
   const above = y0 - 12, below = y1 + LABEL_SIZE + 10;
   return { x, y: above >= LABEL_SIZE + 4 ? above : below <= h - 6 ? below : LABEL_SIZE + 4 };
+}
+
+/**
+ * Plätze für mehrere Beschriftungen [{ text, points }]: jede wie bei placeLabel, bei Überlappung zeilenweise
+ * nach unten oder oben gerückt. Findet sich kein Platz, bleibt sie weg: lieber keine als eine unlesbare.
+ */
+export function placeLabels(marks, project, w, h) {
+  const taken = [], line = LABEL_SIZE + 4;
+  return marks.map(({ text: name, points }) => {
+    const at = placeLabel(points, project, w, h, name.length);
+    if (!at) return null;
+    const half = (name.length * LABEL_SIZE * 0.58) / 2 + 3;
+    for (const step of [0, 1, -1, 2, -2]) {
+      const y = at.y + step * line;
+      if (y < line || y > h - 6) continue;
+      if (taken.some((o) => Math.abs(o.x - at.x) < o.half + half && Math.abs(o.y - y) < line)) continue;
+      taken.push({ x: at.x, y, half });
+      return { x: at.x, y };
+    }
+    return null;
+  });
 }

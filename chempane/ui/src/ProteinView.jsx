@@ -8,6 +8,8 @@ import IgGScheme, { SCHEME_LEGEND } from "./components/IgGScheme";
 import { fileEntries } from "./components/PanelFooter";
 import { Button, Hint, Panel, PanelFoot, PanelHead, Stage, StageBar } from "./components/Panel";
 import ContinueRow from "./components/ContinueRow";
+import { SelectChips, SelectionStatus, useEscape } from "./components/Selection";
+import { toggled } from "./utils/selection.js";
 import { useAppBridge } from "./AppContext";
 import { useModelContextReport } from "./ModelContext";
 import { proteinFollowUps } from "./utils/followUps.js";
@@ -16,8 +18,9 @@ import { panelBackground, serializeLiveSvg } from "./utils/serializeSvg";
 import { loadEngine } from "./protein/loadEngine";
 import { create as createRibbon } from "./protein/ribbonEngine";
 import { layout, ligandMmcif, proteinMmcif, decodeLigands } from "./protein/proteinData";
-import { HIGHLIGHT_COLOR, LABEL_SIZE, labelColor, MODE_NAMES, offerViewTools, placeLabel, prepareViewTools, runViewTool } from "./protein/viewTools";
-import { chainIds, spanText } from "./protein/residues";
+import { HIGHLIGHT_COLOR, LABEL_SIZE, labelColor, MODE_NAMES, offerViewTools, placeLabels, prepareViewTools, runViewTool } from "./protein/viewTools";
+import { chainIds, sections, spanText } from "./protein/residues";
+import { claudeStatus, marksOf, partSpan, selectionStatus, shortName, userHighlight } from "./protein/selection";
 import { ELEMENT_COLOR, PLDDT_COLOR, PLDDT_NAME, SS_COLOR, SS_NAME, rainbow, residueColorer } from "./protein/colors";
 
 // Chat-Einstieg für Proteine (E8, Cartoon seit E13): generate_molecule und
@@ -30,13 +33,17 @@ import { ELEMENT_COLOR, PLDDT_COLOR, PLDDT_NAME, SS_COLOR, SS_NAME, rainbow, res
 // Konfidenz (nur AlphaFold); Darstellung Cartoon / Spur; Ansicht zurücksetzen.
 //
 // Umbau C (17.11.2026, Spezifikation §5.12): Hauptreiter Structure/Scheme im Kopf, die Achsen
-// als Unterreiter und „Reset“ als ruhiger Knopf in der StageBar, Bühne volle Breite × 520 (Chat)
+// als Unterreiter und „Reset“ als ruhiger Knopf in der StageBar, Bühne volle Breite × 440 (Chat; bis W22 520)
 // in Struktur und Schema gleich, darunter Legende als Zeile und genau eine Hint-Zeile
 // (Bildunterschrift des Schemas, Herkunft). Maße und Farben der Flächen: styles/c-protein-3d-anki.css.
 //
 // W21 (28.12.2026): Claude sieht und steuert die gehostete Bänderansicht über Panel-Werkzeuge
 // (protein/viewTools.js). Lokal (Mol*) gibt es sie nicht: Claude ruft Werkzeuge nur bei entfernten Konnektoren.
 // Jede Änderung legt die Ansicht davor auf einen Stapel, „Previous view“ nimmt sie Schritt für Schritt zurück.
+//
+// W22 (28.12.2026): Stränge und Helices als Knöpfe unter dem Bild. Auswahl des Nutzers und Hervorhebung durch
+// Claude teilen sich einen Platz (`marked`): Es gilt immer genau eine, und Bild, Statuszeile, Kontext und Satz
+// lesen dieselbe. Ersetzt der Nutzer Claudes Hervorhebung, holt „Previous view“ sie zurück.
 
 const MODES = [
   ["ss", "Secondary"],
@@ -133,6 +140,8 @@ function sceneColors(segs, mode, highlight = null, paper = "#ffffff") {
   return colors;
 }
 
+const KINDS = [["E", "Strands"], ["H", "Helices"]];
+
 const highlightText = (h) => `${h.label ? `${h.label}: ` : ""}${h.chain} ${spanText(h.shown, 6)}`;
 const xml = (t) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -146,7 +155,11 @@ export default function ProteinView({ data }) {
   const [style, setStyle] = useState("cartoon");
   const [engine, setEngine] = useState("loading"); // loading | ready | failed
   const [resetKey, setResetKey] = useState(0);
-  const [marked, setMarked] = useState(null); // { segs, chain, label, keys, points, shown }
+  // Claude: { segs, chain, label, keys, points, shown } · Nutzer: { segs, by: "user", parts, keys, points }
+  const [marked, setMarked] = useState(null);
+  const [kind, setKind] = useState("E"); // Knöpfe für Stränge oder Helices …
+  const [chain, setChain] = useState(null); // … dieser Kette (null = die erste)
+  const [pinLabels, setPinLabels] = useState(true);
   const [history, setHistory] = useState([]); // Ansichten vor Claudes Änderungen, die letzte zuletzt
   const [paper, setPaper] = useState("#ffffff");
   // Antikörper: Struktur | Schema; allgemeiner Fall öffnet auf dem Schema
@@ -158,8 +171,15 @@ export default function ProteinView({ data }) {
   const segs = useMemo(() => layout(protein), [protein]);
   const ligands = useMemo(() => ligandLegend(protein.ligands), [protein.ligands]);
   const ready = engine === "ready";
-  // Hervorhebung und Stapel gelten nur für das Protein, zu dem sie gehören, und nur in 3D
-  const highlight = ready && marked?.segs === segs ? marked : null;
+  // Hervorhebung und Stapel gelten nur für das Protein, zu dem sie gehören; der Stapel nur in 3D (Kamera)
+  const highlight = marked?.segs === segs ? marked : null;
+  const byChain = useMemo(() => new Map(chainIds(segs).map((id) => [id, sections(segs, id)]).filter(([, list]) => list.length)), [segs]);
+  const listed = byChain.get(chain) ? chain : [...byChain.keys()][0];
+  const kinds = KINDS.filter(([k]) => (byChain.get(listed) || []).some((p) => p.kind === k));
+  const shownKind = kinds.some(([k]) => k === kind) ? kind : kinds[0]?.[0];
+  const choices = (byChain.get(listed) || []).filter((p) => p.kind === shownKind);
+  const parts = highlight?.parts || [];
+  const marks = useMemo(() => marksOf(highlight, pinLabels), [highlight, pinLabels]);
   const steps = ready ? history.filter((h) => h.segs === segs) : [];
   const { flush, attach, dropPicture } = useModelContextReport(
     // Ohne laufende 3D-Ansicht steht die SVG-Spur da, gleich welche Darstellung gewählt ist
@@ -274,26 +294,49 @@ export default function ProteinView({ data }) {
 
   // --- Claudes Werkzeuge (W21) ---------------------------------------------------------------
   // Der Zeichner lebt länger als ein Rendern: Er und die Werkzeuge lesen den Stand immer über `live`.
-  const label = useRef(null);
+  const labels = useRef(null);
   const live = useRef({});
-  live.current = { mode, style, pane, highlight, segs, dropPicture, modes: modes.map(([key]) => key) };
+  live.current = { mode, style, pane, highlight, marks, segs, dropPicture, modes: modes.map(([key]) => key) };
+  const lastProject = useRef(null);
 
-  // Nach jedem Bild: Beschriftung an den Abschnitt rücken, ohne React
+  // Nach jedem Bild: Beschriftungen an ihre Abschnitte rücken, ohne React
   function followLabel(project, w, h) {
-    const el = label.current, mark = live.current.highlight;
-    if (!el || !mark?.label) return;
-    const at = placeLabel(mark.points, project, w, h, mark.label.length);
-    el.setAttribute("visibility", at ? "visible" : "hidden");
-    if (at) {
-      el.setAttribute("x", at.x.toFixed(1));
-      el.setAttribute("y", at.y.toFixed(1));
-    }
+    lastProject.current = [project, w, h];
+    const els = labels.current?.children;
+    if (!els?.length) return;
+    placeLabels(live.current.marks, project, w, h).forEach((at, i) => {
+      els[i]?.setAttribute("visibility", at ? "visible" : "hidden");
+      if (!at || !els[i]) return;
+      els[i].setAttribute("x", at.x.toFixed(1));
+      els[i].setAttribute("y", at.y.toFixed(1));
+    });
   }
-  const labelSpot = () => {
-    const el = label.current;
-    if (!live.current.highlight?.label || !el || el.getAttribute("visibility") !== "visible") return null;
-    return { x: Number(el.getAttribute("x")), y: Number(el.getAttribute("y")), text: live.current.highlight.label };
+  // „Pin labels“ ändert keine Farbe, also zeichnet der Zeichner nicht neu: mit der letzten Projektion nachrücken
+  useEffect(() => { if (ready && lastProject.current) followLabel(...lastProject.current); });
+  const labelSpots = () => [...(labels.current?.children || [])]
+    .filter((el) => el.getAttribute("visibility") === "visible")
+    .map((el) => ({ x: Number(el.getAttribute("x")), y: Number(el.getAttribute("y")), text: el.textContent }));
+
+  // --- Auswahl des Nutzers (W22) ---------------------------------------------------------------
+  const ownLabel = highlight?.note || "";
+  function choose(next) {
+    // Claudes Hervorhebung ginge sonst verloren; nur sie, Kamera und Farben hat der Nutzer nicht angefasst
+    if (highlight && !highlight.parts && ready) setHistory([...steps, { segs, highlight }].slice(-HISTORY_MAX));
+    dropPicture();
+    setMarked(userHighlight(segs, next, ownLabel));
+  }
+  const setNote = (text) => {
+    dropPicture();
+    setMarked(userHighlight(segs, parts, text));
   };
+  const chosen = parts.map((p) => p.id);
+  const pickIds = (ids) => {
+    const all = new Map([...byChain.values()].flat().map((p) => [p.id, p]));
+    choose(ids.map((id) => all.get(id)).filter(Boolean));
+  };
+  const every = choices.map((p) => p.id);
+  const hasAll = every.length > 0 && every.every((id) => chosen.includes(id));
+  useEscape(Boolean(highlight) && !onScheme, () => choose([]));
 
   function apply(next) {
     flushSync(() => {
@@ -320,23 +363,27 @@ export default function ProteinView({ data }) {
       still: () => !introWanted(),
       change(patch) {
         const { mode, style, pane, highlight } = live.current; // eslint-disable-line no-shadow
-        const before = { segs, camera: ctl.current.getView(), mode, style, pane, highlight };
+        // Die Hervorhebung nur, wenn Claude sie ändert: Eine Auswahl, die der Nutzer nach einer Drehung trifft,
+        // soll „Previous view“ nicht mit der Drehung zurücknehmen
+        const before = { segs, camera: ctl.current.getView(), mode, style, pane, ...("highlight" in patch ? { highlight } : {}) };
         // Hinter dem Schema sähe der Nutzer die Änderung nicht
         flushSync(() => setHistory((h) => [...h.filter((s) => s.segs === segs), before].slice(-HISTORY_MAX)));
         live.current.dropPicture();
         apply({ ...patch, pane: "structure" });
       },
       paint(ctx, scale) {
-        const spot = labelSpot();
-        if (!spot) return;
+        const spots = labelSpots();
+        if (!spots.length) return;
         ctx.font = `600 ${LABEL_SIZE * scale}px system-ui, sans-serif`;
         ctx.textAlign = "center";
         ctx.lineJoin = "round";
         ctx.lineWidth = 4 * scale;
         ctx.strokeStyle = cssHex(panelBackground(host.current));
         ctx.fillStyle = labelColor(ctx.strokeStyle);
-        ctx.strokeText(spot.text, spot.x * scale, spot.y * scale);
-        ctx.fillText(spot.text, spot.x * scale, spot.y * scale);
+        for (const spot of spots) {
+          ctx.strokeText(spot.text, spot.x * scale, spot.y * scale);
+          ctx.fillText(spot.text, spot.x * scale, spot.y * scale);
+        }
       },
       attach,
     };
@@ -350,7 +397,7 @@ export default function ProteinView({ data }) {
     setHistory(steps.slice(0, -1));
     dropPicture();
     apply(before);
-    ctl.current?.setView?.(before.camera, introWanted() ? 300 : 0);
+    if (before.camera) ctl.current?.setView?.(before.camera, introWanted() ? 300 : 0);
   }
 
   async function exportSource() {
@@ -359,12 +406,11 @@ export default function ProteinView({ data }) {
       const box = host.current.getBoundingClientRect();
       const w = Math.round(box.width), h = Math.round(box.height);
       const snap = await ctl.current.snapshot(3);
-      const spot = labelSpot();
       const behind = cssHex(panelBackground(host.current));
       return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`
         + `<image href="${snap.url}" width="${w}" height="${h}"/>`
-        + (spot ? `<text x="${spot.x}" y="${spot.y}" text-anchor="middle" font-family="system-ui, sans-serif" font-size="${LABEL_SIZE}" font-weight="600" `
-          + `fill="${labelColor(behind)}" stroke="${behind}" stroke-width="4" stroke-linejoin="round" paint-order="stroke">${xml(spot.text)}</text>` : "")
+        + labelSpots().map((spot) => `<text x="${spot.x}" y="${spot.y}" text-anchor="middle" font-family="system-ui, sans-serif" font-size="${LABEL_SIZE}" font-weight="600" `
+          + `fill="${labelColor(behind)}" stroke="${behind}" stroke-width="4" stroke-linejoin="round" paint-order="stroke">${xml(spot.text)}</text>`).join("")
         + "</svg>";
     }
     return serializeLiveSvg(viewer.current?.querySelector("svg[data-backbone]"));
@@ -405,22 +451,27 @@ export default function ProteinView({ data }) {
         right={onScheme && !steps.length ? null : (
           <>
             {steps.length > 0 && (
-              <Button className="protein-previous" onClick={previousView} title="Back to the view before Claude's last change">Previous view</Button>
+              <Button className="protein-previous" onClick={previousView} title="Back to the previous view">Previous view</Button>
             )}
             {!onScheme && <Button className="protein-reset" onClick={resetView} title="Back to the starting view">Reset</Button>}
           </>
         )}
       />
       <Stage ref={viewer} data-protein-viewer={engine} className="protein-stage" title={onScheme ? undefined : hint}>
-        {!ready && <BackboneCanvas key={resetKey} chains={protein.chains} colorBy={mode} {...stageSize} />}
+        {!ready && <BackboneCanvas key={resetKey} chains={protein.chains} colorBy={mode} {...stageSize}
+          colors={highlight ? sceneColors(segs, mode, highlight, paper) : null} marks={marks} labelFill={labelColor(paper)} />}
         <div ref={host} data-cartoon-host="" className="protein-cartoon-host" data-shown={ready && !onScheme ? "" : undefined} />
         {/* Hinter dem Schema nur ausgeblendet: Der Zeichner rückt die Beschriftung erst beim nächsten Bild zurecht */}
-        {highlight?.label && (
+        {ready && data.remote && marks.length > 0 && (
           <svg data-highlight-label="" aria-hidden="true" style={{ display: onScheme ? "none" : undefined, position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}>
-            <text ref={label} visibility="hidden" textAnchor="middle" fontSize={LABEL_SIZE} fontWeight="600"
-              style={{ fill: labelColor(paper), stroke: "var(--bg)", strokeWidth: 4, strokeLinejoin: "round", paintOrder: "stroke" }}>
-              {highlight.label}
-            </text>
+            <g ref={labels}>
+              {marks.map((m) => (
+                <text key={m.text} visibility="hidden" textAnchor="middle" fontSize={LABEL_SIZE} fontWeight="600"
+                  style={{ fill: labelColor(paper), stroke: "var(--bg)", strokeWidth: 4, strokeLinejoin: "round", paintOrder: "stroke" }}>
+                  {m.text}
+                </text>
+              ))}
+            </g>
           </svg>
         )}
         {onScheme && (
@@ -429,9 +480,35 @@ export default function ProteinView({ data }) {
           </div>
         )}
       </Stage>
+      {byChain.size > 0 && (
+        <div className="select-panel" data-behind={onScheme ? "" : undefined} aria-hidden={onScheme ? true : undefined}>
+          <SelectChips key={`${listed}:${shownKind}`} label={`${shownKind === "E" ? "Strands" : "Helices"} of chain ${listed}`} color={HIGHLIGHT_COLOR}
+            lead={[
+              { label: byChain.size > 1 ? "Whole protein" : "Whole chain", pressed: !highlight, onClick: () => choose([]) },
+              ...(choices.length > 1 ? [{ label: shownKind === "E" ? "All strands" : "All helices", pressed: hasAll,
+                onClick: () => pickIds(hasAll ? chosen.filter((id) => !every.includes(id)) : [...chosen.filter((id) => !every.includes(id)), ...every]) }] : []),
+            ]}
+            items={choices.map((p) => ({ id: p.id, label: shortName(p), detail: partSpan(p) }))}
+            selected={chosen} onToggle={(id) => pickIds(toggled(chosen, id))}
+            before={(kinds.length > 1 || byChain.size > 1) && (
+              <div className="select-axes">
+                {kinds.length > 1 && <Tabs label="Kind of section" size="sm" value={shownKind} onChange={setKind}
+                  tabs={kinds.map(([key, name]) => ({ key, label: name }))} />}
+                {byChain.size > 1 && <Tabs label="Chain" size="sm" value={listed} onChange={setChain}
+                  tabs={[...byChain.keys()].map((id) => ({ key: id, label: id, title: `Chain ${id}` }))} />}
+              </div>
+            )} />
+          <SelectionStatus color={HIGHLIGHT_COLOR}
+            text={highlight ? (highlight.parts ? selectionStatus(parts, byChain.size) : claudeStatus(highlight)) : ""}
+            hint={`Pick a ${shownKind === "E" ? "strand" : "helix"} to mark it in the structure`}
+            note={parts.length && (data.remote || !ready) ? { value: ownLabel, set: setNote } : undefined}
+            pins={parts.length > 1 && !ownLabel.trim() && (data.remote || !ready) ? { on: pinLabels, toggle: () => { dropPicture(); setPinLabels((on) => !on); } } : undefined}
+            onClear={() => choose([])} />
+        </div>
+      )}
       <div className="protein-extras">
         <div className="protein-legend">
-          {highlight && !onScheme && (
+          {highlight && !highlight.parts && !onScheme && (
             <span data-highlight="" className="legend-item">
               <span className="legend-swatch" style={{ background: HIGHLIGHT_COLOR }} />
               {highlightText(highlight)}
@@ -455,7 +532,7 @@ export default function ProteinView({ data }) {
         )}
         {noteText && <Hint className="protein-note" data-scheme-caption={scheme?.caption ? "" : undefined} title={noteText}>{noteText}</Hint>}
       </div>
-      <ContinueRow actions={proteinFollowUps(data)} flush={flush} />
+      <ContinueRow actions={proteinFollowUps(data, onScheme ? null : highlight)} flush={flush} />
       <PanelFoot files={fileEntries(data.files)}>
         <ExportPngButton size="sm" allowServerSave={!data.remote}
           filename={`${data.name || "protein"}-${data.remote && !ready ? "trace" : "cartoon"}`}

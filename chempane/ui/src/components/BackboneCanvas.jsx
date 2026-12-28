@@ -10,7 +10,8 @@ import { PanelState } from "./Panel";
 // Glättung: Helices auf ihre Achse, Stränge ohne Zickzack (wie das frühere
 // protein_render.smooth_trace), dann Catmull-Rom durch jeden Punkt (Muster aus
 // biasmv/pv src/geom.js, MIT). Breite nach Sekundärstruktur in Å, hinten heller.
-import { decodeChains } from "../protein/proteinData";
+import { layout } from "../protein/proteinData";
+import { LABEL_SIZE, placeLabels } from "../protein/viewTools";
 import { PLDDT_COLOR, PLDDT_NAME, SS_COLOR, SS_NAME, residueColorer } from "../protein/colors";
 
 export { PLDDT_COLOR, PLDDT_NAME, SS_COLOR, SS_NAME };
@@ -75,14 +76,16 @@ function rotate([x, y, z], sin, cos) {
   return [x1, y * cos.x - z1 * sin.x, y * sin.x + z1 * cos.x];
 }
 
-export default function BackboneCanvas({ chains = [], colorBy = "ss", width = 480, height = 330 }) {
+// `colors` (Schlüssel "Kette:label_seq_id") überstimmt die Färbung, `marks` = [{ text, points }] beschriftet:
+// die Auswahl des Nutzers (W22), damit sie auch ohne WebGL2 im Bild steht.
+export default function BackboneCanvas({ chains = [], colorBy = "ss", colors = null, marks = [], labelFill, width = 480, height = 330 }) {
   const [rot, setRot] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
   const drag = useRef(null);
 
   // Glatte Kurven einmal je Datensatz; große Proteine mit weniger Zwischenpunkten.
   const curves = useMemo(() => {
-    const segs = decodeChains(chains);
+    const segs = layout({ chains });
     const total = segs.reduce((n, s) => n + s.ss.length, 0);
     const sub = total <= 600 ? 4 : total <= 1500 ? 2 : 1;
     return segs.map((seg) => ({ ...seg, sub, pts: smooth(smoothTrace(seg.ca, seg.ss), sub) }));
@@ -105,7 +108,7 @@ export default function BackboneCanvas({ chains = [], colorBy = "ss", width = 48
   const sin = { x: Math.sin(rot.x), y: Math.sin(rot.y) };
   const cos = { x: Math.cos(rot.x), y: Math.cos(rot.y) };
   const colorOf = residueColorer(curves, colorBy);
-  const color = (cv, res) => colorOf(cv, res);
+  const color = (cv, res) => colors?.get(`${cv.chain.id}:${cv.seq0 + res}`) || colorOf(cv, res);
 
   // Ein Stück je Rest (sub Teilstrecken), nach Tiefe sortiert.
   const items = [];
@@ -135,6 +138,9 @@ export default function BackboneCanvas({ chains = [], colorBy = "ss", width = 48
   const sx = (p) => cx + p[0] * scale;
   const sy = (p) => cy - p[1] * scale;
   const depth = (z) => Math.max(0, Math.min(1, (z / maxR + 1) / 2));
+
+  const spots = marks.length
+    ? placeLabels(marks, (p) => { const q = rotate(p, sin, cos); return [sx(q), sy(q)]; }, width, height) : [];
 
   const onPointerDown = (e) => {
     drag.current = { x: e.clientX, y: e.clientY, rot };
@@ -190,6 +196,12 @@ export default function BackboneCanvas({ chains = [], colorBy = "ss", width = 48
         <text key={key} x={sx(p) + 6} y={sy(p) - 6} fontSize="12" fontWeight="600"
           style={{ fill: "var(--fg)", paintOrder: "stroke", stroke: "var(--bg)", strokeWidth: 3 }}>
           {text}
+        </text>
+      ))}
+      {spots.map((at, i) => at && (
+        <text key={`mark-${i}`} data-mark="" x={at.x.toFixed(1)} y={at.y.toFixed(1)} textAnchor="middle" fontSize={LABEL_SIZE} fontWeight="600"
+          style={{ fill: labelFill, paintOrder: "stroke", stroke: "var(--bg)", strokeWidth: 4, strokeLinejoin: "round" }}>
+          {marks[i].text}
         </text>
       ))}
     </svg>

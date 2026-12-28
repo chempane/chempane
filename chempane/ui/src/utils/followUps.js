@@ -8,6 +8,12 @@
 import { groupInfo } from "./groupInfo.js";
 import { canUseTool } from "./remoteTools.js";
 import { concertedKind } from "./mechanismFamilies.js";
+import { describeAtom, elementName } from "./atomInfo.js";
+import { describeStereo } from "./modelContext.js";
+import { fmtRf } from "./tlcSpots.js";
+import { noteSentence } from "./selection.js";
+import { spanText } from "../protein/residues.js";
+import { between, joined, namedParts } from "../protein/selection.js";
 
 // Längere Namen passen nicht in einen Knopf (320 px), der Satz trägt sie trotzdem.
 const MAX_LABEL_NAME = 24;
@@ -77,7 +83,7 @@ function mechanismAction(mech, who) {
  * Knöpfe unter einer Strukturformel. `pinned` = festgehaltene Auswahl (U4):
  * eine Gruppe bringt zwei Knöpfe vorn, die sich auf sie beziehen.
  */
-export function moleculeFollowUps({ name, smiles, groups, mechanisms, pinned, remote = false, remoteTools }) {
+export function moleculeFollowUps({ name, smiles, groups, mechanisms, pinned, remote = false, remoteTools, drawn, warnings }) {
   const who = ref({ name, smiles });
   const short = (name || "").trim();
   const quizLabel = short && short.length <= MAX_LABEL_NAME && short !== smiles
@@ -108,10 +114,48 @@ export function moleculeFollowUps({ name, smiles, groups, mechanisms, pinned, re
       ...general.slice(0, 3),
     ];
   }
+  if (pinned?.kind === "atom") {
+    const own = atomFollowUps({ name, smiles, pinned, drawn });
+    if (own.length) return [...own, ...general.slice(0, 3)];
+  }
+  if (pinned?.kind === "stereo") {
+    const own = stereoFollowUps({ name, smiles, warnings, drawn });
+    if (own.length) return [...own, ...general.slice(0, 3)];
+  }
   return [
     { id: "explain", label: "Explain the structure", text: `Explain the structure of ${who} and its functional groups.` },
     ...general,
   ];
+}
+
+// Die Nummern des Panels kennt Claude nicht sicher; deshalb trägt der Satz Nachbarn und SMILES mit.
+const withSmiles = (name, smiles) => (smiles && smiles !== name ? ` (SMILES ${smiles})` : "");
+
+/** Ein markiertes Atom. `study`: Der Satz nennt den Stoff nicht, solange sein Name verdeckt ist. */
+export function atomFollowUps({ name, smiles, pinned, drawn, study = false, nameRevealed = true }) {
+  const what = describeAtom(drawn, pinned?.idx);
+  if (!what) return [];
+  const el = elementName(drawn.atoms.find((a) => a.idx === pinned.idx).el);
+  if (study) {
+    const hidden = !nameRevealed;
+    return [{ id: "atom", label: `Give me a hint about this ${el} atom`,
+      text: `Give me a hint about one atom in ${hidden ? "the compound in the panel" : ref({ name, smiles })}${withSmiles("", smiles)}: ${what}. `
+        + `What should I look at to work out its role? ${hidden ? "Don't tell me its name or anything I still have covered" : "Don't give away anything I still have covered"}.` }];
+  }
+  return [{ id: "atom", label: `Explain this ${el} atom`,
+    text: `Explain one atom in ${ref({ name, smiles })}${withSmiles(name, smiles)}: ${what}.${noteSentence(pinned.note)} `
+      + "What is its role in the structure, and how does it shape the compound's reactivity?" }];
+}
+
+/** Die festgehaltenen offenen Stereoelemente. */
+export function stereoFollowUps({ name, smiles, warnings, drawn }) {
+  const list = (warnings || []).filter((w) => w.atoms?.length);
+  if (!list.length) return [];
+  const centre = list.some((w) => w.kind === "atom"), bond = list.some((w) => w.kind === "double_bond");
+  const label = list.length > 1 ? "Explain these open stereo elements" : centre ? "Explain this stereocentre" : "Explain this double bond";
+  return [{ id: "stereo", label,
+    text: `In ${ref({ name, smiles })}${withSmiles(name, smiles)} the configuration is left open at ${describeStereo(list, drawn)}. `
+      + `Explain how the substituents decide ${centre && bond ? "R or S and E or Z" : centre ? "R or S" : "E or Z"} here, and what differs between the isomers.` }];
 }
 
 /**
@@ -244,14 +288,42 @@ export function batchFollowUps(molecules, data = {}) {
   return actions;
 }
 
-export function spectrumFollowUps(data) {
+// Namen der Spektrenarten, auch für den Kopf des Panels
+export const SPECTRUM_NAMES = {
+  ir: "IR", nir: "NIR", raman: "Raman", uv_vis: "UV/Vis", fluorescence: "Fluorescence", ord: "ORD", cd: "CD",
+  nmr_1h: "¹H NMR", nmr_13c: "¹³C NMR", ms: "MS",
+};
+
+/** `point` = festgehaltene Ablesung samt Einheit („1740 cm⁻¹ · Transmission 12 %“). */
+export function spectrumFollowUps(data, point = "", note = "") {
+  if (point) {
+    const type = SPECTRUM_NAMES[data.spectrum_type] || data.spectrum_type || "";
+    return [{ id: "reading", label: "Explain this point",
+      text: `Explain this point in the schematic ${type ? `${type} ` : ""}spectrum${data.name ? ` of ${data.name}` : ""}: ${point}.${noteSentence(note)} `
+        + "Which structural feature gives a signal there? If the point lies between the signals, say so." },
+      ...spectrumFollowUps(data)];
+  }
   const of = data.name ? ` of ${data.name}` : "";
   const kind = data.spectrum_type ? `${data.spectrum_type} ` : "";
   return [{ id: "explain", label: "Explain this spectrum",
     text: `Explain the ${kind}spectrum${of}: which signals belong to which structural features?` }];
 }
 
-export function tlcFollowUps(data) {
+const spotText = (s) => `the spot at Rf ${fmtRf(s.rf)}${s.label ? ` ("${s.label}")` : ""} in the lane "${s.lane}"`;
+
+/** `spots` = gewählte Flecken aus tlcSpots.listSpots. */
+export function tlcFollowUps(data, spots = [], note = "") {
+  if (spots.length) {
+    const plate = `on the TLC plate${data.name ? ` "${data.name}"` : ""}${data.solvent ? ` (mobile phase ${data.solvent})` : ""}`;
+    const rest = tlcFollowUps(data);
+    if (spots.length === 1) {
+      return [{ id: "spots", label: "Explain this spot",
+        text: `Explain ${spotText(spots[0])} ${plate}: what does its Rf value say about the compound?${noteSentence(note)}` }, ...rest];
+    }
+    const delta = spots.length === 2 ? ` Their ΔRf is ${fmtRf(Math.abs(spots[0].rf - spots[1].rf))}.` : "";
+    return [{ id: "spots", label: spots.length === 2 ? "Compare these two spots" : "Compare these spots",
+      text: `Compare ${joined(spots.slice(0, 60).map(spotText))} ${plate}.${delta}${noteSentence(note, true)} What do the Rf values say about the compounds, and could any of them be the same substance?` }, ...rest];
+  }
   const lanes = (data.lanes || []).map((l) => l.name).filter(Boolean);
   const which = lanes.length ? ` with the lanes ${lanes.join(", ")}` : "";
   return [{ id: "explain", label: "Explain this TLC plate",
@@ -268,7 +340,29 @@ export function plotFollowUps(data) {
   return [{ id: "explain", label: "Explain this plot", text: `Explain the plot "${data.name}" and what it shows.` }];
 }
 
-export function proteinFollowUps(data) {
+/** Der Satz zur Auswahl: Nummern, Name, Eintrag und Kette stehen drin, denn der Kontexttext ist kein Versprechen. */
+function proteinSelection(data, highlight) {
+  const p = data.protein || {};
+  const entry = p.identifier ? `, ${p.source === "alphafold" ? "AlphaFold model" : "PDB"} ${p.identifier}` : "";
+  if (!highlight.parts) {
+    const label = highlight.label ? ` "${highlight.label}"` : "";
+    return { id: "selection", label: "Explain the marked part",
+      text: `Explain the marked part${label} of ${data.name}${entry} chain ${highlight.chain}, residues ${spanText(highlight.shown, 40)}.` };
+  }
+  const { parts } = highlight, chains = namedParts(parts), gap = between(parts);
+  const what = chains.length === 1
+    ? `${chains[0].text} of ${data.name}${entry} chain ${chains[0].chain}`
+    : `${joined(chains.map((c) => `${c.text} of chain ${c.chain}`))} in ${data.name}${entry}`;
+  const word = parts.length > 1 ? "these sections" : parts[0].kind === "E" ? "this strand" : "this helix";
+  return { id: "selection", label: `Explain ${word}`,
+    text: `Explain ${what}: ${parts.length > 1 ? "how these sections sit relative to each other and what they do" : `where ${word} sits in the structure and what it does`}.`
+      + (gap ? ` The Cα atoms of their middle residues (${gap.at.join(" and ")}) are ${gap.text} apart.` : "")
+      + noteSentence(highlight.note, parts.length > 1)
+      + " Strands and helices are counted along the chain, as the panel does." };
+}
+
+export function proteinFollowUps(data, highlight = null) {
   if (!data.name) return [];
-  return [{ id: "explain", label: "Explain this protein", text: `Explain the structure and function of ${data.name}.` }];
+  return [...(highlight ? [proteinSelection(data, highlight)] : []),
+    { id: "explain", label: "Explain this protein", text: `Explain the structure and function of ${data.name}.` }];
 }
