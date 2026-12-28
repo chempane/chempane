@@ -2,6 +2,7 @@
 // Deckt, was in-process-Tests nicht sehen: das sandboxed iframe, den Nachrichtenweg
 // Panel → Host → Server (callServerTool) und die Tool-Antwort, die das Panel wirklich füllt.
 // usage: node src/host/host.e2e.mjs      (Netz nötig für den Data-Knopf: PubChem)
+import { MPL_CACHE } from "./testumgebung.mjs";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { build } from "esbuild";
@@ -22,7 +23,7 @@ const client = new Client({ name: "panel-e2e", version: "0.0.0" });
 const serverBin = join(repo, ".venv", "bin", "chemdraw-tool-server");
 if (!existsSync(serverBin)) throw new Error("venv fehlt — erst `uv sync`");
 const wegwerfHome = mkdtempSync(join(tmpdir(), "panel-home-"));
-await client.connect(new StdioClientTransport({ command: serverBin, env: { ...process.env, HOME: wegwerfHome, CHEMPANE_PROFILE: "mvp" }, cwd: repo }));
+await client.connect(new StdioClientTransport({ command: serverBin, env: { ...process.env, HOME: wegwerfHome, ...MPL_CACHE, CHEMPANE_PROFILE: "mvp" }, cwd: repo }));
 let browser;
 const rote = [];
 try {
@@ -802,7 +803,7 @@ try {
       const pharma = new Client({ name: "panel-e2e-pharma", version: "0.0.0" });
       try {
         await pharma.connect(new StdioClientTransport({ command: serverBin, cwd: repo,
-          env: { ...process.env, HOME: wegwerfHome, CHEMPANE_PROFILE: "pharma" } }));
+          env: { ...process.env, HOME: wegwerfHome, ...MPL_CACHE, CHEMPANE_PROFILE: "pharma" } }));
         await checkValues(["bradford", "generate_calibration_curve", {
           concentrations: [0.125, 0.25, 0.5, 0.75, 1], signals: [0.155, 0.21, 0.435, 0.66, 0.55],
           unknown_signals: [0.179, 1.147], substance: "BSA (Bradford)", x_label: "Concentration (mg/mL)",

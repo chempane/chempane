@@ -2,6 +2,7 @@
 // Startet `python -m chempane.remote` auf einem freien Loopback-Port, ruft
 // `/healthz` und `generate_molecule` über StreamableHTTPClientTransport auf
 // und rendert das echte Panel in headless Chromium (sandboxed iframe + AppBridge).
+import { MPL_CACHE } from "./testumgebung.mjs";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { build } from "esbuild";
 import { chromium } from "playwright";
@@ -53,6 +54,7 @@ const proc = spawn(pyBin, ["-m", "chempane.remote"], {
   env: {
     ...process.env,
     HOME: wegwerfHome,
+    ...MPL_CACHE,
     CHEMPANE_REMOTE_HOST: "127.0.0.1",
     CHEMPANE_REMOTE_PORT: String(port),
     CHEMPANE_REMOTE_RATE_LIMIT: "60",

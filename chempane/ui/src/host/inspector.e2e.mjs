@@ -7,6 +7,7 @@
 //
 //   npm --prefix chempane/ui run test:inspector            # alle Panel-Tools
 //   npm --prefix chempane/ui run test:inspector generate_3d
+import { MPL_CACHE } from "./testumgebung.mjs";
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -57,7 +58,7 @@ for (const [port, name] of [[SERVER, "Server"], [WEB, "Inspector"], [SANDBOX, "I
 }
 
 // venv-Binärdatei direkt (uv bräuchte das echte HOME); HOME = Wegwerf-Ordner wie in host.e2e.mjs
-const serverLog = start(join(repo, ".venv/bin/python"), ["scripts/dev_http.py"], { HOME: wegwerfHome, CHEMDRAW_PROFILE: "mvp", PORT: String(SERVER) });
+const serverLog = start(join(repo, ".venv/bin/python"), ["scripts/dev_http.py"], { HOME: wegwerfHome, ...MPL_CACHE, CHEMDRAW_PROFILE: "mvp", PORT: String(SERVER) });
 const inspLog = start("npx", ["-y", INSPECTOR, "--web"], {
   HOST: "127.0.0.1", CLIENT_PORT: String(WEB), MCP_SANDBOX_PORT: String(SANDBOX),
   MCP_AUTO_OPEN_ENABLED: "false", MCP_INSPECTOR_API_TOKEN: token,

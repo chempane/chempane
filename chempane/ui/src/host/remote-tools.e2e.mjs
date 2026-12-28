@@ -6,6 +6,7 @@
 //
 // Liste als erstes Argument: alle Werkzeuge hinter dem Schalter, die Ausrollliste
 // oder der frühere Stand ohne 3D. Die beiden Teillisten als Kommaliste wie auf dem Host.
+import { MPL_CACHE } from "./testumgebung.mjs";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { build } from "esbuild";
 import { chromium } from "playwright";
@@ -63,8 +64,7 @@ function freePort() {
   });
 }
 
-// 60 s: mit frischem MPLCONFIGDIR baut matplotlib beim Import seinen Schriftcache neu; der Import
-// des Servers dauert dann rund 15 s (gemessen 12.12.2026, auch auf dem Stand vor den neuen Werkzeugen).
+// 60 s: beim allerersten Lauf auf einem Rechner baut matplotlib seinen Schriftcache.
 async function waitHealth(url, timeoutMs = 60000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -87,8 +87,7 @@ const proc = spawn(pyBin, ["-m", "chempane.remote"], {
   env: {
     ...process.env,
     HOME: wegwerfHome,
-    // matplotlib legt sonst beim ersten Import seinen Schriftcache unter HOME an (Bibliothek, kein Werkzeug).
-    MPLCONFIGDIR: mkdtempSync(join(tmpdir(), "chempane-remote-mpl-")),
+    ...MPL_CACHE,
     CHEMPANE_REMOTE_HOST: "127.0.0.1",
     CHEMPANE_REMOTE_PORT: String(port),
     CHEMPANE_REMOTE_RATE_LIMIT: "200",
