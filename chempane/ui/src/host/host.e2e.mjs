@@ -199,8 +199,9 @@ try {
         hinweis: document.querySelector(".stage-bar:has(+ [data-protein-viewer]) .stage-bar-hint, .stage-bar .stage-bar-hint")?.textContent,
         sh: document.documentElement.scrollHeight, ih: innerHeight }));
       messwerte["e5-protein-chat1000"] = JSON.stringify({ h, ...p });
-      // Umbau 17.11.2026: die Protein-Bühne zählt als 3D (520 px), das Panel darf bis 810 px.
-      check(h <= 810 && p.sh <= p.ih + 1, `E5 Protein Chat 1000: Panel ${h} ≤ 810 px`);
+      // Umbau 17.11.2026: die Protein-Bühne zählt als 3D. W22: Bühne 440 statt 520 px, dafür die Auswahl-Knöpfe
+      // darunter; das Panel darf bis 850 px (vorher 810).
+      check(h <= 850 && p.sh <= p.ih + 1, `E5 Protein Chat 1000: Panel ${h} ≤ 850 px`);
       check(!/drag/i.test(p.sub) && /^Drag to rotate/.test(p.hinweis || ""), `E5 Protein: Untertitel ohne Bedienhinweis, Hinweis in der Leiste über der Fläche (${p.sub} | ${p.hinweis})`);
       await page.close();
       const [page2, f2] = await open("generate_protein_or_antibody", TRASTUZUMAB, full(1000, 700), { viewport: { width: 1000, height: 700 } });
@@ -1735,8 +1736,8 @@ try {
     groß[`cartoon-${width}`] = m;
     const inhalt = width - 64; // body 16 + Panel 16 je Seite
     // Etappe 5: feste Höhe im Chat statt Quadrat (vorher bis 720 px — Panel 1171 px bei 1000 px)
-    check(m.stage.w >= inhalt - 2 && m.stage.h === 520,
-      `E19 lysozyme ${width}px: Bildfläche volle Breite, im Chat 520 px hoch — ${m.stage.w}×${m.stage.h}`);
+    check(m.stage.w >= inhalt - 2 && m.stage.h === 440,
+      `E19 lysozyme ${width}px: Bildfläche volle Breite, im Chat 440 px hoch — ${m.stage.w}×${m.stage.h}`);
     check(m.canvas && m.canvas.w === m.stage.w && m.canvas.h === m.stage.h, `E19 lysozyme ${width}px: Cartoon füllt die Fläche (${m.canvas?.w}×${m.canvas?.h})`);
     await page.waitForTimeout(1500);
     await page.screenshot({ path: join(sizeShots, `e19-cartoon-lysozyme-${width}.png`), fullPage: true });
@@ -2735,3 +2736,4 @@ try {
 
 // W21: Claudes Werkzeuge in der gehosteten Proteinansicht (eigener Lauf, ohne Netz)
 await import("./protein-tools.e2e.mjs");
+await import("./selection.e2e.mjs");
