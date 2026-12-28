@@ -24,6 +24,7 @@ import os
 import threading
 import time
 from collections import deque
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from importlib.metadata import version as _pkg_version
@@ -710,7 +711,7 @@ class _Credit:
         self.last = now
         if self.spent >= self.capacity:
             seconds = int((self.spent - self.capacity) * 60 / self.per_minute) + 1
-            raise ToolError(f"3D embedding: {reason}. Please retry in about {seconds} seconds.")
+            raise ToolError(f"3D and comparison: {reason}. Please retry in about {seconds} seconds.")
 
 
 @dataclass
@@ -732,23 +733,32 @@ class _EmbeddingBudget:
     def embed(self, mol):
         from chempane.structure3d import embed_3d
 
+        with self.charge():
+            return embed_3d(mol, timeout_s=EMBED_TIMEOUT_S, fallback_timeout_s=EMBED_FALLBACK_TIMEOUT_S)
+
+    @contextmanager
+    def charge(self):
+        from chempane.image_export import SEARCH_CPU
+
         now = time.monotonic()
         self.purge(now)
         key = _EMBED_NETWORK.get()
         account = self.accounts.get(key)
         if account is None:
             if len(self.accounts) >= _MAX_ACCOUNTS:
-                raise ToolError("3D accounting is at capacity. Please retry later.")
+                raise ToolError("3D and comparison accounting is at capacity. Please retry later.")
             account = _Credit(1, 1)
         account.check(now, "your network has used its CPU credit")
         self.emergency.check(now, "server-wide CPU limit reached")
         self.accounts[key] = account
-        # Nur die CPU-Zeit dieses Threads belasten, auch bei einem Abbruch.
+        # Der Suchprozess meldet die eigene CPU-Zeit inklusive Kaltstart.
+        token = SEARCH_CPU.set(0.0)
         start = time.thread_time()
         try:
-            return embed_3d(mol, timeout_s=EMBED_TIMEOUT_S, fallback_timeout_s=EMBED_FALLBACK_TIMEOUT_S)
+            yield
         finally:
-            elapsed = time.thread_time() - start
+            elapsed = time.thread_time() - start + SEARCH_CPU.get()
+            SEARCH_CPU.reset(token)
             account.spent += elapsed
             self.emergency.spent += elapsed
 
@@ -818,7 +828,7 @@ def remote_generate_3d(name_or_smiles: str, label: str = "") -> RemoteMolecule3D
 
 # Pro Prozess höchstens eine Gerüstsuche und eine Schrittfolge. Die
 # Namenssuche zählt mit, damit auch langsame Dienste Plätze frei lassen.
-_COMPARE_SLOT = threading.Lock()
+_COMPARE_SLOT = _3D_SLOT  # Ein gemeinsames CPU-Konto und nur ein teurer Aufruf zugleich.
 _MECHANISM_SLOT = threading.Lock()
 _MAX_COMPARE = 60
 _MAX_MECHANISM = 30
@@ -862,12 +872,13 @@ def remote_compare_molecules(
     try:
         if labels is not None and len(labels) != 2:
             raise ValueError("Provide one label per structure.")
-        payload, *_ = _comparison_figure(
-            _pair_inputs(structures), _check_texts(labels, "label", 40), _check_text(title, "Title"),
-            resolve_fn=_limited_resolver(_MAX_COMPARE, bound_graph=True), mcs_timeout=1,
-        )
-        payload.svg = remote_budget.compact_svg(payload.svg)
-        return _remote(RemotePlotPayload, payload)
+        with _EMBED_BUDGET.charge():
+            payload, *_ = _comparison_figure(
+                _pair_inputs(structures), _check_texts(labels, "label", 40), _check_text(title, "Title"),
+                resolve_fn=_limited_resolver(_MAX_COMPARE, bound_graph=True), mcs_timeout=1,
+            )
+            payload.svg = remote_budget.compact_svg(payload.svg)
+            return _remote(RemotePlotPayload, payload)
     finally:
         _COMPARE_SLOT.release()
 

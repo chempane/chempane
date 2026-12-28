@@ -14,11 +14,13 @@ druckfertig fürs Protokoll.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
 import threading
 import time
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -661,18 +663,54 @@ def _complete_scaffold(mols):
     # Bei gleich großen Graphen muss eine Bijektion alle Knotengrade erhalten.
     if not extra and sorted(a.GetDegree() for a in small.GetAtoms()) != sorted(a.GetDegree() for a in large.GetAtoms()):
         return None
+    # Bei symmetrischen Säuregruppen liegen alle passenden Doppelbindungen
+    # oft erst weit hinter den ersten topologischen Treffern.
+    exact = large.GetSubstructMatch(small)
+    if exact:
+        identity = tuple(range(small.GetNumAtoms()))
+        return [identity, exact] if mols[0] is small else [exact, identity]
     hits = _topology(large).GetSubstructMatches(_topology(small), uniquify=False, maxMatches=16)
     if not hits:
         return None
     indices = tuple(range(small.GetNumAtoms()))
     edges = set(_edges(small, indices))
-    best = max(hits, key=lambda hit: len(edges.intersection(_edges(large, hit))))
+    # Gleichartige Endatome am selben Zentrum lassen sich unabhängig
+    # permutieren (z. B. O an Phosphat). Jede Gruppe getrennt zuordnen,
+    # statt das Produkt aller Permutationen durchsuchen zu müssen.
+    groups = {}
+    for atom in small.GetAtoms():
+        if atom.GetDegree() == 1:
+            center = atom.GetNeighbors()[0].GetIdx()
+            groups.setdefault((center, atom.GetAtomicNum()), []).append(atom.GetIdx())
+    twins = [(c, ids) for (c, _), ids in groups.items() if len(ids) > 1]
+
+    def ordered(hit):
+        result = list(hit)
+        for center, ids in twins:
+            for i in ids:
+                order = small.GetBondBetweenAtoms(center, i).GetBondType()
+                if large.GetBondBetweenAtoms(hit[center], result[i]).GetBondType() == order:
+                    continue
+                for j in ids:
+                    if large.GetBondBetweenAtoms(hit[center], result[j]).GetBondType() == order:
+                        if small.GetBondBetweenAtoms(center, j).GetBondType() != order:
+                            result[i], result[j] = result[j], result[i]
+                            break
+        return tuple(result)
+
+    best = max(map(ordered, hits), key=lambda hit: len(edges.intersection(_edges(large, hit))))
     return [indices, best] if mols[0] is small else [best, indices]
 
 
 _TIMEOUT = "The common scaffold search timed out. Try two simpler structures."
 _SEARCH_LOCK = threading.Lock()
 _SEARCH_PROCESS: subprocess.Popen | None = None
+SEARCH_CPU = ContextVar("search_cpu", default=0.0)
+
+
+class _Incomplete(list):
+    """The local renderer may show a partial match with a warning."""
+
 
 
 def _search(mols, mcs_timeout):
@@ -685,38 +723,73 @@ def _search(mols, mcs_timeout):
         options = {}
         if len(mols) == 2 and all(m.GetRingInfo().NumRings() for m in mols):
             options["ringMatchesRingOnly"] = True
-        mcs = rdFMCS.FindMCS(mols, timeout=mcs_timeout or 10, **options)
-        if mcs.canceled:
+        mcs = rdFMCS.FindMCS(mols, timeout=mcs_timeout or 9, **options)
+        if mcs.canceled and mcs_timeout is not None:
             raise ValueError(_TIMEOUT)
         query = Chem.MolFromSmarts(mcs.smartsString) if mcs.smartsString else None
         matches = [m.GetSubstructMatch(query) if query is not None else () for m in mols]
+        if mcs.canceled:
+            return _Incomplete(matches)
     return matches
 
 
 def _search_loop():
     """Private pipe, one request per line. EOF ends the worker with its parent."""
+    # Auch während einer nativen Suche endet der Prozess mit dem Elternprozess.
+    if sys.platform == "linux":
+        import ctypes
+
+        ctypes.CDLL(None).prctl(1, 9, 0, 0, 0)  # PR_SET_PDEATHSIG, SIGKILL
+        if os.getppid() != int(sys.argv[2]):
+            return
+    previous = time.process_time()
+    print(previous, flush=True)
     for line in sys.stdin.buffer:
         timeout, data = json.loads(line)
         try:
             result = _search([Chem.Mol(bytes.fromhex(item)) for item in data], timeout)
         except ValueError:
             result = None
-        print(json.dumps(result), flush=True)
+        cpu = time.process_time()
+        print(json.dumps([result, isinstance(result, _Incomplete), cpu - previous]), flush=True)
+        previous = cpu
 
 
 def _bounded_search(mols, timeout):
     # RDKit begrenzt nur FindMCS. Sowohl die Vorsuche als auch das Auslesen
     # des Treffers können im nativen Code hängen. Ein Thread wäre nicht stoppbar.
     global _SEARCH_PROCESS
-    deadline = time.monotonic() + timeout
-    if not _SEARCH_LOCK.acquire(timeout=timeout):
+    budget = timeout or 10
+    deadline = time.monotonic() + budget
+    if not _SEARCH_LOCK.acquire(timeout=budget):
         raise ValueError(_TIMEOUT)
     try:
+        startup_cpu = 0.0
         if _SEARCH_PROCESS is None or _SEARCH_PROCESS.poll() is not None:
-            _SEARCH_PROCESS = subprocess.Popen(
-                [sys.executable, "-c", "from chempane.image_export import _search_loop; _search_loop()"],
+            start = time.monotonic()
+            proc = subprocess.Popen(
+                [sys.executable, "-I", "-c",
+                 "import sys; sys.path.insert(0,sys.argv[1]); from chempane.image_export import _search_loop; _search_loop()",
+                 str(Path(__file__).resolve().parents[1]), str(os.getpid())],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             )
+            # Importzeit ist keine Suchzeit. Auch beim Kaltstart eine feste
+            # Obergrenze setzen, ohne den aktuellen Ordner als Importpfad.
+            timer = threading.Timer(20, proc.kill)
+            timer.start()
+            try:
+                ready = proc.stdout.readline()
+                if not ready:
+                    proc.kill()
+                    proc.wait()
+                    SEARCH_CPU.set(1.0)
+                    raise ValueError(_TIMEOUT)
+                startup_cpu = float(ready)
+            finally:
+                timer.cancel()
+                timer.join()
+            deadline += time.monotonic() - start
+            _SEARCH_PROCESS = proc
         proc = _SEARCH_PROCESS
         request = json.dumps([timeout, [m.ToBinary().hex() for m in mols]])
         timer = threading.Timer(deadline - time.monotonic(), proc.kill)
@@ -734,11 +807,14 @@ def _bounded_search(mols, timeout):
             proc.kill()
             proc.wait()
             _SEARCH_PROCESS = None
+            SEARCH_CPU.set(budget + startup_cpu)
             raise ValueError(_TIMEOUT)
-        result = json.loads(line)
+        result, incomplete, cpu = json.loads(line)
+        SEARCH_CPU.set(cpu + startup_cpu)
         if result is None:
             raise ValueError(_TIMEOUT)
-        return [tuple(match) for match in result]
+        matches = [tuple(match) for match in result]
+        return _Incomplete(matches) if incomplete else matches
     finally:
         _SEARCH_LOCK.release()
 
@@ -768,10 +844,15 @@ def _comparison_matches(mols, mcs_timeout):
     if key is not None and len(last) == 2 and last[0] == key:
         return last[1]
 
-    if len(mols) == 2 and all(_simple_graph(m) for m in mols):
-        matches = _search(mols, mcs_timeout)
-    else:
-        matches = _bounded_search(mols, mcs_timeout or 10)
+    try:
+        if len(mols) == 2 and all(_simple_graph(m) for m in mols):
+            matches = _search(mols, mcs_timeout)
+        else:
+            matches = _bounded_search(mols, mcs_timeout)
+    except ValueError as exc:
+        if mcs_timeout is not None or str(exc) != _TIMEOUT:
+            raise
+        matches = _Incomplete([() for _ in mols])
     if key is not None:
         _MCS_LAST[:] = [key, matches]
     return matches
@@ -784,6 +865,13 @@ def _mcs_diff_highlights(mols, *, mcs_timeout=None, matches=None):
     edges = [_edges(m, hit) for m, hit in zip(mols, matches)]
     shared = set.intersection(*(set(e) for e in edges))
     atoms = [sorted(set(range(m.GetNumAtoms())) - set(hit)) for m, hit in zip(mols, matches)]
+    for indices in zip(*matches):
+        group = [m.GetAtomWithIdx(i) for m, i in zip(mols, indices)]
+        if len({(a.GetFormalCharge(), a.GetIsotope()) for a in group}) > 1:
+            for marked, i in zip(atoms, indices):
+                marked.append(i)
+    for marked in atoms:
+        marked.sort()
     bonds = [
         sorted(set(range(m.GetNumBonds())) - {e[k] for k in shared})
         for m, e in zip(mols, edges)
@@ -901,8 +989,13 @@ def _comparison_highlights(mols, *, mcs_timeout=None, matches=None):
     ], bond_hl
 
 
-def _comparison_plan(mols, mcs_timeout=None):
+def _comparison_plan(mols, mcs_timeout=None, notes=None):
     matches = _comparison_matches(mols, mcs_timeout)
+    if isinstance(matches, _Incomplete):
+        if notes is not None:
+            notes.append("Search incomplete (time limit). Check differences manually.")
+        if not any(matches):
+            return mols, ([[] for _ in mols], [[] for _ in mols])
     if len(mols) == 2:
         mols = [_independent_layout(m) for m in mols]
     return _aligned_pair(mols, matches), _comparison_highlights(mols, matches=matches)
@@ -943,9 +1036,9 @@ def render_comparison_svg(
     mols: list[Chem.Mol],
     labels: list[str] | None = None,
     panel: tuple[int, int] = CMP_PANEL,
-    *, mcs_timeout: int | None = None,
+    *, mcs_timeout: int | None = None, notes: list[str] | None = None,
 ) -> str:
-    mols, highlights = _comparison_plan(mols, mcs_timeout)
+    mols, highlights = _comparison_plan(mols, mcs_timeout, notes)
     drawer = rdMolDraw2D.MolDraw2DSVG(panel[0] * len(mols), panel[1], *panel)
     _draw_comparison(drawer, mols, _rdkit_labels(labels), highlights)
     svg = drawer.GetDrawingText()

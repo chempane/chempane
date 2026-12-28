@@ -2950,10 +2950,11 @@ def _comparison_figure(structures, labels, title, *, resolve_fn=None, mcs_timeou
 
     display = title or " vs. ".join(labels or structures)
     panel_labels = labels or structures
-    svg = render_comparison_svg(mols, panel_labels, mcs_timeout=mcs_timeout)
+    notes = []
+    svg = render_comparison_svg(mols, panel_labels, mcs_timeout=mcs_timeout, notes=notes)
     return PlotPayload(
         name=display,
-        subtitle="Structure comparison — one shared substructure unmarked, stereochemistry not highlighted",
+        subtitle=" ".join(notes) or "Structure comparison — one shared substructure unmarked, stereochemistry not highlighted",
         svg=svg,
     ), mols, panel_labels, resolved_smiles
 

@@ -189,3 +189,75 @@ def test_native_suche_wird_beendet_und_naechster_vergleich_gelingt(monkeypatch):
             blocked.kill()
     monkeypatch.undo()
     assert all(ie._comparison_matches(mols, 1))
+
+
+def test_renumbering_never_creates_a_difference():
+    import random
+    from pathlib import Path
+
+    from chempane.image_export import _mcs_diff_highlights
+
+    rng = random.Random(1)
+    rows = (Path(__file__).parent / "__fixtures__" / "comparison.tsv").read_text().splitlines()
+    for row in rows:
+        name, smiles = row.split("\t")
+        mol = Chem.MolFromSmiles(smiles)
+        for _ in range(12):
+            order = list(range(mol.GetNumAtoms()))
+            rng.shuffle(order)
+            other = Chem.RenumberAtoms(mol, order)
+            assert _mcs_diff_highlights([mol, other], mcs_timeout=1) == ([[], []], [[], []]), name
+
+
+def test_hedta_edta_extra_oxygen_and_one_bond_only():
+    import random
+
+    from chempane.image_export import _mcs_diff_highlights
+
+    rng = random.Random(3)
+    a = Chem.MolFromSmiles("OCCN(CCN(CC(=O)O)CC(=O)O)CC(=O)O")
+    b = Chem.MolFromSmiles("OC(=O)CN(CCN(CC(=O)O)CC(=O)O)CC(=O)O")
+    for _ in range(40):
+        order = list(range(b.GetNumAtoms()))
+        rng.shuffle(order)
+        other = Chem.MolFromSmiles(Chem.MolToSmiles(Chem.RenumberAtoms(b, order), canonical=False))
+        for step in (1, -1):
+            atoms, bonds = _mcs_diff_highlights([a, other][::step], mcs_timeout=1)
+            assert list(map(len, atoms)) == [0, 1][::step]
+            assert list(map(len, bonds)) == [0, 1][::step]
+
+
+def test_local_timeout_keeps_a_picture_with_a_warning(monkeypatch):
+    from chempane import image_export as ie
+    from chempane import server
+
+    def stop(*args):
+        raise ValueError(ie._TIMEOUT)
+
+    monkeypatch.setattr(ie, "_MCS_LAST", [])
+    monkeypatch.setattr(ie, "_bounded_search", stop)
+    payload, *_ = server._comparison_figure(["C1CC2CCC1C2", "C1CCCC2CCC12"], None, "")
+    assert "<svg" in payload.svg and "incomplete" in payload.subtitle
+    with pytest.raises(ValueError, match="timed out"):
+        server._comparison_figure(["C1CC2CCC1C2", "C1CCCC2CCC12"], None, "", mcs_timeout=1)
+
+
+@pytest.mark.parametrize("pair", [["CC(=O)O", "CC(=O)[O-]"], ["[13CH3]CO", "CCO"]])
+def test_charge_and_isotope_change_marked_on_both_sides(pair):
+    from chempane.image_export import _mcs_diff_highlights
+
+    atoms, _ = _mcs_diff_highlights([Chem.MolFromSmiles(s) for s in pair])
+    assert list(map(len, atoms)) == [1, 1]
+
+
+def test_symmetric_end_groups_do_not_mask_a_real_order_change():
+    from chempane.image_export import _mcs_diff_highlights
+
+    mols = [Chem.MolFromSmiles(s) for s in (
+        "OC(=O)CN(CCN(CC(=O)O)CC(=O)O)CC(=O)O",
+        "C(C(=O)O)N(C=CN(CC(=O)O)CC(O)=O)CC(O)=O",
+    )]
+    for step in (1, -1):
+        atoms, bonds = _mcs_diff_highlights(mols[::step], mcs_timeout=1)
+        assert not any(atoms)
+        assert list(map(len, bonds)) == [1, 1]

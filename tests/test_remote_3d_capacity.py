@@ -184,3 +184,23 @@ def test_access_log_keeps_status_but_omits_address_and_query():
         assert "POST /mcp HTTP/1.1" in record.getMessage() and "200" in record.getMessage()
     finally:
         remove()
+
+
+def test_comparison_and_3d_charge_the_same_cpu_account(monkeypatch):
+    clock = SimpleNamespace(wall=1000.0, cpu=0.0)
+    monkeypatch.setattr(remote, "time", SimpleNamespace(
+        monotonic=lambda: clock.wall, thread_time=lambda: clock.cpu,
+    ))
+    monkeypatch.setattr(remote, "_CONFORMERS", {})
+
+    def costly(*args, **kwargs):
+        clock.cpu += 2
+        raise ValueError("timed out")
+
+    monkeypatch.setattr(remote, "_comparison_figure", costly)
+    with pytest.raises(ValueError, match="timed out"):
+        remote.remote_compare_molecules(["CCO", "CCN"])
+    with pytest.raises(ToolError, match="retry"):
+        remote.remote_generate_3d("CCO")
+    with pytest.raises(ToolError, match="retry"):
+        remote.remote_compare_molecules(["CCO", "CCN"])
