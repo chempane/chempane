@@ -90,7 +90,7 @@ def lesbar(text: str) -> str:
     return "\n".join(z for z in zeilen if z) + "\n"
 
 
-_AGENTEN_VORSPANN = re.compile(r"\A---\nagent:\n(?:[ \t]+.*\n)*---\n\s*")
+_AGENTEN_VORSPANN = re.compile(r"\A---\nagent:\n(?:[ \t].*\n)*---\n\s*")
 
 
 def bereinige(text: str) -> str:
