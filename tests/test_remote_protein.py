@@ -1009,3 +1009,70 @@ def test_hosted_prediction_needs_requested_accession(monkeypatch, calls):
         assert ps.alphafold_backbone("P60716").identifier == "AF-P60716-F1-model_v6"
     finally:
         ps.HOSTED.reset(token)
+
+
+@pytest.mark.parametrize("smiles", ["C1CCC1", "N1CCC1", "C1COC1", "C1CC12CCC2"])
+def test_smiles_shaped_like_an_accession_stays_local(monkeypatch, calls, smiles):
+    from chempane import databases as db
+
+    monkeypatch.setattr(db, "_protein_request", lambda *a: pytest.fail("SMILES an UniProt"))
+    monkeypatch.setattr(ps, "_hosted_get", lambda *a: pytest.fail("SMILES an UniProt"))
+    with pytest.raises(ToolError, match="without a sequence, structure"):
+        call(smiles)
+    assert not calls
+
+
+@pytest.mark.parametrize("symbol", ["B4GAT1", "B3GNT8", "P2RY12", "H2BC12", "H2AC25", "R3HDM1", "R3HCC1", "B3GAT1"])
+def test_gene_symbol_shaped_like_an_accession_is_a_gene(monkeypatch, symbol):
+    """B4GAT1 und B3GNT8 sind zugleich vergebene TrEMBL-Nummern (Fliege, Käfer; UniProt 28.12.2026)."""
+    from chempane import databases as db
+
+    gefragt = []
+    monkeypatch.setattr(db, "protein_by_accession", lambda acc: pytest.fail("als Nummer gelesen"))
+    monkeypatch.setattr(db, "human_gene", lambda gene: gefragt.append(gene))
+    monkeypatch.setattr(resolver, "_protein_lookup", lambda n: None)
+    with pytest.raises(ToolError):
+        call(symbol)
+    assert gefragt == [symbol]
+    assert db.protein_accession(f"Example (Other species, {symbol})") == symbol
+
+
+def test_rate_limit_is_capped_and_named(monkeypatch):
+    from chempane import databases as db
+
+    assert db._retry_seconds("604800") == 900
+    assert db._retry_seconds("Fri, 31 Dec 9999 23:59:59 GMT") == 900
+    r = requests.Response()
+    r.status_code = 429
+    r.headers["Retry-After"] = "60"
+    monkeypatch.setattr(ps, "_hosted_get", lambda *a: r)
+    for query in ("P02701", "TEST", "human vimentin"):
+        with pytest.raises(ToolError, match="UniProt is limiting requests. Retry in about 1 minute"):
+            call(query)
+
+
+def test_empty_search_is_cached_only_briefly(monkeypatch):
+    from chempane import databases as db
+
+    now, urls = [0], []
+
+    def get(url, timeout):
+        urls.append(url)
+        r = requests.Response()
+        r.status_code = 200
+        r._content = b'{"results":[]}'
+        return r
+
+    monkeypatch.setattr(ps, "_hosted_get", get)
+    monkeypatch.setattr(db, "monotonic", lambda: now[0])
+    token = ps.HOSTED.set(True)
+    try:
+        db.human_gene("TEST")
+        now[0] = 299
+        db.human_gene("TEST")
+        assert len(urls) == 1
+        now[0] = 301
+        db.human_gene("TEST")
+        assert len(urls) == 2
+    finally:
+        ps.HOSTED.reset(token)

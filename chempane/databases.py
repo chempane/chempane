@@ -893,10 +893,11 @@ _UNIPROT_RESUME = 0.0
 
 
 def _retry_seconds(value):
+    # Höchstens 15 Minuten: Die Sperre gilt für alle Nutzer, danach kostet eine Nachfrage nur einen Abruf.
     if value.isascii() and value.isdigit() and len(value) <= 12:
-        return int(value)
+        return min(900, int(value))
     try:
-        return max(0, parsedate_to_datetime(value).timestamp() - time())
+        return min(900, max(0, parsedate_to_datetime(value).timestamp() - time()))
     except (TypeError, ValueError, OverflowError, OSError):
         return 60
 
@@ -909,11 +910,8 @@ def _protein_request(url, timeout):
         return requests.get(url, timeout=timeout)
     key = hashlib.sha256(url.encode()).digest()
     now = monotonic()
-    while _PROTEIN_RESULTS:
-        first = next(iter(_PROTEIN_RESULTS))
-        if _PROTEIN_RESULTS[first][0] > now:
-            break
-        del _PROTEIN_RESULTS[first]
+    for old in [k for k, (until, _) in _PROTEIN_RESULTS.items() if until <= now]:
+        del _PROTEIN_RESULTS[old]
     if key in _PROTEIN_RESULTS:
         resp = requests.Response()
         resp.status_code = 200
@@ -931,10 +929,11 @@ def _protein_request(url, timeout):
         raise ps.StructureUnavailable("UniProt rate limit")
     if resp.status_code != 200:
         logger.warning("UniProt HTTP %d", resp.status_code)
-    elif resp.content and len(resp.content) <= 65536 and isinstance(resp.json(), dict):
+    elif resp.content and len(resp.content) <= 65536 and isinstance(data := resp.json(), dict):
         if len(_PROTEIN_RESULTS) >= 128:
             del _PROTEIN_RESULTS[next(iter(_PROTEIN_RESULTS))]
-        _PROTEIN_RESULTS[key] = monotonic() + 86400, resp.content
+        # Eine leere Trefferliste kann eine Störung sein und gilt nur fünf Minuten.
+        _PROTEIN_RESULTS[key] = monotonic() + (300 if data.get("results") == [] else 86400), resp.content
     return resp
 
 
@@ -942,11 +941,27 @@ def _protein_request(url, timeout):
 _ACCESSION = re.compile(r"[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9](?:[A-Z][A-Z0-9]{2}[0-9]){1,2}")
 
 
+# Menschliche Gensymbole in Nummernform (43 in Swiss-Prot, 28.12.2026). B4GAT1 und B3GNT8 sind zugleich
+# vergebene Nummern (Fliege, Käfer); allein stehend ist das Gen gemeint, im ganzen Vorschlag die Nummer.
+_GENE_LIKE_ACCESSION = re.compile(r"P2RY1\d|B3GAT\d|B3GNT\d|B4GAT\d|H2[AB]C\d\d|R3HCC\d|R3HDM\d")
+
+
+def uniprot_pause():
+    """Sekunden bis zur nächsten erlaubten UniProt-Abfrage nach HTTP 429, sonst 0."""
+    return max(0.0, _UNIPROT_RESUME - monotonic())
+
+
 def protein_accession(text):
     if len(text) > 120 or not text.isprintable():
         return None
     match = re.fullmatch(r".+ \(.+, ([A-Z0-9]+)\)", text)
     acc = match[1] if match else text
+    if not match and _ACCESSION.fullmatch(acc):
+        from chempane.resolver import parse_smiles_input
+
+        # C1CCC1 (Cyclobutan) hat ebenfalls Nummernform und darf den Server nicht verlassen.
+        if _GENE_LIKE_ACCESSION.fullmatch(acc) or parse_smiles_input(acc) is not None:
+            return None
     if _ACCESSION.fullmatch(acc):
         return acc
     if match:

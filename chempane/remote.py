@@ -20,6 +20,7 @@ import inspect
 import ipaddress
 import json
 import logging
+import math
 import os
 import re
 import sys
@@ -1910,7 +1911,11 @@ def remote_generate_protein_or_antibody(name: str) -> RemoteProteinPayload:
     """
     from chempane import protein_catalog, protein_render, resolver
     from chempane import protein_structure as ps
-    from chempane.databases import protein_accession, protein_by_accession
+    from chempane.databases import (
+        protein_accession,
+        protein_by_accession,
+        uniprot_pause,
+    )
     from chempane.server import _load_protein_structure, _protein_panel
 
     acc = protein_accession(name)
@@ -1958,6 +1963,8 @@ def remote_generate_protein_or_antibody(name: str) -> RemoteProteinPayload:
                     label = "Related UniProt entries only" if record.get("related") else "UniProt search results"
                     raise ValueError(f"Please specify the full protein name and species. {label}. "
                                      + retry + " / ".join(options[:4]))
+            if not record and uniprot_pause():
+                raise ps.StructureUnavailable("UniProt rate limit")
             if not record or record.get("family"):
                 raise ValueError("Give a more specific full protein name and species or a primary gene symbol.")
             gene = None
@@ -2011,6 +2018,9 @@ def remote_generate_protein_or_antibody(name: str) -> RemoteProteinPayload:
             raise ValueError(f"UniProt {acc}. No structure found for this exact entry within the 1 MiB download limit.") from exc
         raise ValueError("No structure available. Try a different protein or species.") from exc
     except (ps.StructureUnavailable, LookupError, TypeError, AttributeError, ArithmeticError) as exc:
+        if pause := uniprot_pause():
+            minutes = math.ceil(pause / 60)
+            raise ValueError(f"UniProt is limiting requests. Retry in about {minutes} minute{'s' * (minutes > 1)}.") from exc
         raise ValueError("Protein structure unavailable. Retry later or specify a different species.") from exc
     finally:
         ps.HOSTED_CPU.reset(cpu)
