@@ -687,10 +687,47 @@ def _has_open_stereo(mol):
     )
 
 
-# Ein langer Aufruf darf nur einen der gemeinsamen Rechenplätze halten.
-# Kein Warten in der 3D-Schlange: Auch Wartende würden einen Platz belegen.
+# Von vier HTTP-Plätzen bleibt einer für andere Werkzeuge frei. Zwei
+# Wartende reichen für drei parallele Vergleiche. Auch beim Wechsel vom
+# Werkzeug zur CPU gilt dieselbe Frist, kein zweites Wartefenster.
+_HEAVY_CALLS = threading.BoundedSemaphore(3)
+_WAITERS = threading.BoundedSemaphore(2)
+_SLOT_DEADLINE: ContextVar[float | None] = ContextVar("slot_deadline", default=None)
 _3D_SLOT = threading.Lock()
 _CPU_SLOT = threading.Lock()
+
+
+@contextmanager
+def _short_wait(slot, message):
+    if not slot.acquire(blocking=False):
+        if not _WAITERS.acquire(blocking=False):
+            raise ToolError(message)
+        try:
+            deadline = _SLOT_DEADLINE.get()
+            remaining = 3.0 if deadline is None else max(0.0, deadline - time.monotonic())
+            if not slot.acquire(timeout=remaining):
+                raise ToolError(message)
+        finally:
+            _WAITERS.release()
+    try:
+        yield
+    finally:
+        slot.release()
+
+
+@contextmanager
+def _tool_slot(slot, message, seconds=3.0):
+    if not _HEAVY_CALLS.acquire(blocking=False):
+        raise ToolError(message)
+    token = _SLOT_DEADLINE.set(time.monotonic() + seconds)
+    try:
+        with _short_wait(slot, message):
+            yield
+    finally:
+        _SLOT_DEADLINE.reset(token)
+        _HEAVY_CALLS.release()
+
+
 # Derselbe Schlüssel wie beim HTTP-Limit, nur als prozesslokaler Hash.
 # Der stateless MCP-Task und sein Worker erben den Kontext der Anfrage.
 _EMBED_NETWORK: ContextVar[int | None] = ContextVar("embed_network", default=None)
@@ -739,13 +776,9 @@ class _EmbeddingBudget:
 
     @contextmanager
     def charge(self):
-        if not _CPU_SLOT.acquire(blocking=False):
-            raise ToolError("3D and comparison are busy. Please retry shortly.")
-        try:
+        with _short_wait(_CPU_SLOT, "3D and comparison are busy. Please retry shortly."):
             with self._account():
                 yield
-        finally:
-            _CPU_SLOT.release()
 
     @contextmanager
     def _account(self):
@@ -823,9 +856,7 @@ def remote_generate_3d(name_or_smiles: str, label: str = "") -> RemoteMolecule3D
         name_or_smiles: English/IUPAC compound name or SMILES string (max 500 chars).
         label: Optional display name (max 120 chars).
     """
-    if not _3D_SLOT.acquire(blocking=False):
-        raise ToolError("The 3D slot is busy. Please retry shortly.")
-    try:
+    with _tool_slot(_3D_SLOT, "The 3D slot is busy. Please retry shortly.", seconds=1.5):
         clean_label = _check_text(label, "Label")
         resolved = _limited_resolver(MAX_3D_HEAVY_ATOMS)(name_or_smiles)
         _, mol = resolved
@@ -833,8 +864,6 @@ def remote_generate_3d(name_or_smiles: str, label: str = "") -> RemoteMolecule3D
         result = _remote(RemoteMolecule3DPayload, payload)
         result.name = clean_label or _shown_name(name_or_smiles.strip())
         return result
-    finally:
-        _3D_SLOT.release()
 
 
 # Pro Prozess höchstens eine Gerüstsuche und eine Schrittfolge. Die
@@ -878,9 +907,7 @@ def remote_compare_molecules(
         labels: Optional pair of display labels, up to 40 characters each.
         title: Optional heading, up to 120 characters.
     """
-    if not _COMPARE_SLOT.acquire(blocking=False):
-        raise ToolError("Structure comparison is busy. Please retry shortly.")
-    try:
+    with _tool_slot(_COMPARE_SLOT, "Structure comparison is busy. Please retry shortly."):
         if labels is not None and len(labels) != 2:
             raise ValueError("Provide one label per structure.")
         pair = _pair_inputs(structures)
@@ -894,8 +921,6 @@ def remote_compare_molecules(
             )
             payload.svg = remote_budget.compact_svg(payload.svg)
             return _remote(RemotePlotPayload, payload)
-    finally:
-        _COMPARE_SLOT.release()
 
 
 def remote_generate_mechanism(
@@ -919,12 +944,8 @@ def remote_generate_mechanism(
             alkoxide, phenoxide, azide, thiolate or hydrosulfide.
         current_step: 0 for the overview or a step number starting at 1.
     """
-    if not _MECHANISM_SLOT.acquire(blocking=False):
-        raise ToolError("Mechanism drawing is busy. Please retry shortly.")
-    try:
+    with _tool_slot(_MECHANISM_SLOT, "Mechanism drawing is busy. Please retry shortly."):
         return _hosted_steps(reaction_type, _pair_inputs(substrates), current_step)
-    finally:
-        _MECHANISM_SLOT.release()
 
 
 def _hosted_steps(reaction_type, pair, current_step):
@@ -2004,6 +2025,20 @@ class _BodyTooLarge(Exception):
     pass
 
 
+def _uses_heavy_slot(body: bytes) -> bool:
+    # Nur zur Lastverteilung. Validierung und Ausführung bleiben beim SDK.
+    try:
+        rpc = json.loads(body)
+    except (ValueError, RecursionError):
+        return False
+    if not isinstance(rpc, dict) or rpc.get("method") != "tools/call":
+        return False
+    params = rpc.get("params")
+    return isinstance(params, dict) and params.get("name") in (
+        "compare_molecules", "generate_3d", "generate_mechanism",
+    )
+
+
 async def _read_body_capped(request: Request, cap: int) -> bytes:
     chunks: list[bytes] = []
     size = 0
@@ -2508,6 +2543,7 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
     daily_limiter = _SlidingWindowLimiter(cfg.daily_limit_requests, 86_400.0)
     semaphore = asyncio.Semaphore(cfg.max_concurrent)
     waiting = [0]
+    heavy_requests = 0
 
     transport_guard = TransportSecurityMiddleware(security)
 
@@ -2589,8 +2625,22 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
             status_code=503,
             headers={"Retry-After": "2"},
         )
+        # Nur die drei teuren Werkzeuge zählen. Eine 2D-Anfrage darf
+        # weder deren Kontingent verbrauchen noch hinter 32 davon warten.
+        nonlocal heavy_requests
+        heavy = path == cfg.path and request.method == "POST" and _uses_heavy_slot(body)
+        if heavy:
+            if heavy_requests >= 2 * cfg.max_concurrent:
+                return busy
+            heavy_requests += 1
+        try:
+            return await run_limited(request, call_next, ip, busy)
+        finally:
+            if heavy:
+                heavy_requests -= 1
+
+    async def run_limited(request, call_next, ip, busy):
         if semaphore.locked():
-            # `wait_for(…, timeout=0)` ließe die Koroutine nie anlaufen: Null heißt „nicht warten“.
             if cfg.queue_wait_seconds <= 0 or waiting[0] >= cfg.max_queued:
                 return busy
             waiting[0] += 1

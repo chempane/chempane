@@ -78,8 +78,15 @@ use up the budget of users who come through Claude. A POST body must arrive comp
 before the request takes one of the concurrent slots.
 
 When enabled, `generate_3d` runs one request at a time per process, including name resolution.
-Other 3D calls that reach the tool while it is busy get a retry message immediately.
-The HTTP queue and rate limits above still apply to every request.
+3D, comparison and mechanism requests together occupy at most three of the four default
+request slots. At most two calls can wait for a tool or the shared CPU slot. The wait
+deadline from tool entry is 1.5 seconds for 3D and 3 seconds for comparisons and
+mechanisms. Excess calls receive a retry message. CPU credit is checked after admission
+to the CPU slot and excludes waiting time.
+The HTTP queue and rate limits above still apply to every request. Together, these three
+tools may have at most twice the configured number of HTTP slots in flight, including
+queued calls. Further calls to them receive HTTP 503 with Retry-After before reaching
+the tool. This limits delays for other tools during bursts.
 
 Comparisons and 3D calls each have one slot for name resolution. They share one CPU slot
 after resolution. A comparison can proceed while 3D looks up a name, and vice versa.
@@ -173,7 +180,7 @@ What changes with the switch:
 - The privacy page (`/privacy`) lists what the active tools receive (numbers, labels, conditions,
   formulas) and that these stay on the server; without the switch its text is unchanged.
 - The server accepts one comparison and one mechanism request at a time per process.
-  Further calls to a busy tool return a retry message immediately. The comparison skips
+  The shared waiting limits above apply. The comparison skips
   the local scaffold cache. A canceled search returns an error. Mechanisms use the seven
   local families, keep the supplied titles without looking up structure identifiers and
   refuse unsupported pairs or failed drawings. Both tools compact SVG and require the

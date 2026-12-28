@@ -1,11 +1,13 @@
 """Ein einzelner langsamer 3D-Aufruf darf die anderen Werkzeuge nicht aufhalten."""
 
 from concurrent.futures import ThreadPoolExecutor, wait
+from functools import wraps
 from threading import Event
 from types import SimpleNamespace
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
+from rdkit import Chem
 from starlette.testclient import TestClient
 
 from chempane import remote, structure3d
@@ -227,3 +229,84 @@ def test_comparison_lookup_leaves_cpu_slot_free(monkeypatch):
         finally:
             finish.set()
         assert future.result().svg
+
+
+@pytest.mark.parametrize("slot,invoke", [
+    ("_COMPARE_SLOT", lambda: remote.remote_compare_molecules(["CCO", "CCCO"])),
+    ("_3D_SLOT", lambda: remote.remote_generate_3d("CCO")),
+    ("_MECHANISM_SLOT", lambda: remote.remote_generate_mechanism("sn2", ["CCBr", "[OH-]"])),
+    ("_CPU_SLOT", lambda: remote.remote_compare_molecules(["CCO", "CCN"])),
+])
+def test_short_contention_succeeds(slot, invoke):
+    started = Event()
+
+    def run():
+        started.set()
+        return invoke()
+
+    with ThreadPoolExecutor(1) as pool:
+        with getattr(remote, slot):
+            future = pool.submit(run)
+            assert started.wait(1)
+            assert not wait([future], timeout=0.1).done
+        assert future.result()
+
+
+def test_burst_leaves_one_slot_free():
+    with ThreadPoolExecutor(20) as pool:
+        with remote._COMPARE_SLOT:
+            futures = [pool.submit(remote.remote_compare_molecules, ["CCO", "CCC"]) for _ in range(20)]
+            done, pending = wait(futures, timeout=0.3)
+            assert len(pending) == 2
+            assert all(isinstance(f.exception(), ToolError) for f in done)
+            assert remote.remote_generate_molecule("CCO").properties["formula"] == "C2H6O"
+        assert all(f.result().svg for f in pending)
+
+
+def test_credit_checked_only_after_wait(monkeypatch):
+    clock = SimpleNamespace(wall=1000.0, cpu=0.0)
+    monkeypatch.setattr(remote, "time", SimpleNamespace(
+        monotonic=lambda: clock.wall, thread_time=lambda: clock.cpu,
+    ))
+    budget = remote._EMBED_BUDGET
+    with budget.charge():
+        clock.cpu += 1.1
+    with ThreadPoolExecutor(1) as pool:
+        with remote._CPU_SLOT:
+            future = pool.submit(budget.embed, Chem.MolFromSmiles("CCO"))
+            assert not wait([future], timeout=0.1).done
+            clock.wall += 60
+            clock.cpu += 5
+        assert future.result()
+        assert budget.accounts[None].spent == pytest.approx(0.1)
+
+
+def test_http_burst_rejects_excess_before_worker_queue(monkeypatch):
+    finish = Event()
+    entered = Event()
+    original = remote.remote_compare_molecules
+
+    @wraps(original)
+    def blocked(*args, **kwargs):
+        entered.set()
+        assert finish.wait(5)
+        return original(*args, **kwargs)
+
+    monkeypatch.setitem(remote._EXTRA_TOOLS, "compare_molecules", (
+        blocked, *remote._EXTRA_TOOLS["compare_molecules"][1:],
+    ))
+    cfg = remote.RemoteConfig(tools=("generate_molecule", "compare_molecules"))
+    with TestClient(remote.create_remote_app(cfg)) as client, ThreadPoolExecutor(20) as pool:
+        def compare():
+            req = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                   "params": {"name": "compare_molecules", "arguments": {"structures": ["C", "CCC"]}}}
+            return client.post("/mcp", json=req, headers={"Accept": "application/json, text/event-stream"})
+
+        futures = [pool.submit(compare) for _ in range(20)]
+        try:
+            assert entered.wait(2)
+            done, pending = wait(futures, timeout=1)
+            assert len(pending) == 8
+            assert all(f.result().status_code == 503 for f in done)
+        finally:
+            finish.set()
