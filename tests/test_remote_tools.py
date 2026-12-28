@@ -48,7 +48,7 @@ SNAPSHOT_DIR = Path(__file__).parent / "__snapshots__" / "remote"
 FROZEN = SNAPSHOT_DIR / "tools.json"
 SNAPSHOT_LIVE = SNAPSHOT_DIR / "tools-live.json"
 SNAPSHOT_ALL = SNAPSHOT_DIR / "tools-all.json"
-# Rückfallliste ohne die drei letzten Einträge der Ausrollliste in fly.toml.
+# Rückfallliste ohne die vier letzten Einträge der Ausrollliste in fly.toml.
 SNAPSHOT_OHNE_3D = SNAPSHOT_DIR / "tools-ohne-3d.json"
 UPDATE_HINT = (
     "Bewusst neu segnen mit:  UPDATE_REMOTESNAP_ALL=1 uv run pytest tests/test_remote_tools.py   "
@@ -275,11 +275,11 @@ def fly_liste(monkeypatch):
 
 
 def test_fly_toml_liste_ist_der_eingefrorene_stand(fly_liste):
-    """Die letzten drei Einträge lassen sich für den Rückfall auf 16 Werkzeuge streichen."""
-    assert fly_liste == AUSROLLLISTE + ",generate_3d,compare_molecules,generate_mechanism"
+    """Die letzten vier Einträge lassen sich für den Rückfall auf 16 Werkzeuge streichen."""
+    assert fly_liste == AUSROLLLISTE + ",generate_3d,compare_molecules,generate_mechanism,generate_protein_or_antibody"
     tools = RemoteConfig.from_env().tools
-    assert len(tools) == 19
-    assert tools == (*VORHER, *NEU)
+    assert len(tools) == 20
+    assert tools == (*VORHER, *NEU, PROTEIN)
     assert _serialize(_tool_list(create_remote_server())) == SNAPSHOT_LIVE.read_text(encoding="utf-8")
 
 

@@ -124,14 +124,14 @@ Empty or unset: the server is exactly the one-tool server above (frozen in
 `generate_molecule` is always included; an unknown name stops the server at startup. The list is
 set in `fly.toml` for the public server (the rollout list below); for your own deployment setting it is a deliberate operator step.
 
-The rollout list in this checkout contains 19 tools and is frozen in
+The rollout list in this checkout contains 20 tools and is frozen in
 `tests/__snapshots__/remote/tools-live.json`. Verify the live deployment separately.
 
 ```text
-generate_molecule,generate_reaction,generate_energy_profile,generate_titration_curve,generate_species_distribution,predict_spectrum,calculate_ph,generate_spectrum,generate_tlc,generate_calibration_curve,generate_pk_curve,generate_dose_response,calculate_solution,calculate_content,calculate_pharmacokinetics,calculate_lab,generate_3d,compare_molecules,generate_mechanism
+generate_molecule,generate_reaction,generate_energy_profile,generate_titration_curve,generate_species_distribution,predict_spectrum,calculate_ph,generate_spectrum,generate_tlc,generate_calibration_curve,generate_pk_curve,generate_dose_response,calculate_solution,calculate_content,calculate_pharmacokinetics,calculate_lab,generate_3d,compare_molecules,generate_mechanism,generate_protein_or_antibody
 ```
 
-Remove the last two entries to return to the previous 17 tools. Remove `generate_3d` as well
+Remove the last entry for 19 tools or the last three for 17 tools. Remove `generate_3d` as well
 for the 16-tool fallback frozen in `tests/__snapshots__/remote/tools-ohne-3d.json`.
 The explicit list keeps future additions disabled until reviewed. The `all` setting enables
 every supported tool, currently 20 including the optional protein viewer, frozen separately in `tests/__snapshots__/remote/tools-all.json`.

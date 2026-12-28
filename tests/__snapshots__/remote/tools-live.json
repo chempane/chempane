@@ -12,7 +12,7 @@
       "readOnlyHint": true,
       "title": "Draw a structure"
     },
-    "description": "Draw one compound as an interactive 2D chemical structure with functional groups.\n\nRenders a 2D skeletal formula (or requested projection) on the server with RDKit\nand returns an interactive panel showing the drawing, formula, molar mass and\nhighlighted functional groups. Read-only: writes no files.\n\nInput is an English or IUPAC compound name or a SMILES string; a name in another\nlanguage belongs in `label`.\n\nArgs:\n    name_or_smiles: English/IUPAC compound name or SMILES string (max 500 chars).\n    label: Optional display name below the structure (may be localized).\n    annotate_stereo: True prints CIP stereodescriptors (R/S, E/Z).\n    abbreviate_groups: True contracts common substituents (Ph, OAc, Boc).\n    render_style: \"\", \"compact\", \"presentation\" or \"grayscale\".\n    stereo_variants: True lists stereoisomers (max 3 open centers) as a pick list.\n    view: Optional view (\"all_h\", \"fischer\", \"haworth\", \"chair\").\nNot this tool for: two structures side by side — use compare_molecules.\n",
+    "description": "Draw one compound as an interactive 2D chemical structure with functional groups.\n\nRenders a 2D skeletal formula (or requested projection) on the server with RDKit\nand returns an interactive panel showing the drawing, formula, molar mass and\nhighlighted functional groups. Read-only: writes no files.\n\nInput is an English or IUPAC compound name or a SMILES string; a name in another\nlanguage belongs in `label`.\n\nArgs:\n    name_or_smiles: English/IUPAC compound name or SMILES string (max 500 chars).\n    label: Optional display name below the structure (may be localized).\n    annotate_stereo: True prints CIP stereodescriptors (R/S, E/Z).\n    abbreviate_groups: True contracts common substituents (Ph, OAc, Boc).\n    render_style: \"\", \"compact\", \"presentation\" or \"grayscale\".\n    stereo_variants: True lists stereoisomers (max 3 open centers) as a pick list.\n    view: Optional view (\"all_h\", \"fischer\", \"haworth\", \"chair\").\nNot this tool for: two structures side by side — use compare_molecules.\nNot this tool for: proteins or antibodies — use generate_protein_or_antibody.\n",
     "inputSchema": {
       "properties": {
         "abbreviate_groups": {
@@ -525,7 +525,7 @@
       "readOnlyHint": true,
       "title": "Show a 3D structure"
     },
-    "description": "Generate a 3D conformer of one compound, shown as a rotatable ball-and-stick model.\n\nFor names, tries a computed PubChem conformer by InChIKey. For typed\nstructures or a missing match, uses RDKit on the server. Returns atoms and\nbonds with explicit hydrogens. Read-only: writes no files.\n\nInput is an English or IUPAC compound name or a SMILES string; a name in another\nlanguage belongs in `label`. Small molecules only, up to 80 heavy atoms; the\nembedding stops after 15 seconds.\n\nArgs:\n    name_or_smiles: English/IUPAC compound name or SMILES string (max 500 chars).\n    label: Optional display name (max 120 chars).\n",
+    "description": "Generate a 3D conformer of one compound, shown as a rotatable ball-and-stick model.\n\nFor names, tries a computed PubChem conformer by InChIKey. For typed\nstructures or a missing match, uses RDKit on the server. Returns atoms and\nbonds with explicit hydrogens. Read-only: writes no files.\n\nInput is an English or IUPAC compound name or a SMILES string; a name in another\nlanguage belongs in `label`. Small molecules only, up to 80 heavy atoms; the\nembedding stops after 15 seconds.\n\nArgs:\n    name_or_smiles: English/IUPAC compound name or SMILES string (max 500 chars).\n    label: Optional display name (max 120 chars).\nNot this tool for: proteins or antibodies — use generate_protein_or_antibody.\n",
     "inputSchema": {
       "properties": {
         "label": {
@@ -6496,5 +6496,170 @@
       "type": "object"
     },
     "title": "Draw a reaction mechanism"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://chem-app/index.html"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "Show a protein or antibody"
+    },
+    "description": "Show a protein or antibody as a rotatable Cα backbone trace, with its source.\nGive a protein name, antibody name or gene symbol (optionally with species), up to 120 characters.\nExamples: insulin, hemoglobin, trastuzumab. A Fab is one arm, not an intact antibody.\nUses curated entries or UniProt, PDB and predicted AlphaFold models. Processed on the server\nwithout writing files. Downloads up to 1 MiB each, at most 1,500 residues. No sequences or SMILES.\nNot this tool for: a single compound — use generate_molecule.\nNot this tool for: a small-molecule conformer — use generate_3d.\n",
+    "inputSchema": {
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "remote_generate_protein_or_antibodyArguments",
+      "type": "object"
+    },
+    "name": "generate_protein_or_antibody",
+    "outputSchema": {
+      "$defs": {
+        "ProteinView": {
+          "description": "Protein cartoon for the panel (backbone N/Cα/O, secondary structure, bound groups).",
+          "properties": {
+            "chains": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Chains",
+              "type": "array"
+            },
+            "citation": {
+              "default": "",
+              "title": "Citation",
+              "type": "string"
+            },
+            "colorBy": {
+              "default": "ss",
+              "title": "Colorby",
+              "type": "string"
+            },
+            "identifier": {
+              "default": "",
+              "title": "Identifier",
+              "type": "string"
+            },
+            "ligands": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Ligands",
+              "type": "array"
+            },
+            "plddtMean": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Plddtmean"
+            },
+            "scheme": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Scheme"
+            },
+            "source": {
+              "default": "",
+              "title": "Source",
+              "type": "string"
+            },
+            "ssSource": {
+              "default": "deposited",
+              "title": "Sssource",
+              "type": "string"
+            },
+            "subtitle": {
+              "default": "",
+              "title": "Subtitle",
+              "type": "string"
+            },
+            "title": {
+              "default": "",
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "title": "ProteinView",
+          "type": "object"
+        }
+      },
+      "description": "Rotatable backbone trace with source identifier.",
+      "properties": {
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "protein": {
+          "$ref": "#/$defs/ProteinView"
+        },
+        "remote": {
+          "default": true,
+          "title": "Remote",
+          "type": "boolean"
+        },
+        "remoteTools": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Remotetools",
+          "type": "array"
+        },
+        "subtitle": {
+          "title": "Subtitle",
+          "type": "string"
+        },
+        "type": {
+          "default": "protein",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "subtitle",
+        "message",
+        "protein"
+      ],
+      "title": "RemoteProteinPayload",
+      "type": "object"
+    },
+    "title": "Show a protein or antibody"
   }
 ]

@@ -356,9 +356,9 @@ proves the reassembled payload equals the original; `test:host` runs a 20-molecu
 (`tests/test_prompts.py`).
 
 **Hosted server (`chempane/remote.py`).** Without `CHEMPANE_REMOTE_TOOLS` it serves only `generate_molecule`, frozen
-in `tests/__snapshots__/remote/tools.json`; the switch (list or `all`) adds tools from `REMOTE_TOOL_NAMES` (19 with
-`generate_molecule`), frozen in `tools-all.json`; the rollout list of the public server, set in `fly.toml` (19 tools) is frozen in
-`tools-live.json`. The 16-tool fallback without `generate_3d`, `compare_molecules` and `generate_mechanism` is frozen in
+in `tests/__snapshots__/remote/tools.json`; the switch (list or `all`) adds tools from `REMOTE_TOOL_NAMES` (20 with
+`generate_molecule`), frozen in `tools-all.json`; the rollout list of the public server, set in `fly.toml` (20 tools) is frozen in
+`tools-live.json`. The 16-tool fallback without `generate_protein_or_antibody`, `generate_3d`, `compare_molecules` and `generate_mechanism` is frozen in
 `tools-ohne-3d.json`. The panel shows a tool-calling button only when the payload's `remoteTools` lists that tool
 (`ui/src/utils/remoteTools.js`). A new hosted tool needs its own description in `remote.py`, per-call limits whose
 largest case stays under 110,000 characters (refused above, never cut), a builder in `server.py` that writes no

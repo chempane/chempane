@@ -14,10 +14,10 @@ primary_region = "fra"
   # Vorsichtiger Wert: jeder nicht offline lesbare Name geht an PubChem, das Vielnutzer drosselt
   # (Antwortkopf x-throttling-control; genaue Grenzwerte am 25.11.2026 nicht nachgeprüft).
   CHEMPANE_REMOTE_SHARED_RATE_LIMIT = "300"
-  # 19 Werkzeuge, eingefroren in tests/__snapshots__/remote/tools-live.json.
-  # Rückweg auf 17: die letzten zwei Einträge streichen. Für tools-ohne-3d.json
+  # 20 Werkzeuge, eingefroren in tests/__snapshots__/remote/tools-live.json.
+  # Rückweg auf 19: Protein streichen. Für 17 auch Vergleich und Mechanismus streichen. Für tools-ohne-3d.json
   # zusätzlich generate_3d streichen. Leer = nur generate_molecule.
-  CHEMPANE_REMOTE_TOOLS = "generate_molecule,generate_reaction,generate_energy_profile,generate_titration_curve,generate_species_distribution,predict_spectrum,calculate_ph,generate_spectrum,generate_tlc,generate_calibration_curve,generate_pk_curve,generate_dose_response,calculate_solution,calculate_content,calculate_pharmacokinetics,calculate_lab,generate_3d,compare_molecules,generate_mechanism"
+  CHEMPANE_REMOTE_TOOLS = "generate_molecule,generate_reaction,generate_energy_profile,generate_titration_curve,generate_species_distribution,predict_spectrum,calculate_ph,generate_spectrum,generate_tlc,generate_calibration_curve,generate_pk_curve,generate_dose_response,calculate_solution,calculate_content,calculate_pharmacokinetics,calculate_lab,generate_3d,compare_molecules,generate_mechanism,generate_protein_or_antibody"
   # Die PubChem-Drossel (chempane/outbound.py, höchstens 5 Starts je Sekunde) zählt je Prozess:
   # eine zweite Maschine verdoppelt die Rate gegenüber PubChem. Bei `--ha=false` bleiben.
 
