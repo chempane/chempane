@@ -318,7 +318,7 @@ The server builds on and asks:
 - [Mol*](https://molstar.org/) (MIT; Sehnal et al. 2021) for the protein cartoon in the panel; notices in [THIRD_PARTY_LICENSES](https://github.com/chempane/chempane/blob/main/THIRD_PARTY_LICENSES).
 - [OPSIN](https://github.com/dan2097/opsin), shipped inside py2opsin, for offline IUPAC names when Java is installed.
 - [PubChem](https://pubchem.ncbi.nlm.nih.gov/) and NCI CIR for names, properties and GHS data; ChEBI and KEGG for `lookup`.
-- [UniProt](https://www.uniprot.org/) (CC BY 4.0) for protein entries.
+- [UniProt](https://www.uniprot.org/) (CC BY 4.0) for protein entries and primary human gene symbols (Swiss-Prot, 2026-12-28, filtered for overlaps with SMILES).
 - [PDB](https://www.wwpdb.org/) structures (CC0), fetched through PDBe and the RCSB ModelServer, cited with their PDB ID.
 - [AlphaFold DB](https://alphafold.ebi.ac.uk/) models (CC BY 4.0; Jumper et al. 2021, Varadi et al. 2024).
 

@@ -1806,6 +1806,16 @@ def _protein_memory_busy() -> bool:
     return min(available, default=0) < 80 * 1024**2
 
 
+# Schnittmenge der primären menschlichen UniProtKB/Swiss-Prot-Gensymbole
+# (28.12.2026, 2–6 Zeichen) mit lokal lesbaren SMILES. So bleibt z. B. CCO privat.
+_GENE_SMILES = frozenset("""
+    BCCIP BOC BPI BSN CBS CCIN CCNC CCNF CCNI CCNO CCNP CCS CIC CINP CIPC CNBP CNP CP CPO CS
+    FIBIN FIBP FOS FOSB FSBP FSCB IBSP ICOS INIP INS INSC IPP NBN NIN NONO NOSIP NPB NPPB NPPC
+    NPS NSF OBSCN OSBP PC PCCB PCNP PIP PNN PNOC PNP PNPO PPBP PPCS PPIB PPIC PPIF PSPN SBSN
+    SBSPON SCIN SCOC SI SNCB SNN SOBP SON SPIB SPIC SPN SPOP SSB SSPN SSPOP
+""".split())
+
+
 def _protein_input(name):
     from chempane import protein_catalog as catalog
     from chempane.protein_structure import _THREE_TO_ONE
@@ -1814,14 +1824,16 @@ def _protein_input(name):
     if any(not ch.isprintable() or unicodedata.category(ch).startswith("M") for ch in name):
         raise ValueError(error)
     name = _check_text(name, "Protein name", 120)
-    if not name or re.search(r'[>:"|=]|\b(?:sequence|peptide|fasta)\b', name, re.I):
+    if not name or re.search(r'[>:"|=]|\b(?:sequence|fasta)\b', name, re.I):
         raise ValueError(error)
     symbol = re.sub(r"(?i)^(?:human|homo sapiens) +| +(?:human|homo sapiens)$", "", name)
+    if (re.search(r"(?i:\bpeptide)\s+[A-Z]{2,}\b", symbol)
+            or re.search(r"\bpeptide\s+[a-z]+$", symbol, re.I)):
+        raise ValueError(error)
     gene = "TP53" if symbol.casefold() == "p53" else symbol
     if catalog.curated_choice(name):
         return name, None
-    # INS ist auch ein gültiges SMILES. Die explizite Genlesart bleibt erhalten.
-    if gene == "INS":
+    if gene in _GENE_SMILES:
         return name, gene
     if structure_notation(name) or parse_smiles_input(symbol) is not None:
         raise ValueError(error)
@@ -1835,19 +1847,25 @@ def _protein_input(name):
     if re.search(rf"\b{residue}(?:[ ._-]*{residue})+\b", symbol, re.I):
         raise ValueError(error)
     for part in words if named else [*words, symbol]:
-        compact = re.sub(r"[ ._-]", "", part).upper()
-        # Auch „synthase“ und „deaminase“ bestehen nur aus Aminosäurekürzeln.
-        if (re.fullmatch(r"[ACGTU]{4,}", compact)
-                or (re.fullmatch(r"[ACDEFGHIKLMNPQRSTVWY]{8,}", compact)
-                    and not part.endswith("ase"))):
+        compact = re.sub(r"[ ._-]", "", part)
+        # Beim Großschreiben würde selbst „transferrin“ zur Peptidsequenz.
+        if (re.fullmatch(r"[ACGTU]{4,}", compact, re.I)
+                or re.fullmatch(r"[ACDEFGHIKLMNPQRSTVWY]{8,}", compact)
+                or (re.fullmatch(r"[ACDEFGHIKLMNPQRSTVWY]{20,}", part, re.I) and not part.endswith("ase"))
+                or (not named and len(words) > 1 and re.fullmatch(r"[ACDEFGHIKLMNPQRSTVWY]{8,}", compact, re.I))):
             raise ValueError(error)
 
     # Kurze Peptide sind von Gensymbolen nicht sicher zu unterscheiden.
     if re.fullmatch(r"[A-Z][A-Z0-9]{1,5}", gene) and not re.fullmatch(r"[A-Z][0-9]{5}", gene):
         return name, gene
     for word in words:
-        if (re.fullmatch(r"(?:Ph|Me|Et|Bu|Pr|Cl|Br|[CHNOSPFI]|[0-9]){3,}", word)
-                or re.search(r"[A-Z]{6,}", word)
+        # In Namen bezeichnen Zahlen und römische Ziffern häufig Untereinheiten.
+        if named and (re.fullmatch(r"[A-Z0-9]*[0-9][A-Z0-9]*", word) or re.fullmatch(r"[IVX]+", word)):
+            continue
+        if named and re.fullmatch(r"[A-Z]{3,5}", word) and parse_smiles_input(word) is None:
+            continue
+        if ((not word.isdigit() and re.fullmatch(r"(?:Ph|Me|Et|Bu|Pr|Cl|Br|[CHNOSPFI]|[0-9]){3,}", word))
+                or re.search(r"[A-Z]{8,}", word)
                 or (not named and re.fullmatch(r"[A-Z]{3,}", word))):
             raise ValueError(error)
     return name, None
@@ -1903,7 +1921,10 @@ def remote_generate_protein_or_antibody(name: str) -> RemoteProteinPayload:
         backbone = _load_protein_structure(choice)
         with _EMBED_BUDGET.charge():
             view = protein_render.make_view(backbone, choice.structure.chain_labels)
-            subtitle = f"{choice.source_label} · Cα trace · {view.residues} residues"
+            extent = f"{view.residues} residues"
+            if choice.kind in {"gene", "uniprot"} and choice.length and view.residues < choice.length:
+                extent = f"{view.residues} of {choice.length} residues in the UniProt entry"
+            subtitle = f"{choice.source_label} · Cα trace · {extent}"
             if choice.structure.note:
                 note = choice.structure.note.removesuffix(", with its four hemes")
                 subtitle += f" · {note}"
@@ -1912,6 +1933,8 @@ def remote_generate_protein_or_antibody(name: str) -> RemoteProteinPayload:
             protein = _protein_panel(choice, backbone, view, choice.figure_title, subtitle)
             protein.ligands = []
             message = f"{choice.headline}. {subtitle}. {protein.citation}."
+            if gene:
+                message += " Read as a human gene symbol. For another protein give the full name and species."
             if hints := _protein_hints(choice):
                 message += " " + hints
             if protein.scheme:
@@ -2624,7 +2647,8 @@ def _privacy_fields(tools: tuple[str, ...]) -> dict[str, str]:
         "receives": ", ".join(parts[:-1]) + ", and " + parts[-1],
         "elsewhere": (
             ("<p>For protein or antibody requests through generate_protein_or_antibody, only UniProt receives "
-             "names, gene symbols or species for lookup. UniProt may also receive any other text in this field. "
+             "names, gene symbols or species for lookup. UniProt may also receive any other text in this field, "
+             "including sequences that are not recognised. "
              "Unlabelled short peptides can look like gene symbols and may be sent to UniProt. "
              "PDBe and AlphaFold DB receive accession IDs, "
              "RCSB receives PDB IDs. No protein query from this tool goes to PubChem or NCI. "

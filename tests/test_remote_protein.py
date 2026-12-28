@@ -365,3 +365,64 @@ def test_unknown_gene_asks_for_name_and_species(monkeypatch):
 
 def test_short_peptide_disclosure():
     assert "short peptides" in remote._privacy_fields(("generate_molecule", TOOL))["elsewhere"]
+
+
+@pytest.mark.parametrize("name", [
+    "transferrin", "ferritin", "vimentin", "E-cadherin", "creatine kinase",
+    "Epidermal growth factor receptor", "Zinc finger protein 669", "Cytochrome P450 2D7",
+    "Transmembrane protein 105", "Small integral membrane protein 26",
+])
+def test_words_and_numbers_are_not_sequences(name):
+    assert remote._protein_input(name) == (name, None)
+
+
+@pytest.mark.parametrize("symbol", ["CBS", "FOS", "PNP", "ICOS", "CCNC"])
+def test_human_genes_with_structure_spelling(symbol):
+    assert remote._protein_input(symbol) == (symbol, symbol)
+
+
+def test_partial_entry_and_gene_reading(calls, monkeypatch):
+    from chempane import databases
+
+    monkeypatch.setattr(databases, "human_gene", lambda gene: dict(
+        accession="P60716", name="Example", gene=gene, organism="Homo sapiens", length=999))
+    data = call("MBP").structured_content
+    assert "of 999 residues in the UniProt entry" in data["protein"]["subtitle"]
+    assert "Read as a human gene symbol. For another protein give the full name and species." in data["message"]
+
+
+def test_sequence_disclosure():
+    assert "including sequences that are not recognised" in remote._privacy_fields(("generate_molecule", TOOL))["elsewhere"]
+
+
+@pytest.mark.parametrize("alphabet,minimum", [("ACDEFGHIKLMNPQRSTVWY", 10), ("ACGT", 12)])
+def test_random_chains_and_numbered_names(alphabet, minimum):
+    import random
+
+    rng = random.Random(1516)
+    for _ in range(1000):
+        chain = "".join(rng.choices(alphabet, k=rng.randint(minimum, 120)))
+        with pytest.raises(ValueError):
+            remote._protein_input(chain)
+    for number in range(100, 1100):
+        assert remote._protein_input(f"Membrane protein {number}")[1] is None
+
+
+@pytest.mark.parametrize("name", [
+    "Protein PIGBOS1", "Protein SFI1 homolog", "26S proteasome subunit", "RNA polymerase III",
+    "SH3 domain-containing protein", "Peptide chain release factor 1", "Calcitonin gene-related peptide 2",
+    "Gastrin-releasing peptide", "Phosphatidate cytidylyltransferase",
+])
+def test_protein_words_with_domain_or_chain_labels(name):
+    assert remote._protein_input(name) == (name, None)
+
+
+@pytest.mark.parametrize("name", ["Zinc finger CCCH domain-containing protein 3", "Heat shock protein HSP 90-alpha"])
+def test_domain_labels_in_names(name):
+    assert remote._protein_input(name) == (name, None)
+
+
+@pytest.mark.parametrize("name", ["peptide KVFGR human", "peptide mktayiaq", "peptide MKTAY mouse"])
+def test_explicit_peptide_label(name):
+    with pytest.raises(ValueError):
+        remote._protein_input(name)
