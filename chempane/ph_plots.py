@@ -295,7 +295,7 @@ def build_species_figure(
         alpha = alpha_fractions(pka_values, pka)[k]
         named.append(plot_points.Point(
             f"pka{k + 1}", "pka", f"pKa{k + 1}" if n > 1 else "pKa",
-            f"pH {pka:g} · α {alpha:.2f} each", (pka, alpha), float(f"{pka:g}"), float(f"{alpha:.2f}"),
+            f"pH {pka:g} · α {alpha:.2f}", (pka, alpha), float(f"{pka:g}"), float(f"{alpha:.2f}"),
         ))
     plot_points.attach(
         fig, "species", named, x=plot_points.axis("pH"), y=plot_points.axis("Species fraction α"),

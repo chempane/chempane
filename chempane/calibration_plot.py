@@ -143,14 +143,8 @@ def _name_points(fig, regression: dict, unknowns: Sequence[dict], x_label: str, 
     scatter = has_residual_scatter(regression)
     addition = regression.get("addition_intercept")
     name = "Standard" if addition is None else "Addition"
+    # Proben zuerst: Um sie geht es beim Ablesen, und bis zu 20 Standards stünden sonst davor.
     named = []
-    for i, (cx, cy, rest) in enumerate(zip(regression["x"], regression["y"], regression["residuals"]), start=1):
-        shown, (level, sy) = format_number(cx), signal(cy)
-        named.append(plot_points.Point(
-            f"std{i}", "standard", f"{name} {i}",
-            f"{amount(shown)} · {level} · residual {format_number(rest if scatter else 0.0, '.3g')}",
-            (cx, cy), _shown(shown), sy, "Standards" if addition is None else "Additions",
-        ))
     for i, u in enumerate(unknowns, start=1):
         level, sy = signal(u["signal"])
         text = _reading(u)
@@ -163,6 +157,13 @@ def _name_points(fig, regression: dict, unknowns: Sequence[dict], x_label: str, 
         shown = format_number(addition)
         named.append(plot_points.Point(
             "x-intercept", "intercept", "x-intercept", amount(shown), (addition, 0.0), _shown(shown), 0.0,
+        ))
+    for i, (cx, cy, rest) in enumerate(zip(regression["x"], regression["y"], regression["residuals"]), start=1):
+        shown, (level, sy) = format_number(cx), signal(cy)
+        named.append(plot_points.Point(
+            f"std{i}", "standard", f"{name} {i}",
+            f"{amount(shown)} · {level} · residual {format_number(rest if scatter else 0.0, '.3g')}",
+            (cx, cy), _shown(shown), sy, "Standards" if addition is None else "Additions",
         ))
     # Einheit in eckigen oder runden Klammern am Ende gehört nicht in den Namen
     x_name = plot_points.axis(x_label)["name"]

@@ -153,7 +153,7 @@ def test_species_points_sit_where_the_two_curves_cross(pkas, alpha):
     for k, p in enumerate(points):
         assert to_line(p["at"], lines[k]) < 1 and to_line(p["at"], lines[k + 1]) < 1
     if alpha:
-        assert points[0]["text"] == f"pH 4.76 · α {alpha} each"
+        assert points[0]["text"] == f"pH 4.76 · α {alpha}"
     else:
         assert min(p["y"] for p in points) < 0.45, "nahe pKa: nicht bei α = 0,5"
 
