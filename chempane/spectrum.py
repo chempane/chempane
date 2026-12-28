@@ -186,6 +186,9 @@ LABEL_NEAR_FRAC = 0.06
 _TRANSMISSION_DEPTH = 95.0
 _CURVE_POINTS = 2000
 
+# Oberer Rand der Typen „absorption“: 18 % Luft über einer Einzelbande (Höhe 1).
+_ABSORPTION_TOP = 1.18
+
 
 @dataclass(frozen=True)
 class _Peak:
@@ -302,8 +305,11 @@ def build_curve(
         # 0 % abgeschnitten: zwei starke Nachbarbanden (Aspirin C=O 1750/1690)
         # lagen als flacher Boden auf der Achse (Befund 30.10.2026).
         return xs, [_transmission(cfg, parsed, x) for x in xs]
-    ys = [sum(_peak_value(cfg, p, x) for p in parsed) for x in xs]
-    return xs, ys
+    return xs, [_sum_value(cfg, parsed, x) for x in xs]
+
+
+def _sum_value(cfg: SpectrumConfig, peaks: list[_Peak], x: float) -> float:
+    return sum(_peak_value(cfg, p, x) for p in peaks)
 
 
 def _transmission(cfg: SpectrumConfig, peaks: list[_Peak], x: float) -> float:
@@ -313,10 +319,20 @@ def _transmission(cfg: SpectrumConfig, peaks: list[_Peak], x: float) -> float:
     return t
 
 
+def _overflows(cfg: SpectrumConfig, y: Sequence[float]) -> bool:
+    """Addieren sich nahe Banden über den üblichen Achsenrand?"""
+    return cfg.kind == "absorption" and max(y) > _ABSORPTION_TOP
+
+
 def _apex(
-    cfg: SpectrumConfig, p: _Peak, peaks: list[_Peak]
+    cfg: SpectrumConfig, p: _Peak, peaks: list[_Peak], on_sum: bool = False
 ) -> tuple[float, float, bool]:
-    """(x, y, oberhalb?) für die Label-Position eines Peaks."""
+    """(x, y, oberhalb?) für die Label-Position eines Peaks.
+
+    `on_sum`: auf der gezeichneten Summenkurve statt auf der Einzelbande.
+    """
+    if on_sum:
+        return p.position, _sum_value(cfg, peaks, p.position), True
     if cfg.kind == "transmission":
         # Auf der Kurve, nicht auf der Einzelbande — Nachbarn vertiefen sie.
         return p.position, _transmission(cfg, peaks, p.position), False
@@ -354,7 +370,9 @@ def _build_figure(
         limit = 1.25 * max(abs(v) for v in y)
         ax.set_ylim(-limit, limit)
     elif cfg.kind == "absorption":
-        ax.set_ylim(0, 1.18)
+        # Nahe Banden addieren sich: Die Achse wächst mit, die Kurve wird nie abgeschnitten.
+        # Was unter den üblichen Rand passt, behält Achse und Beschriftung unverändert.
+        ax.set_ylim(0, _ABSORPTION_TOP * (max(y) if _overflows(cfg, y) else 1.0))
 
     x_lo, x_hi = _x_range(cfg, parsed)
     ax.set_xlim(x_lo, x_hi)
@@ -382,7 +400,7 @@ def _build_figure(
     y_span = ax.get_ylim()[1] - y_lo
     px_per_pt = fig.dpi / 72.0
     labeled = sorted(
-        ((_apex(cfg, p, parsed), p) for p in parsed if p.label),
+        ((_apex(cfg, p, parsed, _overflows(cfg, y)), p) for p in parsed if p.label),
         key=lambda item: item[0][0],
     )
     placed: list = []
