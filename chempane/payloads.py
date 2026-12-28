@@ -88,7 +88,7 @@ class ProteinView(BaseModel):
     colorBy: str = "ss"  # Ausgangsfarbe: "ss" | "chain"
     # Je Kette: id, label, color, first, last, segments=[{ca: Base64 int16 in
     # 0,1 Å, o: Base64 int8 O−Cα in 0,1 Å, ss: "HEC…", q: AlphaFold-
-    # Konfidenzklasse 1–4 je Rest}] — Format in protein_view.py
+    # Konfidenzklasse 1–4 je Rest, r: Restnummern als Läufe [erste, Anzahl]}] — Format in protein_view.py
     chains: list[dict[str, Any]] = []
     # Cofaktoren/Metallionen/Inhibitoren: code, name, chain, e (Elemente), xyz (wie ca)
     ligands: list[dict[str, Any]] = []

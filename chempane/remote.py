@@ -2209,6 +2209,12 @@ _ENGINE_OPEN = '<script type="text/plain" id="chem-cartoon-engine">'
 _NOTICES_OPEN = '<script type="text/plain" id="chem-third-party-notices">'
 
 
+def _build_revision() -> str:
+    """Ausgelieferter Stand (volle Git-SHA) oder "" — alles andere gelangt nie nach außen."""
+    revision = env("BUILD_SHA")
+    return revision if len(revision) == 40 and all(c in "0123456789abcdef" for c in revision) else ""
+
+
 def remote_app_ui() -> str:
     """Serve the MCP App UI (single-page React app)."""
     # Das Panel trägt die Mol*-Engine für Proteine als Textblock (rund 2,5 MB von 3 MB).
@@ -2216,6 +2222,10 @@ def remote_app_ui() -> str:
     # ui/src/protein/ribbonEngine.js im Startteil. Vom Block bleibt nur der Kopfkommentar
     # mit den Lizenzhinweisen, unter anderer id. dist/ selbst bleibt unberührt.
     html = chem_app_ui()
+    # Das Panel nennt seinen Stand in capture_view. Im Bundle selbst kann er nicht stehen:
+    # der liegt im selben Commit, dessen SHA er nennen müsste.
+    if revision := _build_revision():
+        html = html.replace("<head>", f'<head><meta name="chempane-build" content="{revision}">', 1)
     start = html.find(_ENGINE_OPEN)
     if start < 0:
         return html
@@ -2788,8 +2798,8 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
         host=cfg.host,
     )
 
-    revision = env("BUILD_SHA")
-    build = {"build": revision} if len(revision) == 40 and all(c in "0123456789abcdef" for c in revision) else {}
+    revision = _build_revision()
+    build = {"build": revision} if revision else {}
 
     async def healthz(_request: Request) -> Response:
         # Fly und der Wächter fragen regelmäßig: so erscheint die Zählzeile auch nach einer stillen Stunde.

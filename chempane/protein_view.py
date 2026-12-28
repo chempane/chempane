@@ -14,11 +14,16 @@ mit O, das der Cartoon für die Bandorientierung braucht. Die Antwort trägt die
 Daten zweimal (Text für das Modell + structuredContent), und über ~150 000
 Zeichen bekommt das Panel sie in Claude gar nicht (Anthropic-Doku
 „Troubleshooting“), darum zählt hier jedes Zeichen.
+
+Restnummern (W21): je Segment `r` = Läufe [erste Nummer, Anzahl]. Das Panel
+hebt damit Abschnitte nach Nummer hervor; hinter einer Lücke wäre die
+Zuordnung aus `first`/`last` allein geraten.
 """
 
 from __future__ import annotations
 
 import base64
+import re
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
@@ -31,12 +36,13 @@ CHAIN_PALETTE = ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7", "#56B4E9
 
 
 class ViewSegment(NamedTuple):
-    """Ein gedrehtes Segment: Cα (N×3), Sekundärstruktur, pLDDT, Carbonyl-O (N×3, NaN = fehlt)."""
+    """Ein gedrehtes Segment: Cα (N×3), Sekundärstruktur, pLDDT, Carbonyl-O (N×3, NaN = fehlt), Nummernläufe."""
 
     ca: np.ndarray
     ss: str
     plddt: list[float]
     o: np.ndarray
+    runs: list[list[int]] | tuple = ()
 
 
 @dataclass
@@ -174,7 +180,7 @@ def make_view(backbone: Backbone, chain_labels: dict[str, str] | None = None) ->
         o = _points(seg.o or [None] * len(seg.coords))
         o = (o - center) @ rot.T  # NaN bleibt NaN
         entry = chains.setdefault(seg.chain, {"id": seg.chain, "segments": [], "first": seg.first})
-        entry["segments"].append(ViewSegment(ca, seg.ss, list(seg.plddt), o))
+        entry["segments"].append(ViewSegment(ca, seg.ss, list(seg.plddt), o, residue_runs(seg.numbers)))
         entry["last"] = seg.last
     ordered = list(chains.values())
     for i, c in enumerate(ordered):
@@ -222,8 +228,26 @@ def decode_offsets(text: str) -> np.ndarray:
     return np.frombuffer(base64.b64decode(text), dtype="i1").reshape(-1, 3).astype(float) / 10
 
 
+def residue_runs(numbers: list[str]) -> list[list[int]]:
+    """Restnummern → Läufe [erste Nummer, Anzahl]; [] = eine Nummer ist nicht lesbar.
+
+    Ein Einschub (52A) zählt unter seiner Grundnummer: Wer 52 wählt, meint 52, 52A und 52B.
+    """
+    runs: list[list[int]] = []
+    for text in numbers:
+        match = re.match(r"-?\d+", text)
+        if match is None:
+            return []
+        number = int(match.group())
+        if runs and number == runs[-1][0] + runs[-1][1]:
+            runs[-1][1] += 1
+        else:
+            runs.append([number, 1])
+    return runs
+
+
 def panel_chains(view: View) -> list[dict]:
-    """Ketten fürs Panel: je Segment `ca`, `o` (Base64), `ss`, ggf. `q` (pLDDT-Klasse)."""
+    """Ketten fürs Panel: je Segment `ca`, `o` (Base64), `ss`, ggf. `q` (pLDDT-Klasse) und `r` (Nummern)."""
     out = []
     for c in view.chains:
         segs = []
@@ -231,6 +255,8 @@ def panel_chains(view: View) -> list[dict]:
             item = {"ca": encode_xyz(seg.ca), "o": encode_offsets(seg.ca, seg.o), "ss": seg.ss}
             if seg.plddt:
                 item["q"] = "".join(plddt_class(v) for v in seg.plddt)
+            if seg.runs:
+                item["r"] = [list(run) for run in seg.runs]
             segs.append(item)
         out.append({"id": c["id"], "label": c["label"], "color": c["color"],
                     "first": c.get("first", ""), "last": c.get("last", ""), "segments": segs})

@@ -16,6 +16,7 @@ import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 from starlette.testclient import TestClient
 
+from chempane import remote
 from chempane.remote import (
     MAX_INPUT_LENGTH,
     RemoteConfig,
@@ -884,3 +885,17 @@ def test_healthz_includes_only_valid_build_ids(monkeypatch):
             info = client.get("/healthz").json()
             assert info.get("build") == expected
             assert info["version"]
+
+
+def test_hosted_panel_page_names_the_build_only_when_it_is_a_revision(monkeypatch):
+    """W21: capture_view nennt den Stand der Seite, die der Host wirklich zeigt."""
+    monkeypatch.delenv("CHEMPANE_BUILD_SHA", raising=False)
+    plain = remote.remote_app_ui()
+    assert "chempane-build" not in plain.split("<script", 1)[0]
+    monkeypatch.setenv("CHEMPANE_BUILD_SHA", "a" * 40)
+    tag = f'<meta name="chempane-build" content="{"a" * 40}">'
+    page = remote.remote_app_ui()
+    assert page.split("<script", 1)[0].count(tag) == 1
+    assert page.replace(tag, "", 1) == plain
+    monkeypatch.setenv("CHEMPANE_BUILD_SHA", '"><script>')
+    assert remote.remote_app_ui() == plain

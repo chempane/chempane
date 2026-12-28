@@ -197,6 +197,7 @@ class Segment:
     c: list[XYZ | None] = field(default_factory=list)
     o: list[XYZ | None] = field(default_factory=list)
     seq: str = ""  # Einbuchstabencode je Rest (X = unbekannt); Prolin hat kein H
+    numbers: list[str] = field(default_factory=list)  # auth_seq_id je Rest, mit Einschubcode
 
 
 @dataclass
@@ -446,6 +447,7 @@ def backbone_from_mmcif(
             current.seq += _THREE_TO_ONE.get(res["comp"], "X")
             current.ss += code or "C"
             current.last = res["resnum"]
+            current.numbers.append(res["resnum"])
             if source == "alphafold":
                 try:
                     current.plddt.append(float(res["b"]))

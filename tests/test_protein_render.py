@@ -48,6 +48,23 @@ def test_panel_chains_carry_c_alpha_and_carbonyl_as_base64():
     assert len(seg["ca"]) == 8 * 21 and len(seg["o"]) == 4 * 21  # 12 Zeichen je Rest
 
 
+def test_panel_segments_name_their_residue_numbers():
+    """W21: Läufe [erste Nummer, Anzahl]; ohne sie wäre die Zuordnung hinter einer Lücke geraten."""
+    fab = pr.panel_chains(pr.make_view(_bb("1HZH", ["H", "K", "L", "M"])))
+    assert len(fab) == 4
+    for chain in fab:
+        for seg in chain["segments"]:
+            assert sum(n for _, n in seg["r"]) == len(seg["ss"])
+        assert str(chain["segments"][0]["r"][0][0]) == chain["first"]
+    lyz = pr.panel_chains(pr.make_view(_bb("1LYZ", ["A"])))[0]
+    assert [seg["r"] for seg in lyz["segments"]] == [[[1, 129]]]
+
+
+def test_residue_runs_keep_jumps_and_insertion_codes():
+    assert pv.residue_runs(["-1", "0", "1", "52", "52A", "52B", "53"]) == [[-1, 3], [52, 1], [52, 1], [52, 2]]
+    assert pv.residue_runs(["1", "?"]) == [], "unlesbare Nummer: lieber keine als falsche"
+
+
 def test_panel_ligands_are_rotated_with_the_protein():
     bb = _bb("2HHB")
     view = pr.make_view(bb)
