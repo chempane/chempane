@@ -1903,29 +1903,38 @@ def _protein_hints(choice):
 
 def remote_generate_protein_or_antibody(name: str) -> RemoteProteinPayload:
     """Show a protein or antibody as a rotatable Cα backbone trace, with its source.
-    Give a protein name, antibody name or gene symbol (optionally with species), up to 120 characters.
+    Give a protein or antibody name, gene symbol, UniProt accession or complete suggestion (up to 120 characters).
     Examples: insulin, hemoglobin, trastuzumab. A Fab is one arm, not an intact antibody.
     Uses curated entries or UniProt, PDB and predicted AlphaFold models. Processed on the server
     without writing files. Downloads up to 1 MiB each, at most 1,500 residues. No sequences or SMILES.
     """
     from chempane import protein_catalog, protein_render, resolver
     from chempane import protein_structure as ps
+    from chempane.databases import protein_accession, protein_by_accession
     from chempane.server import _load_protein_structure, _protein_panel
 
-    name, gene = _protein_input(name)
-    if prompt := protein_catalog.human_family_prompt(name):
-        raise ValueError(prompt)
+    acc = protein_accession(name)
+    gene = None
+    if acc:
+        name = acc
+    else:
+        name, gene = _protein_input(name)
+        if prompt := protein_catalog.human_family_prompt(name):
+            raise ValueError(prompt)
     if _protein_memory_busy() or not _PROTEIN_SLOT.acquire(blocking=False):
         raise ToolError("The protein viewer is busy. Please retry in a few seconds.")
     token = ps.HOSTED.set(True)
     deadline = ps.HOSTED_DEADLINE.set(time.monotonic() + ps._HOSTED_SECONDS)
     cpu = ps.HOSTED_CPU.set(_EMBED_BUDGET.charge)
+    retry = "Retry with one complete suggestion or its UniProt accession: "
     try:
         base, species = protein_catalog.organism_hint(name)
         human = not species or species == "Homo sapiens"
         if human and base.casefold() == "tau":
             gene = "MAPT"
-        if human and base.casefold() == "ubiquitin":
+        if acc:
+            choice = protein_catalog.from_uniprot_record(protein_by_accession(acc), acc)
+        elif human and base.casefold() == "ubiquitin":
             choice = protein_catalog.ProteinChoice(
                 kind="curated", query=name, title="Ubiquitin", organism="Homo sapiens",
                 accession=("P0CG48",), structure=protein_catalog.StructureRef(
@@ -1935,7 +1944,7 @@ def remote_generate_protein_or_antibody(name: str) -> RemoteProteinPayload:
 
             record = human_gene(gene)
             if record and record.get("choices"):
-                raise ValueError("Retry with a primary human gene symbol: " + " / ".join(record["choices"]))
+                raise ValueError(retry + " / ".join(record["choices"]))
             choice = protein_catalog.from_gene_record(record, name) if record else None
         else:
             choice = resolver.protein_choice(name)
@@ -1947,8 +1956,8 @@ def remote_generate_protein_or_antibody(name: str) -> RemoteProteinPayload:
                     options = [record["name"], *(item["name"] for item in record["others"])]
                 if options:
                     label = "Related UniProt entries only" if record.get("related") else "UniProt search results"
-                    raise ValueError(f"Please specify the full protein name and species. {label}: "
-                                     + " / ".join(options[:4]))
+                    raise ValueError(f"Please specify the full protein name and species. {label}. "
+                                     + retry + " / ".join(options[:4]))
             if not record or record.get("family"):
                 raise ValueError("Give a more specific full protein name and species or a primary gene symbol.")
             gene = None
@@ -1980,8 +1989,14 @@ def remote_generate_protein_or_antibody(name: str) -> RemoteProteinPayload:
             protein = _protein_panel(choice, backbone, view, choice.figure_title, subtitle)
             protein.ligands = []
             message = f"{choice.headline}. {subtitle}. {protein.citation}."
-            if gene:
+            if acc:
+                message += f" Read as UniProt accession {acc}."
+            elif gene and choice.gene and choice.gene != gene:
+                message += f" Read as a human gene synonym ({gene} for {choice.gene})."
+            elif gene:
                 message += " Read as a human gene symbol. For another protein give the full name and species."
+            elif choice.kind == "uniprot":
+                message += f" Matched by protein name or alias (UniProt {choice.accession[0]})."
             if hints := _protein_hints(choice):
                 message += " " + hints
             if protein.scheme:
@@ -1990,8 +2005,10 @@ def remote_generate_protein_or_antibody(name: str) -> RemoteProteinPayload:
                 message += f" Predicted model, mean pLDDT {view.plddt_mean}."
             return RemoteProteinPayload(name=name, subtitle=subtitle, protein=protein, message=message)
     except ps.TooLarge as exc:
-        raise ValueError(str(exc)) from exc
+        raise ValueError(f"UniProt {acc}. {exc}" if acc else str(exc)) from exc
     except ps.NoStructure as exc:
+        if acc:
+            raise ValueError(f"UniProt {acc}. No structure found for this exact entry within the 1 MiB download limit.") from exc
         raise ValueError("No structure available. Try a different protein or species.") from exc
     except (ps.StructureUnavailable, LookupError, TypeError, AttributeError, ArithmeticError) as exc:
         raise ValueError("Protein structure unavailable. Retry later or specify a different species.") from exc
@@ -2640,7 +2657,7 @@ alleged infringement.</p>
 # kurze Texte über Beschriftung und Titel hinaus, Zahlen). Fehlt ein Werkzeug, scheitert die Seite
 # laut (KeyError) statt still zu wenig zu nennen.
 _RECEIVES = {
-    "generate_protein_or_antibody": (False, ("protein or antibody names, gene symbols and species",), ()),
+    "generate_protein_or_antibody": (False, ("protein or antibody names, gene symbols, species and UniProt accessions",), ()),
     "compare_molecules": (True, ("comparison labels",), ()),
     "generate_mechanism": (True, ("mechanism family",), ("step number",)),
     "generate_molecule": (True, (), ()),
@@ -2694,11 +2711,12 @@ def _privacy_fields(tools: tuple[str, ...]) -> dict[str, str]:
         "receives": ", ".join(parts[:-1]) + ", and " + parts[-1],
         "elsewhere": (
             ("<p>For protein or antibody requests through generate_protein_or_antibody, only UniProt receives "
-             "names, gene symbols or species for lookup. UniProt may also receive any other text in this field, "
+             "names, gene symbols, species or UniProt accessions for lookup. UniProt may also receive any other text in this field, "
              "including sequences that are not recognised. "
              "Unlabelled short peptides can look like gene symbols and may be sent to UniProt. "
              "PDBe and AlphaFold DB receive accession IDs, "
              "RCSB receives PDB IDs. No protein query from this tool goes to PubChem or NCI. "
+             "UniProt results are cached in memory by hashed request for up to 24 hours. "
              "Up to two structures are cached in memory by ID until replacement or restart. "
              "Protein rendering shares the CPU credit for comparisons and 3D models. Credit is tracked "
              "in memory by hashed network address (IPv4 or IPv6 /64), without the protein name.</p>"

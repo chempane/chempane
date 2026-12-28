@@ -6510,7 +6510,7 @@
       "readOnlyHint": true,
       "title": "Show a protein or antibody"
     },
-    "description": "Show a protein or antibody as a rotatable Cα backbone trace, with its source.\nGive a protein name, antibody name or gene symbol (optionally with species), up to 120 characters.\nExamples: insulin, hemoglobin, trastuzumab. A Fab is one arm, not an intact antibody.\nUses curated entries or UniProt, PDB and predicted AlphaFold models. Processed on the server\nwithout writing files. Downloads up to 1 MiB each, at most 1,500 residues. No sequences or SMILES.\nNot this tool for: a single compound — use generate_molecule.\nNot this tool for: a small-molecule conformer — use generate_3d.\n",
+    "description": "Show a protein or antibody as a rotatable Cα backbone trace, with its source.\nGive a protein or antibody name, gene symbol, UniProt accession or complete suggestion (up to 120 characters).\nExamples: insulin, hemoglobin, trastuzumab. A Fab is one arm, not an intact antibody.\nUses curated entries or UniProt, PDB and predicted AlphaFold models. Processed on the server\nwithout writing files. Downloads up to 1 MiB each, at most 1,500 residues. No sequences or SMILES.\nNot this tool for: a single compound — use generate_molecule.\nNot this tool for: a small-molecule conformer — use generate_3d.\n",
     "inputSchema": {
       "properties": {
         "name": {

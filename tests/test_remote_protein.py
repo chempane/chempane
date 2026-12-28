@@ -11,6 +11,15 @@ from mcp.server.mcpserver.exceptions import ToolError
 from chempane import protein_structure as ps
 from chempane import remote, resolver, server
 
+
+@pytest.fixture(autouse=True)
+def isolated_uniprot(monkeypatch):
+    from chempane import databases
+
+    monkeypatch.setattr(databases, "_PROTEIN_RESULTS", {})
+    monkeypatch.setattr(databases, "_UNIPROT_RESUME", 0.0)
+
+
 FIX = Path(__file__).parent / "__fixtures__" / "pdb"
 TOOL = "generate_protein_or_antibody"
 
@@ -694,16 +703,16 @@ def test_missing_primary_gene_offers_protein_candidates(monkeypatch):
         call("CD20")
 
 
-def test_gene_synonym_offers_primary_before_foreign_alias(monkeypatch, calls):
+def test_unique_gene_synonym_uses_primary(monkeypatch, calls):
     from chempane import databases
 
     hit = _reviewed("Mitogen-activated protein kinase 1")
     hit["genes"] = [{"geneName": {"value": "MAPK1"}, "synonyms": [{"value": "ERK2"}]}]
     monkeypatch.setattr(databases, "_gene_search", lambda *args: [hit])
     monkeypatch.setattr(resolver, "_protein_lookup", lambda n: pytest.fail("foreign alias"))
-    with pytest.raises(ToolError, match="MAPK1"):
-        call("ERK2")
-    assert not calls
+    monkeypatch.setattr(server, "_load_protein_structure", lambda choice: ps.pdb_backbone("1LYZ", ["A"]))
+    msg = call("ERK2").structured_content["message"]
+    assert "MAPK1" in msg and "synonym" in msg and "ERK2" in msg
 
 
 def test_short_form_competes_with_unrelated_alias(monkeypatch, calls):
@@ -853,3 +862,150 @@ def test_unmapped_extension_warns_even_when_chain_is_shorter(monkeypatch, calls)
     assert "outside" in call("example protein").structured_content["subtitle"]
     entry["end"] = 129
     assert "outside" not in call("example protein").structured_content["subtitle"]
+
+
+@pytest.mark.parametrize("acc", ["P02701", "G3ECR1", "A0A123B456"])
+def test_retry_exact_entry(monkeypatch, calls, acc):
+    from chempane import databases as db
+
+    urls = []
+    entry = dict(_reviewed("Example", species="Other (strain X)"), primaryAccession=acc)
+    option, = db._protein_candidates([entry], related=False)["choices"]
+
+    def get(url, timeout):
+        urls.append(url)
+        r = requests.Response()
+        r.status_code = 200
+        r.json = lambda: entry
+        return r
+
+    monkeypatch.setattr(db, "_protein_request", get)
+    monkeypatch.setattr(server, "_load_protein_structure", lambda choice: ps.pdb_backbone("1LYZ", ["A"]))
+    for query in [option, acc]:
+        msg = call(query).structured_content["message"]
+        assert acc in msg and "Example" in msg and "Other" in msg
+    assert len(urls) == 2 and all(f"/{acc}.json?" in url and "sequence" not in url for url in urls)
+    entry["primaryAccession"] = "Q12345"
+    with pytest.raises(ToolError, match=acc):
+        call(acc)
+
+
+def test_lookup_cache_and_throttle(monkeypatch):
+    from chempane import databases as db
+
+    now = [0]
+    urls = []
+
+    def get(url, timeout):
+        urls.append(url)
+        r = requests.Response()
+        r.status_code = 429 if len(urls) == 2 else 200
+        r.headers["Retry-After"] = "75"
+        r._content = b'{"results":[]}'
+        return r
+
+    monkeypatch.setattr(ps, "_hosted_get", get)
+    monkeypatch.setattr(db, "monotonic", lambda: now[0])
+    token = ps.HOSTED.set(True)
+    try:
+        for _ in range(2):
+            assert db.human_gene("TEST") is None
+        assert len(urls) == 1
+        now[0] += 86400
+        with pytest.raises(ps.StructureUnavailable):
+            db.human_gene("TEST")
+        now[0] += 74
+        with pytest.raises(ps.StructureUnavailable):
+            db.human_gene("OTHER")
+        assert len(urls) == 2
+        now[0] += 1
+        assert db.human_gene("OTHER") is None and len(urls) == 3
+    finally:
+        ps.HOSTED.reset(token)
+
+
+def test_foreign_exact_and_ranking():
+    from chempane import databases as db
+
+    entry = _reviewed("Example", species="Other species")
+    noise = _reviewed("Chaperone for example")
+
+    def search(query):
+        return [noise] if "9606" in query else [entry]
+
+    assert db._hosted_protein(["example"], "", search)["name"] == "Example"
+    entry["proteinDescription"]["recommendedName"]["fullName"]["value"] = "Example 1"
+    assert db._hosted_protein(["example"], "", search)["choices"][0].startswith("Example 1")
+
+
+def test_unique_foreign_short_name():
+    from chempane import databases as db
+
+    target = _reviewed("Example protein", species="Other species")
+    target["proteinDescription"]["recommendedName"]["shortNames"] = [{"value": "ExProt"}]
+    result = db._hosted_protein(["ExProt"], "", lambda q: [] if "9606" in q else [target])
+    assert result["name"] == "Example protein"
+
+
+def test_accession_with_unverified_label_sends_only_id(monkeypatch, calls):
+    from chempane import databases as db
+
+    urls = []
+
+    def get(url, timeout):
+        urls.append(url)
+        r = requests.Response()
+        r.status_code = 404
+        return r
+
+    monkeypatch.setattr(db, "_protein_request", get)
+    with pytest.raises(ToolError, match="P02701"):
+        call("Private label (Unknown, P02701)")
+    assert len(urls) == 1 and "/P02701.json?" in urls[0] and "Private" not in urls[0]
+    for invalid in ("P0270X", "Q12345-2", "A01234", "A0A123B45", "P02701/../"):
+        assert db.protein_accession(invalid) is None
+        with pytest.raises(ValueError):
+            db.protein_by_accession(invalid)
+    assert len(urls) == 1
+
+
+def test_retry_after_date(monkeypatch):
+    from chempane import databases as db
+
+    monkeypatch.setattr(db, "time", lambda: 10)
+    assert db._retry_seconds("Thu, 01 Jan 1970 00:01:00 GMT") == 50
+    assert db._retry_seconds("not a date") == 60
+
+
+def test_unavailable_mapping_is_not_no_structure(monkeypatch):
+    def offline(*args):
+        raise ps.StructureUnavailable("offline")
+
+    def missing(*args):
+        raise ps.NoStructure("missing")
+
+    monkeypatch.setattr(ps, "_pdb_chains", offline)
+    monkeypatch.setattr(ps, "alphafold_backbone", missing)
+    token = ps.HOSTED.set(True)
+    try:
+        with pytest.raises(ps.StructureUnavailable, match="offline"):
+            ps.structure_for_accession("P02701")
+    finally:
+        ps.HOSTED.reset(token)
+
+
+def test_hosted_prediction_needs_requested_accession(monkeypatch, calls):
+    original = ps._get
+    data = requests.Response()
+    data.status_code = 200
+    data._content = b'[{"uniprotAccession":"P60716-2","cifUrl":"https://alphafold.ebi.ac.uk/files/other.cif"}]'
+    monkeypatch.setattr(ps, "_get", lambda url: data if "/prediction/" in url else original(url))
+    token = ps.HOSTED.set(True)
+    try:
+        with pytest.raises(ps.NoStructure):
+            ps.alphafold_backbone("P60716")
+        assert not calls
+        data._content = data.content[:-1] + b',' + (FIX / "af_P60716.json").read_bytes().strip()[1:]
+        assert ps.alphafold_backbone("P60716").identifier == "AF-P60716-F1-model_v6"
+    finally:
+        ps.HOSTED.reset(token)

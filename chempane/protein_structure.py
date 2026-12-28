@@ -722,8 +722,13 @@ def alphafold_backbone(accession: str) -> Backbone:
         if resp.status_code != 200:
             raise StructureUnavailable(f"AlphaFold API answered {resp.status_code}")
         try:
-            entry = resp.json()[0]
-            url = entry["cifUrl"]
+            models = resp.json()
+            if HOSTED.get():
+                # AlphaFold liefert teils nur abweichende Isoformen.
+                models = [m for m in models if m["uniprotAccession"] == accession]
+                if not models:
+                    raise NoStructure("No prediction for this exact accession")
+            url = models[0]["cifUrl"]
         except (ValueError, LookupError, TypeError) as exc:
             raise StructureUnavailable(f"AlphaFold API sent no model URL for {accession}") from exc
         cif = _get(url)
@@ -744,8 +749,13 @@ def structure_for_accession(accession: str, *, length: int | None = None) -> tup
     if HOSTED.get():
         try:
             entries = _pdb_chains(accession)
-        except StructureUnavailable:
-            entries = []
+        except StructureUnavailable as failure:
+            # Ein fehlendes Vorhersagemodell sagt bei ausgefallenem
+            # PDBe nichts über die Verfügbarkeit einer PDB-Struktur.
+            try:
+                return alphafold_backbone(accession), ""
+            except NoStructure:
+                raise failure from None
         if entries:
             return _representative_chain(entries, length)
         return alphafold_backbone(accession), ""

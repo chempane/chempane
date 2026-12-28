@@ -1,10 +1,12 @@
+import hashlib
 import logging
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from contextlib import closing
+from email.utils import parsedate_to_datetime
 from threading import BoundedSemaphore
-from time import monotonic
+from time import monotonic, time
 from urllib.parse import quote
 
 import requests
@@ -884,12 +886,90 @@ def _protein_record(entry: dict, matched: str, rank: int) -> dict:
     }
 
 
+# Im gehosteten Betrieb serialisiert der Proteinplatz die Zugriffe.
+# Maximal 8 MiB Nutzdaten, keine URLs oder Anfragen in den Schlüsseln.
+_PROTEIN_RESULTS: dict[bytes, tuple[float, bytes]] = {}
+_UNIPROT_RESUME = 0.0
+
+
+def _retry_seconds(value):
+    if value.isascii() and value.isdigit() and len(value) <= 12:
+        return int(value)
+    try:
+        return max(0, parsedate_to_datetime(value).timestamp() - time())
+    except (TypeError, ValueError, OverflowError, OSError):
+        return 60
+
+
 def _protein_request(url, timeout):
     from chempane import protein_structure as ps
 
-    if ps.HOSTED.get():
-        return ps._hosted_get(url, timeout)
-    return requests.get(url, timeout=timeout)
+    global _UNIPROT_RESUME
+    if not ps.HOSTED.get():
+        return requests.get(url, timeout=timeout)
+    key = hashlib.sha256(url.encode()).digest()
+    now = monotonic()
+    while _PROTEIN_RESULTS:
+        first = next(iter(_PROTEIN_RESULTS))
+        if _PROTEIN_RESULTS[first][0] > now:
+            break
+        del _PROTEIN_RESULTS[first]
+    if key in _PROTEIN_RESULTS:
+        resp = requests.Response()
+        resp.status_code = 200
+        resp.encoding = "utf-8"
+        resp._content = _PROTEIN_RESULTS[key][1]
+        resp._content_consumed = True
+        return resp
+    if now < _UNIPROT_RESUME:
+        raise ps.StructureUnavailable("UniProt rate limit")
+    resp = ps._hosted_get(url, timeout)
+    if resp.status_code == 429:
+        delay = _retry_seconds(resp.headers.get("Retry-After", "").strip())
+        _UNIPROT_RESUME = monotonic() + delay
+        logger.warning("UniProt HTTP 429, retry after %.1f s", delay)
+        raise ps.StructureUnavailable("UniProt rate limit")
+    if resp.status_code != 200:
+        logger.warning("UniProt HTTP %d", resp.status_code)
+    elif resp.content and len(resp.content) <= 65536 and isinstance(resp.json(), dict):
+        if len(_PROTEIN_RESULTS) >= 128:
+            del _PROTEIN_RESULTS[next(iter(_PROTEIN_RESULTS))]
+        _PROTEIN_RESULTS[key] = monotonic() + 86400, resp.content
+    return resp
+
+
+# https://www.uniprot.org/help/accession_numbers
+_ACCESSION = re.compile(r"[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9](?:[A-Z][A-Z0-9]{2}[0-9]){1,2}")
+
+
+def protein_accession(text):
+    if len(text) > 120 or not text.isprintable():
+        return None
+    match = re.fullmatch(r".+ \(.+, ([A-Z0-9]+)\)", text)
+    acc = match[1] if match else text
+    if _ACCESSION.fullmatch(acc):
+        return acc
+    if match:
+        raise ValueError("Invalid UniProt accession.")
+    return None
+
+
+def protein_by_accession(acc):
+    from chempane import protein_structure as ps
+
+    if not _ACCESSION.fullmatch(acc):
+        raise ValueError("Invalid UniProt accession.")
+    try:
+        resp = _protein_request(_ENTRY_URL.format(acc=acc, fields=_PROTEIN_FIELDS), PROTEIN_TIMEOUT)
+        if resp.status_code == 404:
+            raise ValueError(f"No UniProt entry for {acc}.")
+        resp.raise_for_status()
+        entry = resp.json()
+    except requests.RequestException as exc:
+        raise ps.StructureUnavailable("UniProt unavailable") from exc
+    if entry.get("primaryAccession") != acc or not _entry_name(entry):
+        raise ValueError(f"Could not verify the primary UniProt entry for {acc}.")
+    return _protein_record(entry, _entry_name(entry), 0)
 
 
 def _hosted_protein(variants, organism, search):
@@ -945,7 +1025,7 @@ def _hosted_protein(variants, organism, search):
         if any("protein " + v in names for v in wanted):
             return 1
         if any(title.endswith(" " + v) for v in wanted) and not re.search(
-                r"\b(of|activating|binding to) ", title):
+                r"\b(of|for|activating|binding to) ", title):
             return 1
         # Nur zusätzliche Wörter prüfen: „binding“ gehört etwa bei
         # „TATA-binding protein“ selbst zum Namen.
@@ -988,9 +1068,13 @@ def _hosted_protein(variants, organism, search):
     local_count = len(entries)
     if not organism:
         entries.extend(e for e in search(query) if valid(e) and not _is_human(e))
+    if not local_count and len(entries) == 1 and alias(entries[0]):
+        return record(entries[0])
     direct = [e for e in entries if primary(e)]
     starts = [e for e in entries if prefix(e)]
-    if not local_count and len(direct) == 1 and len(starts) == 1:
+    if len(direct) == 1 and not any(
+        e is not direct[0] and (alias(e) or (prefix(e) and rank(e) <= 2)) for e in entries
+    ):
         return record(direct[0])
     if (not starts and len(aliases) == 1
             and not any(e is not aliases[0] and rank(e) <= 1 for e in entries[:local_count])):
@@ -1029,7 +1113,15 @@ def _hosted_protein(variants, organism, search):
     if len({_entry_name(e) for e in members}) >= 2:
         entries = [e for e in entries if rank(e) <= 2 or (organism and alias(e))]
     scored = [(rank(e), e) for e in entries]
-    scored.sort(key=lambda pair: (pair[0] > 3, not _is_human(pair[1]), pair[0]))
+
+    def priority(pair):
+        score, entry = pair
+        title = key(_entry_name(entry))
+        edge = prefix(entry) or (any(title.endswith(" " + v) for v in wanted)
+                                 and not re.search(r"\b(of|for|binding to) ", title))
+        return score > 3, score > 1, not edge, not _is_human(entry), score
+
+    scored.sort(key=priority)
     limit = max(5, scored[0][0])
     return _protein_candidates([e for score, e in scored if score <= limit], related=limit > 5)
 
@@ -1039,7 +1131,13 @@ def _protein_candidates(entries, *, related):
     for entry in entries:
         name = _entry_name(entry)
         species = entry.get("organism", {}).get("scientificName", "")
-        options.setdefault(name, f"{name} ({species}, {entry['primaryAccession']})")
+        acc = entry["primaryAccession"]
+        if not _ACCESSION.fullmatch(acc):
+            continue
+        label = f"{name} ({species}, {acc})".replace(" / ", "/")
+        if len(label) > 120:
+            label = f"{name} ({species.split(' (')[0]}, {acc})"
+        options.setdefault((name, species), label if protein_accession(label) == acc and " / " not in label else acc)
         if len(options) == 4:
             break
     return {"choices": list(options.values()), "related": related}
@@ -1236,7 +1334,7 @@ def gene_symbol_form(symbol: str) -> str:
 
 
 def human_gene(symbol: str) -> dict | None:
-    """Primäres menschliches Gensymbol, bei Synonymen nur Kandidaten."""
+    """Primäres menschliches Gensymbol oder eindeutiges Synonym."""
     from chempane import protein_structure as ps
 
     try:
@@ -1248,8 +1346,10 @@ def human_gene(symbol: str) -> dict | None:
         for e in entries:
             primary, synonyms = _gene_names(e)
             if _is_human(e) and primary and symbol in primary + synonyms:
-                choices.append(f"{_entry_name(e)} ({primary[0]})")
-        return {"choices": choices[:4]} if choices else None
+                choices.append(e)
+        if len(choices) == 1:
+            return _gene_record(choices[0], _gene_names(choices[0])[0][0])
+        return _protein_candidates(choices, related=False) if choices else None
     except (requests.RequestException, ValueError, LookupError, TypeError, AttributeError) as exc:
         raise ps.StructureUnavailable("UniProt unavailable") from exc
 
