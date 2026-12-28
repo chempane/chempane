@@ -12,6 +12,7 @@ import { proteinFollowUps } from "./utils/followUps.js";
 import { genericContext } from "./utils/modelContext.js";
 import { panelBackground, serializeLiveSvg } from "./utils/serializeSvg";
 import { loadEngine } from "./protein/loadEngine";
+import { create as createRibbon } from "./protein/ribbonEngine";
 import { layout, ligandMmcif, proteinMmcif, decodeLigands } from "./protein/proteinData";
 import { ELEMENT_COLOR, PLDDT_COLOR, PLDDT_NAME, SS_COLOR, SS_NAME, rainbow, residueColorer } from "./protein/colors";
 
@@ -44,7 +45,7 @@ const INTRO_TURN = 0.7;
 const INTRO_MS = 1200;
 
 // Austauschbare Naht für die DOM-Tests (jsdom hat kein WebGL).
-export const viewerDeps = { loadEngine };
+export const viewerDeps = { loadEngine, createRibbon };
 
 function introWanted() {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
@@ -142,24 +143,26 @@ export default function ProteinView({ data }) {
 
   // Engine starten — einmal je Datensatz; Fehlschlag = SVG-Spur bleibt.
   useEffect(() => {
-    if (data.remote) {
-      setEngine("trace");
-      return undefined;
-    }
     let alive = true;
     let made = null;
     setEngine("loading");
     (async () => {
       try {
         if (!segs.length) throw new Error("no backbone");
-        const api = await viewerDeps.loadEngine();
-        if (!alive || !host.current) return;
-        made = await api.create(host.current, {
-          protein: proteinMmcif(segs),
-          ligands: ligandMmcif(protein.ligands),
-          colors: sceneColors(segs, mode),
-          fallback: SS_COLOR.C,
-        }, { background: cssHex(panelBackground(host.current)), style, frame: frameOf(segs, protein.ligands) });
+        const frame = frameOf(segs, protein.ligands);
+        const colors = sceneColors(segs, mode);
+        const background = cssHex(panelBackground(host.current));
+        if (data.remote) {
+          // Gehostet: kleiner eigener Zeichner, das Panel bleibt unter der Größengrenze des Verzeichnisses
+          made = await viewerDeps.createRibbon(host.current, { segs, frame, colors, fallback: SS_COLOR.C },
+            { background, style, onLost: () => alive && setEngine("failed") });
+        } else {
+          const api = await viewerDeps.loadEngine();
+          if (!alive || !host.current) return;
+          made = await api.create(host.current, {
+            protein: proteinMmcif(segs), ligands: ligandMmcif(protein.ligands), colors, fallback: SS_COLOR.C,
+          }, { background, style, frame });
+        }
         if (!alive) {
           made.dispose();
           return;
@@ -306,7 +309,7 @@ export default function ProteinView({ data }) {
       <ContinueRow actions={proteinFollowUps(data)} flush={flush} />
       <PanelFoot files={fileEntries(data.files)}>
         <ExportPngButton size="sm" allowServerSave={!data.remote}
-          filename={`${data.name || "protein"}-${data.remote ? "trace" : "cartoon"}`}
+          filename={`${data.name || "protein"}-${data.remote && !ready ? "trace" : "cartoon"}`}
           getSvg={exportSource}
           background={() => panelBackground(viewer.current)} />
       </PanelFoot>

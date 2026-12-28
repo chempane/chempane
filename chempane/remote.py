@@ -1977,7 +1977,7 @@ def remote_generate_protein_or_antibody(name: str) -> RemoteProteinPayload:
             if (choice.kind in {"gene", "uniprot"} and len(choice.structure.chains) <= 1
                     and choice.length and view.residues < choice.length):
                 extent = f"{view.residues} of {choice.length} residues in the UniProt entry"
-            subtitle = f"{choice.source_label} · Cα trace · {extent}"
+            subtitle = f"{choice.source_label} · {extent}"
             if choice.kind in {"gene", "uniprot"} and len(choice.structure.chains) <= 1:
                 if choice.length and view.residues > choice.length:
                     subtitle += f" · possible fusion construct or tag (UniProt length {choice.length})"
@@ -2212,9 +2212,9 @@ _NOTICES_OPEN = '<script type="text/plain" id="chem-third-party-notices">'
 def remote_app_ui() -> str:
     """Serve the MCP App UI (single-page React app)."""
     # Das Panel trägt die Mol*-Engine für Proteine als Textblock (rund 2,5 MB von 3 MB).
-    # Dieser Server lehnt Proteine ab, der Block würde nie ausgeführt: nur sein Kopfkommentar
-    # mit den Lizenzhinweisen bleibt, unter anderer id, damit loadEngine.js "nicht gebündelt"
-    # meldet und das Panel bei der SVG-Spur bleibt. dist/ selbst bleibt unberührt.
+    # Das Claude-Verzeichnis verlangt Seiten unter 2 MB, gehostete Proteine zeichnet deshalb
+    # ui/src/protein/ribbonEngine.js im Startteil. Vom Block bleibt nur der Kopfkommentar
+    # mit den Lizenzhinweisen, unter anderer id. dist/ selbst bleibt unberührt.
     html = chem_app_ui()
     start = html.find(_ENGINE_OPEN)
     if start < 0:

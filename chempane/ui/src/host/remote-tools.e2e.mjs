@@ -32,7 +32,7 @@ const SWITCH = MODE === "all" ? "all" : EXPECTED.join(",");
 // Je Werkzeug ein Aufruf; `ready` ist der Selektor, an dem das Panel als gerendert gilt.
 const CASES = [
   { name: "generate_molecule", args: { name_or_smiles: "CC(=O)Oc1ccccc1C(=O)O", label: "Aspirin" }, ready: ".structure-canvas svg" },
-  { name: "generate_protein_or_antibody", args: { name: "insulin" }, ready: "svg[data-backbone]" },
+  { name: "generate_protein_or_antibody", args: { name: "insulin" }, ready: "[data-protein-viewer=ready]" },
   { name: "compare_molecules", args: { structures: ["CCO", "CCN"] }, ready: ".plot-svg svg" },
   { name: "generate_mechanism", args: { reaction_type: "sn2", substrates: ["CCBr", "[OH-]"] }, ready: ".mech-tile-svg svg" },
   { name: "generate_3d", args: { name_or_smiles: "Cn1c(=O)c2c(ncn2C)n(C)c1=O", label: "Caffeine" }, ready: ".m3d-stage svg" },
@@ -157,7 +157,7 @@ try {
     check(sc?.remote === true && JSON.stringify(sc.remoteTools) === JSON.stringify(EXPECTED),
       `${c.name}: Payload trägt remote=true und die Werkzeugliste`);
     check(Object.keys(sc.files || {}).length === 0 && !sc._deferred, `${c.name}: keine Dateien, nichts zurückgehalten`);
-    const { frame } = await openPanel(c.args, result);
+    const { page, frame } = await openPanel(c.args, result);
     await frame.waitForSelector(c.ready);
     check(true, `${c.name}: Panel erscheint (${c.ready})`);
     if (c.name === "compare_molecules") {
@@ -175,6 +175,44 @@ try {
         "SN2 zeigt nach dem Öffnen der ersten Ansicht beide Elektronenpfeile");
       check(await frame.getByRole("button", { name: "Energy profile" }).isVisible(),
         "SN2 bietet das eingeschaltete Energieprofil an");
+    }
+    if (c.name === "generate_protein_or_antibody") {
+      check(resource.contents[0].text.length < 700000, "Panelseite bleibt klein (Verzeichnis: unter 2 MB)");
+      const canvas = frame.locator("canvas[data-cartoon]");
+      const picture = () => canvas.evaluate((el) => el.toDataURL());
+      // Anteil farbiger Bildpunkte: ein leeres oder einfarbiges Bild fällt durch
+      const coloured = await canvas.evaluate((el) => {
+        const flat = document.createElement("canvas");
+        flat.width = 200; flat.height = 120;
+        const ctx = flat.getContext("2d");
+        ctx.drawImage(el, 0, 0, 200, 120);
+        const d = ctx.getImageData(0, 0, 200, 120).data;
+        let n = 0;
+        for (let i = 0; i < d.length; i += 4) if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 60) n++;
+        return n / (d.length / 4);
+      });
+      check(coloured > 0.05, `Bänder sind gezeichnet (${Math.round(coloured * 100)} % farbig)`);
+      await page.waitForTimeout(1500); // Einblend-Drehung
+      const rest = await picture();
+      const box = await canvas.boundingBox();
+      await page.mouse.move(box.x + 300, box.y + 200);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 420, box.y + 240, { steps: 8 });
+      await page.mouse.up();
+      await page.waitForTimeout(100);
+      const turned = await picture();
+      check(turned !== rest, "Ziehen dreht die Bänder");
+      await frame.getByRole("button", { name: "Reset" }).click();
+      await page.waitForTimeout(100);
+      check(await picture() === rest, "Reset führt genau in die Ausgangslage zurück");
+      await frame.getByText("Trace", { exact: true }).click();
+      await page.waitForTimeout(100);
+      const trace = await picture();
+      check(trace !== rest, "Trace zeichnet die Röhre");
+      await frame.getByText("Cartoon", { exact: true }).click();
+      await frame.getByText("Rainbow N→C", { exact: true }).click();
+      await page.waitForTimeout(100);
+      check(await picture() !== rest && await picture() !== trace, "Farbschema wechselt ohne neues Netz");
     }
     frames[c.name] = frame;
   }

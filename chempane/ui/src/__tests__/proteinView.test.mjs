@@ -448,18 +448,42 @@ test("Umbau C: „from the complex …“ wandert aus dem Untertitel in die Hint
   unmount();
 });
 
-test("gehostete Spur lädt keine Engine und meldet keinen WebGL-Fehler", async () => {
-  const original = viewerDeps.loadEngine;
+test("gehostetes Protein zeichnet Bänder ohne die Mol*-Engine", async () => {
+  const original = { ...viewerDeps };
   let loads = 0;
+  let scene = null;
+  const control = { dispose() {}, resetView() {}, intro() {}, setBackground() {}, setColors: async () => {}, setStyle: async () => {} };
   viewerDeps.loadEngine = async () => { loads++; throw new Error("not bundled"); };
+  viewerDeps.createRibbon = async (_, given) => { scene = given; return control; };
   const { container, unmount } = render(React.createElement(ProteinView, { data: { ...PROTEIN, remote: true, files: {} } }));
   try {
     await flush();
     assert.equal(loads, 0);
-    assert.ok(pieces(container).length);
-    assert.ok(!textOf(container).includes("unavailable"));
+    assert.ok(scene.segs.length && scene.colors.size);
+    assert.equal(container.querySelector("[data-protein-viewer]").getAttribute("data-protein-viewer"), "ready");
+    assert.ok(textOf(container).includes("Cartoon"));
   } finally {
     unmount();
-    viewerDeps.loadEngine = original;
+    Object.assign(viewerDeps, original);
+  }
+});
+
+test("gehostetes Protein: fällt der WebGL-Kontext aus, steht die Spur mit Hinweis da", async () => {
+  const original = viewerDeps.createRibbon;
+  let lost = null;
+  viewerDeps.createRibbon = async (_, given, options) => {
+    lost = options.onLost;
+    return { dispose() {}, resetView() {}, intro() {}, setBackground() {}, setColors: async () => {}, setStyle: async () => {} };
+  };
+  const { container, unmount } = render(React.createElement(ProteinView, { data: { ...PROTEIN, remote: true, files: {} } }));
+  try {
+    await flush();
+    await act(async () => lost());
+    assert.equal(container.querySelector("[data-protein-viewer]").getAttribute("data-protein-viewer"), "failed");
+    assert.ok(pieces(container).length);
+    assert.ok(textOf(container).includes("unavailable"));
+  } finally {
+    unmount();
+    viewerDeps.createRibbon = original;
   }
 });

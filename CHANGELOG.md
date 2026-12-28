@@ -8,6 +8,8 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The hosted connector draws proteins as shaded 3D ribbons with arrows for strands, instead of a flat backbone line. Without WebGL2 the panel keeps the flat line.
+
 - The hosted connector adds `compare_molecules` for two structures and `generate_mechanism` for reaction steps with curved arrows. Two starter prompts compare alcohols and show an SN2 mechanism.
 
 - The public hosted connector now offers `generate_3d`: a rotatable 3D model for structures of up to 80 heavy atoms. The server builds one model at a time; other 3D requests that arrive while it is busy get a message to retry shortly.

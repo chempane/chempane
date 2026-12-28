@@ -65,7 +65,9 @@ def test_trace(calls, name, key):
     assert len(result.model_dump_json()) < 110000
     view = data["protein"]
     assert view["source"] == "pdb" and view["identifier"] == key
-    assert "trace" in view["subtitle"] and view["chains"]
+    # Das Panel zeichnet Bänder oder, ohne WebGL, die Spur: der Text legt sich nicht fest.
+    assert "trace" not in view["subtitle"] and "trace" not in data["message"]
+    assert view["subtitle"].startswith(f"PDB {key}") and view["chains"]
     assert calls == [ps._MODELSERVER_URL.format(pdb=key)]
     call(name)
     assert len(calls) == 1

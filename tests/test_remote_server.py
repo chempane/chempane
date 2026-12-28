@@ -725,9 +725,8 @@ def test_remote_liefert_listing_bilder_und_favicon_vom_eigenen_host():
 
 
 def test_remote_panel_kommt_ohne_die_protein_engine():
-    # Der Remote-Server zeichnet nur kleine Moleküle und lehnt Proteine ab; die 3D-Engine
-    # (rund 2,5 MB von 3 MB) wird dort nie ausgeführt. Ohne ihren Code lädt das Panel schneller,
-    # und fehlt der Block, bleibt das Panel laut loadEngine.js bei der SVG-Spur.
+    # Die Mol*-Engine (rund 2,5 MB von 3 MB) bleibt dem lokalen Panel vorbehalten: gehostete
+    # Proteine zeichnet ribbonEngine.js, die Seite bleibt unter der Grenze des Verzeichnisses.
     from chempane.server import chem_app_ui
 
     srv = create_remote_server()
@@ -760,6 +759,16 @@ def test_remote_panel_kommt_ohne_die_protein_engine():
     assert html.startswith(voll[:start])
     assert html.endswith(voll[ende:])
     assert '<div id="root">' in html
+
+
+def test_remote_panel_mit_proteinwerkzeug_bleibt_klein_und_zeichnet_baender():
+    # Das Claude-Verzeichnis verlangt Seiten unter 2 MB (Ablehnung 17.12.2026). Proteine zeichnet
+    # deshalb der kleine Zeichner im Startteil (ribbonEngine.js), nicht die Mol*-Engine.
+    srv = create_remote_server(("generate_protein_or_antibody",))
+    html = list(asyncio.run(srv.read_resource("ui://chem-app/index.html")))[0].content
+    assert len(html.encode()) < 700_000
+    assert '<script type="text/plain" id="chem-cartoon-engine">' not in html
+    assert "no WebGL2 context" in html
 
 
 def test_remote_instructions_beschreiben_und_weisen_das_modell_nicht_an():
