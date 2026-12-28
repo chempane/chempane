@@ -747,7 +747,7 @@ def uniprot_search(name: str) -> list[dict]:
 # Variantenkennung dahinter ("Lysozyme C", "Trypsin-2", "Alcohol dehydrogenase
 # 1A") oder als Kette einer Familie ("Hemoglobin subunit alpha", "Collagen
 # alpha-1(I) chain"). "Lysozyme-like protein 6", "Histidine decarboxylase",
-# "Glucagon receptor" zählen nicht. Kurznamen ("Hb") bleiben draußen.
+# "Glucagon receptor" zählen nicht. Kurznamen zählen nur im gehosteten Proteinwerkzeug.
 
 _UNIPROT_PROTEIN_URL = (
     "https://rest.uniprot.org/uniprotkb/search?query={query}&size=25&format=json"
@@ -795,8 +795,16 @@ def _protein_names(entry: dict) -> list[str]:
     return [n for n in names if n]
 
 
-def _name_match(entry: dict, variants: list[str]) -> tuple[int, str] | None:
+def _name_match(entry: dict, variants: list[str], *, short_names: bool = False) -> tuple[int, str] | None:
     """(Klasse, passender Name): 0 gleich, 1 mit Variantenkennung, 2 Familienkette."""
+    # Kurznamen nur bei der expliziten Proteinsuche und nur wortgleich.
+    if short_names:
+        desc = entry.get("proteinDescription", {})
+        for item in [desc.get("recommendedName", {}), *desc.get("alternativeNames", [])]:
+            for alias in item.get("shortNames", []):
+                short = alias.get("value", "")
+                if any(short.casefold() == v.casefold() for v in variants):
+                    return 0, short
     best = None
     for name in _protein_names(entry):
         folded = name.casefold()
@@ -873,13 +881,24 @@ def uniprot_protein(
     Treffer stehen unter "others" (höchstens drei). Netz- und Antwortfehler
     geben None — der Aufrufer behält dann seine bisherige Antwort.
     """
+    from chempane import protein_structure as ps
+
+    hosted = ps.HOSTED.get()
+    # Eine weltweite Seite enthält nur 25 Treffer. Erst separat nach dem
+    # Menschen suchen, sonst verdrängt ein Tier den passenden Kurznamen.
+    if hosted and not organism:
+        human_hit = uniprot_protein(name, details=details, timeout=timeout, organism="Homo sapiens")
+        if human_hit:
+            return human_hit
     variants = protein_name_variants(name)
     if not variants[0]:
         return None
     query = "(" + " OR ".join(f'protein_name:"{v}"' for v in variants) + ") AND reviewed:true"
     # E8: Organismus aus der Eingabe ("human lysozyme", "bovine trypsin") —
     # dann zählt dieser Organismus statt des Menschen als bevorzugt.
-    if organism:
+    if hosted and organism == "Homo sapiens":
+        query += " AND organism_id:9606"
+    elif organism:
         query += f' AND organism_name:"{organism}"'
     url = _UNIPROT_PROTEIN_URL.format(
         query=quote(query, safe=""),
@@ -890,9 +909,7 @@ def uniprot_protein(
         resp.raise_for_status()
         entries = resp.json().get("results", [])
     except Exception as exc:
-        from chempane import protein_structure as ps
-
-        if ps.HOSTED.get():
+        if hosted:
             if isinstance(exc, ps.TooLarge):
                 raise
             raise ps.StructureUnavailable("UniProt unavailable") from exc
@@ -900,7 +917,14 @@ def uniprot_protein(
         return None
     hits = []
     for entry in entries:
-        if match := _name_match(entry, variants):
+        if hosted and organism:
+            species = entry.get("organism", {}).get("scientificName", "")
+            if organism == "Homo sapiens":
+                if not _is_human(entry):
+                    continue
+            elif species != organism and not species.startswith(organism + " "):
+                continue
+        if match := _name_match(entry, variants, short_names=hosted):
             rank, matched = match
             human = True if organism else _is_human(entry)
             # Bis 20 Reste ist es ein Peptid mit lesbarer Strukturformel
@@ -918,6 +942,10 @@ def uniprot_protein(
     hits.sort(key=lambda h: h[0])
     _, entry, matched, rank = hits[0]
     record = _protein_record(entry, matched, rank)
+    if hosted and rank == 0:
+        names = dict.fromkeys(_entry_name(e) for key, e, _, r in hits if r == 0 and key[0] == hits[0][0][0])
+        if len(names) > 1:
+            record["choices"] = list(names)[:4]
     # Weitere Einträge nur, wenn der Name nicht genau einen Eintrag trifft
     # ("trypsin" → Trypsin-1/-2/-3) — und nur aus derselben Organismengruppe.
     others, seen = [], {matched.casefold()}

@@ -1848,7 +1848,7 @@ def _protein_input(name):
     gene = "TP53" if symbol.casefold() == "p53" else symbol
     if catalog.curated_choice(name):
         return name, None
-    if gene in _GENE_SMILES:
+    if gene in _GENE_SMILES or gene in {"ATP5F1A", "ATP5F1B"}:
         return name, gene
     if structure_notation(name) or parse_smiles_input(symbol) is not None:
         raise ValueError(error)
@@ -1913,6 +1913,8 @@ def remote_generate_protein_or_antibody(name: str) -> RemoteProteinPayload:
     from chempane.server import _load_protein_structure, _protein_panel
 
     name, gene = _protein_input(name)
+    if prompt := protein_catalog.human_family_prompt(name):
+        raise ValueError(prompt)
     if _protein_memory_busy() or not _PROTEIN_SLOT.acquire(blocking=False):
         raise ToolError("The protein viewer is busy. Please retry in a few seconds.")
     token = ps.HOSTED.set(True)
@@ -1930,18 +1932,26 @@ def remote_generate_protein_or_antibody(name: str) -> RemoteProteinPayload:
             choice = resolver.protein_choice(name)
         if not choice:
             record = resolver._protein_lookup(name)
+            if record:
+                options = record.get("choices")
+                if not options and record.get("others"):
+                    options = [record["name"], *(item["name"] for item in record["others"])]
+                if options:
+                    raise ValueError("Multiple proteins match. Retry with a full name: " + " / ".join(options[:4]))
             if not record or record.get("family"):
-                raise ValueError("No unique protein found. Try a more specific name with species, such as human insulin.")
+                raise ValueError("No unique protein found. Give a more specific protein name and species or a gene symbol.")
             choice = protein_catalog.from_uniprot_record(record, name)
+        protein_catalog.select_hosted_example(choice)
         backbone = _load_protein_structure(choice)
         with _EMBED_BUDGET.charge():
             view = protein_render.make_view(backbone, choice.structure.chain_labels)
             extent = f"{view.residues} residues"
-            if choice.kind in {"gene", "uniprot"} and choice.length and view.residues < choice.length:
+            if (choice.kind in {"gene", "uniprot"} and len(choice.structure.chains) <= 1
+                    and choice.length and view.residues < choice.length):
                 extent = f"{view.residues} of {choice.length} residues in the UniProt entry"
             subtitle = f"{choice.source_label} · Cα trace · {extent}"
-            if choice.structure.note:
-                note = choice.structure.note.removesuffix(", with its four hemes")
+            if note := protein_catalog.hosted_structure_note(choice):
+                note = note.removesuffix(", with its four hemes")
                 subtitle += f" · {note}"
             if backbone.ligands:
                 subtitle += " · ligands not shown"

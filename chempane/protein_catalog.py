@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 # --- Organismuswörter ---------------------------------------------------------
 # (Wörter in der Eingabe, wissenschaftlicher Name für UniProt, Anzeige)
 _ORGANISMS = [
+    (("zebrafish", "danio rerio", "zebrafisch"), "Danio rerio", "zebrafish"),
     (("hen egg-white", "hen egg white", "egg-white", "egg white", "hen", "chicken",
       "hühnereiweiß", "huehnereiweiss", "hühnereiweiss", "hühner", "huehner", "huhn",
       "gallus gallus"), "Gallus gallus", "chicken"),
@@ -498,6 +499,94 @@ def organism_hint(name: str) -> tuple[str, str]:
     """(Proteinname, Organismus) für die UniProt-Suche — Organismus "" ohne Angabe."""
     base, organism = _split_organism(name)
     return (base, organism) if organism else (name.strip(), "")
+
+
+# Beispiele aus geprüften menschlichen UniProt-Einträgen. Die Kürzel können
+# direkt als neue Eingabe verwendet werden. Keine Auswahl nach Trefferreihenfolge.
+_HUMAN_FAMILIES = {
+    "actin": "actin, cytoplasmic 1 (ACTB), actin, cytoplasmic 2 (ACTG1), skeletal muscle actin (ACTA1) "
+             "or cardiac actin (ACTC1). A single chain does not show the filament",
+    "collagen": "type I alpha-1 (COL1A1), type I alpha-2 (COL1A2), type II alpha-1 (COL2A1) "
+                "or type III alpha-1 (COL3A1). Type II shows a short triple helix. None shows a complete fibril",
+    "creatine kinase": "muscle (CKM), brain (CKB) or mitochondrial sarcomeric (CKMT2). "
+                       "The MB dimer contains both M and B chains",
+    "dna polymerase": "alpha catalytic subunit (POLA1), beta (POLB), delta catalytic subunit (POLD1) "
+                      "or epsilon catalytic subunit (POLE)",
+    "ferritin": "heavy chain (FTH1), light chain (FTL) or mitochondrial ferritin (FTMT). "
+                "A chain does not show the assembled iron storage cage",
+    "atp synthase": "mitochondrial F1 alpha (ATP5F1A) or F1 beta (ATP5F1B). "
+                    "These are individual subunits, not the whole ATP synthase",
+}
+
+
+def human_family_prompt(name: str) -> str:
+    base, species = organism_hint(name)
+    if species and species != "Homo sapiens":
+        return ""
+    options = _HUMAN_FAMILIES.get(_norm(base))
+    if not options:
+        return ""
+    return f"Which human protein or chain? Retry with a gene symbol, for example: {options}."
+
+
+# RCSB PDB: 2HAV statt Metalladdukt 9RTB, 7STZ statt unbekannter
+# Domänengrenzen. Der Hinweis gehört genau zur jeweiligen PDB-Kette.
+_HOSTED_EXAMPLES = {
+    "P02458": ("6HG7", "ABC", "engineered triple helix with a type II collagen fragment, not a complete fibril"),
+    "P02647": ("3R2P", "A", "lipid-free, C-terminally truncated apolipoprotein A-I (mature residues 1–184), not HDL"),
+    "P02787": ("2HAV", "A", "iron-free human serum transferrin, both lobes (mature chain: 679 residues)"),
+    "P12830": ("7STZ", "C", "extracellular EC1–5 from a Fab complex (mature chain: 728 residues). Membrane and cytoplasmic regions, "
+               "binding partners and calcium ions not shown"),
+    # Die höchstgereihten kompletten Ketten 8QJ7 und 7PLO überschreiten 1 MiB.
+    "P09884": ("4QCL", "A", "polymerase alpha catalytic core (336–1257, V516A), template and dCTP omitted"),
+    "Q07864": ("9NE6", "A", "polymerase epsilon fragment (1–1200) from an editing complex, PCNA and DNA omitted"),
+    "P02686": ("1YMM", "C", "bound peptide from a TCR/HLA-DR2b complex, not a full myelin protein fold. "
+               "PDB numbering differs from the UniProt entry"),
+}
+
+
+def select_hosted_example(choice: ProteinChoice) -> None:
+    if choice.kind not in {"gene", "uniprot"} or len(choice.accession) != 1:
+        return
+    example = _HOSTED_EXAMPLES.get(choice.accession[0])
+    if example:
+        pdb, chains, note = example
+        choice.structure = StructureRef("pdb", pdb, tuple(chains), note=note)
+
+
+# PDBe kann die Rangfolge ändern. Hinweise gelten nur für das gezeigte
+# Protein in diesem Eintrag, nicht für andere Kettenpartner oder Modelle.
+_HOSTED_NOTES = {
+    ("P02452", "29OC"): "type I C-propeptide (K18A) from a PCPE-1 complex, not a collagen fibre",
+    ("P08123", "29OC"): "type I C-propeptide from a PCPE-1 complex, not a collagen fibre",
+    ("P02461", "6FZW"): "type III C-propeptide from a PCPE-1 complex, not a collagen fibre",
+    ("P02458", "5NIR"): "vWC domain of the N-propeptide, not the collagen triple helix",
+    ("P25705", "8H9E"): "one F1 alpha subunit, not the assembled ATP synthase",
+    ("P06576", "8H9E"): "one F1 beta subunit, not the assembled ATP synthase",
+    ("P15056", "8VYS"): "V600E variant",
+    ("P60709", "8OI8"): "R183W/C272A variant",
+    ("P68133", "9DUV"): "R254H variant",
+    ("P19367", "1CZA"): "E280A/R283A/G284Y variant",
+    ("P41159", "1AX8"): "W100E variant",
+    ("P01588", "1EER"): "N24K/N38K/N83K/P121N/P122S variant from a receptor complex, glycans not shown",
+    ("P00533", "7SYD"): "extracellular region from an EGF complex, kinase domain not shown",
+    ("P38398", "8RS8"): "BRCT domains from a RIF1 phosphopeptide complex",
+    ("P04637", "9R2Q"): "fragment from a nucleosome complex",
+    ("P08670", "8RVE"): "one chain from an intermediate filament",
+    ("P06213", "8U4C"): "one chain from an IGF2-bound insulin receptor complex",
+    ("P02766", "8C86"): "one subunit from a ligand-bound tetramer",
+    ("P02788", "1CB6"): "iron-free lactoferrin",
+}
+
+
+def hosted_structure_note(choice: ProteinChoice) -> str:
+    if len(choice.accession) != 1:
+        return choice.structure.note
+    accession = choice.accession[0]
+    example = _HOSTED_EXAMPLES.get(accession)
+    if example and choice.structure.pdb != example[0]:
+        return _HOSTED_NOTES.get((accession, choice.structure.pdb), "")
+    return choice.structure.note or _HOSTED_NOTES.get((accession, choice.structure.pdb), "")
 
 
 def is_gene_symbol(name: str) -> bool:

@@ -426,3 +426,154 @@ def test_domain_labels_in_names(name):
 def test_explicit_peptide_label(name):
     with pytest.raises(ValueError):
         remote._protein_input(name)
+
+
+@pytest.mark.parametrize("name,primary,alias,acc,pdb,chain", [
+    ("transferrin", "Serotransferrin", False, "P02787", "2HAV", "A"),
+    ("human transferrin", "Serotransferrin", False, "P02787", "2HAV", "A"),
+    ("E-cadherin", "Cadherin-1", True, "P12830", "7STZ", "C"),
+])
+def test_hosted_short_names_prefer_human(monkeypatch, calls, name, primary, alias, acc, pdb, chain):
+    from urllib.parse import unquote
+
+    from chempane import databases, protein_catalog
+
+    short = name.removeprefix("human ")
+    desc = {"recommendedName": {"fullName": {"value": primary}}}
+    key = {"shortNames": [{"value": short}]}
+    if alias:
+        desc["alternativeNames"] = [dict(key, fullName={"value": "Epithelial cadherin"})]
+    else:
+        desc["recommendedName"].update(key)
+    human = {"primaryAccession": acc, "proteinDescription": desc,
+             "organism": {"taxonId": 9606, "scientificName": "Homo sapiens"}}
+    fish = {"primaryAccession": "FISH", "organism": {"scientificName": "Danio rerio"},
+            "proteinDescription": {"recommendedName": {"fullName": {"value": short}}}}
+    seen = []
+
+    def search(url, timeout):
+        seen.append(unquote(url))
+        r = requests.Response()
+        r.status_code = 200
+        r.json = lambda: {"results": [human] if "organism_id:9606" in seen[-1] else [fish]}
+        return r
+
+    def load(choice):
+        assert choice.accession == (acc,)
+        assert (choice.structure.pdb, choice.structure.chains) == (pdb, (chain,))
+        return ps.pdb_backbone("1LYZ", ["A"])
+
+    monkeypatch.setattr(databases, "_protein_request", search)
+    monkeypatch.setattr(resolver, "_protein_lookup", lambda n: databases.uniprot_protein(
+        protein_catalog.organism_hint(n)[0], organism=protein_catalog.organism_hint(n)[1]))
+    monkeypatch.setattr(server, "_load_protein_structure", load)
+    msg = call(name).structured_content["message"]
+    assert primary in msg and "Homo sapiens" in msg and len(seen) == 1
+    assert ("iron-free" if pdb == "2HAV" else "EC1") in msg
+
+
+@pytest.mark.parametrize("name,genes", [
+    ("actin", ("ACTB", "ACTG1")), ("human actin", ("ACTB", "ACTG1")),
+    ("collagen", ("COL1A1", "COL2A1")), ("creatine kinase", ("CKM", "CKB")),
+    ("DNA polymerase", ("POLA1", "POLB")), ("ferritin", ("FTH1", "FTL")),
+    ("ATP synthase", ("ATP5F1A", "ATP5F1B")),
+])
+def test_family_asks_for_retryable_members(calls, name, genes):
+    with pytest.raises(ToolError) as err:
+        call(name)
+    assert not calls and "insulin" not in str(err.value)
+    for symbol in genes:
+        assert symbol in str(err.value)
+        assert remote._protein_input(symbol)[1] == symbol
+
+
+def test_mbp_fragment_is_not_a_full_fold(monkeypatch, calls):
+    from chempane import databases
+
+    monkeypatch.setattr(databases, "human_gene", lambda gene: dict(
+        accession="P02686", name="Myelin basic protein", gene=gene, organism="Homo sapiens", length=304))
+    monkeypatch.setattr(server, "_load_protein_structure", lambda choice: ps.pdb_backbone("1LYZ", ["A"]))
+    assert "bound peptide" in call("MBP").structured_content["message"]
+
+
+def test_more_than_one_human_variant_requires_a_choice(monkeypatch, calls):
+    monkeypatch.setattr(resolver, "_protein_lookup", lambda name: dict(
+        name="Aquaporin-0", accession="P30301", organism="Homo sapiens",
+        others=[{"name": "Aquaporin-1", "accession": "P29972"}]))
+    with pytest.raises(ToolError, match="Aquaporin-0.*Aquaporin-1"):
+        call("aquaporin")
+    assert not calls
+
+
+def test_explicit_zebrafish_does_not_default_to_human():
+    from chempane import protein_catalog
+
+    assert protein_catalog.organism_hint("zebrafish E-cadherin") == ("e-cadherin", "Danio rerio")
+    assert not protein_catalog.human_family_prompt("Danio rerio actin")
+
+
+def test_explicit_species_never_substituted(monkeypatch, calls):
+    from chempane import databases
+
+    def search(url, timeout):
+        assert "Danio%20rerio" in url
+        r = requests.Response()
+        r.status_code = 200
+        r.json = lambda: {"results": [{
+            "primaryAccession": "P12830", "organism": {"scientificName": "Homo sapiens"},
+            "proteinDescription": {"recommendedName": {"fullName": {"value": "E-cadherin"}}},
+        }]}
+        return r
+
+    monkeypatch.setattr(databases, "_protein_request", search)
+    monkeypatch.setattr(resolver, "_protein_lookup", lambda n: databases.uniprot_protein(
+        "E-cadherin", organism="Danio rerio"))
+    with pytest.raises(ToolError, match="specific"):
+        call("zebrafish E-cadherin")
+    assert not calls
+
+
+@pytest.mark.parametrize("accession,pdb,detail", [
+    ("P09884", "4QCL", "V516A"), ("Q07864", "9NE6", "PCNA"),
+])
+def test_polymerase_examples_identify_construct(accession, pdb, detail):
+    from chempane import protein_catalog
+
+    choice = protein_catalog.from_gene_record(dict(accession=accession, organism="Homo sapiens"), "polymerase")
+    protein_catalog.select_hosted_example(choice)
+    assert (choice.structure.pdb, choice.structure.chains) == (pdb, ("A",))
+    assert detail in choice.structure.note
+
+
+@pytest.mark.parametrize("accession,pdb,detail", [
+    ("P02452", "29OC", "C-propeptide"), ("P02458", "5NIR", "vWC"), ("P25705", "8H9E", "F1"), ("P15056", "8VYS", "V600E"),
+    ("P60709", "8OI8", "R183W"), ("P00533", "7SYD", "extracellular"), ("P38398", "8RS8", "BRCT"),
+])
+def test_dynamic_structure_note_follows_pdb_id(calls, monkeypatch, accession, pdb, detail):
+    monkeypatch.setattr(resolver, "_protein_lookup", lambda name: dict(
+        name="Example", accession=accession, organism="Homo sapiens"))
+
+    def load(choice):
+        choice.structure.pdb = pdb
+        choice.structure.chains = ("A",)
+        return ps.pdb_backbone("1LYZ", ["A"])
+
+    monkeypatch.setattr(server, "_load_protein_structure", load)
+    assert detail in call("example protein").structured_content["protein"]["subtitle"]
+
+
+def test_apolipoprotein_example_identifies_truncation():
+    from chempane import protein_catalog
+
+    choice = protein_catalog.from_uniprot_record({"accession": "P02647"}, "Apolipoprotein A-I")
+    protein_catalog.select_hosted_example(choice)
+    assert choice.structure.pdb == "3R2P" and "truncated" in choice.structure.note
+
+
+def test_collagen_example_shows_three_chains():
+    from chempane import protein_catalog
+
+    choice = protein_catalog.from_gene_record(dict(accession="P02458", organism="Homo sapiens"), "COL2A1")
+    protein_catalog.select_hosted_example(choice)
+    assert (choice.structure.pdb, choice.structure.chains) == ("6HG7", ("A", "B", "C"))
+    assert "engineered triple helix" in choice.structure.note
