@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { SelectChips, SelectionStatus, useEscape } from "./Selection";
 import { HIGHLIGHT_COLOR } from "../protein/viewTools.js";
 import { cleanNote, toggled } from "../utils/selection.js";
@@ -59,23 +59,44 @@ export function usePlotSelection(data) {
   };
 }
 
-/** Knöpfe und Statuszeile; ohne Punkte und ohne Kurvenwerte nichts, wie vor W23. */
-export default function PlotSelection({ selection: s }) {
-  if (!s.block && !s.readable) return null;
+const NARROW = "(max-width: 619px)";
+function useNarrow() {
+  const media = typeof window.matchMedia === "function" ? window.matchMedia(NARROW) : null;
+  const [narrow, setNarrow] = useState(Boolean(media?.matches));
+  useEffect(() => {
+    if (!media) return undefined;
+    const update = () => setNarrow(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return narrow;
+}
+
+/**
+ * Knöpfe und Statuszeile; ohne Punkte und ohne Kurvenwerte nichts, wie vor W23. `aside` (Schalter „Key values“)
+ * steht am Ende der Statuszeile, damit er keine eigene Zeile kostet. `tight`: Darunter stehen noch Werte; schmal
+ * bleibt dann eine Zeile Knöpfe, der Rest kommt auf Wunsch.
+ */
+export default function PlotSelection({ selection: s, aside = null, tight = false }) {
+  const narrow = useNarrow() && tight;
+  if (!s.block && !s.readable) return aside;
   const points = s.block?.points || [];
-  const details = !s.block?.schematic && points.every((p) => p.text.length <= SHORT);
+  const details = !narrow && !s.block?.schematic && points.every((p) => p.text.length <= SHORT);
   const ids = s.chosen.map((p) => p.id);
   const hint = !points.length ? "Click the curve to mark a value, arrow keys move it"
     : points.length === 1 ? "Pick the point to mark it" : "Pick a point, or two to compare them";
   return (
-    <div className="select-panel plot-select">
+    <div className={`select-panel plot-select${points.length ? " has-points" : ""}`}>
       {points.length > 0 && (
-        <SelectChips label="Points in the diagram" color={HIGHLIGHT_COLOR} selected={ids} onPreview={s.preview}
+        <SelectChips label="Points in the diagram" limit={narrow ? 2 : 10} color={HIGHLIGHT_COLOR} selected={ids} onPreview={s.preview}
           items={points.map((p) => ({ id: p.id, label: p.label, detail: details && p.label !== p.text ? p.text : "" }))}
           onToggle={(id) => s.choose(toggled(ids, id))} />
       )}
-      <SelectionStatus className={s.point ? "plot-reading" : ""} text={s.status} hint={hint} color={s.point ? undefined : HIGHLIGHT_COLOR}
-        note={{ value: s.note, set: s.setNote }} onClear={s.clear} />
+      <div className="plot-status">
+        <SelectionStatus className={s.point ? "plot-reading" : ""} text={s.status} hint={hint} color={s.point ? undefined : HIGHLIGHT_COLOR}
+          note={{ value: s.note, set: s.setNote }} onClear={s.clear} />
+        {aside}
+      </div>
     </div>
   );
 }

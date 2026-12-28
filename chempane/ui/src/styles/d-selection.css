@@ -41,6 +41,19 @@
 .plot-select .select-chip > span:not(.chip-dot) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plot-select .select-chip > .select-detail { flex: 0 0 auto; }
 .plot-select .selection-text { overflow-wrap: anywhere; }
+/* Knöpfe dicht unter dem Bild, Statuszeile und Schalter „Key values“ in einer Zeile: Das Panel bleibt in 700 px */
+.panel > .plot-select { margin-top: calc(var(--space-2) - var(--space-4)); }
+.plot-status { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-width: 0; }
+.plot-status > .selection-status { flex: 1 1 auto; min-width: 0; }
+.plot-status > .plot-toggle { flex: none; margin-left: auto; }
+@media (max-width: 619px) {
+  /* Schmal zeigt die Knopfzeile selbst, was geht; der Hinweis bekäme eine ganze Zeile */
+  .has-points > .plot-status > .selection-status:not(.is-active) { display: none; }
+  .has-points > .plot-status:not(:has(.is-active, .plot-toggle)) { display: none; }
+  .plot-status > .selection-status.is-active { flex-basis: 100%; }
+  /* Seitenpanel: Die Bühne ist so hoch wie die Figur, nicht mindestens 240 px mit leerem Rand */
+  :root[data-host-height] .panel-root > .panel.plot-panel:has(> .plot-select.has-points) > .stage.plot-svg { flex-basis: min(240px, calc(100cqw * var(--plot-aspect, 10))); }
+}
 .plot-svg[data-plot-kind]:not([data-readout])[data-pickable] { cursor: pointer; }
 /* Ringe, Namen und Maßlinie über der Zeichnung (utils/plotPoints.js); dunkel ein hellerer Ton auf dunklem Grund */
 .plot-svg { --plot-mark: #c2188f; }

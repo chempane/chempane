@@ -63,8 +63,8 @@ export default function PlotView({ data }) {
   );
   const show = !fold || expanded;
   // b-graphics.css berücksichtigt die Zeilenzahl nur, wenn die Werte unter der Figur stehen.
-  // Die Knöpfe der benannten Punkte (W23) kosten neben offenen Werten eine Zeile mehr.
-  const lines = show ? (facts.length ? 1 : 0) + sentences.length + (selection.block && !fold ? 1 : 0) : 0;
+  // Die Knöpfe der benannten Punkte (W23) kosten neben offenen Werten zwei Zeilen mehr.
+  const lines = show ? (facts.length ? 1 : 0) + sentences.length + (selection.block && !fold ? 2 : 0) : 0;
   const notes = show && (
     <>
       <Facts items={facts} className="plot-notes" />
@@ -76,16 +76,13 @@ export default function PlotView({ data }) {
       style={{ "--plot-notes": lines }}>
       <PanelHead title={data.name} subtitle={data.subtitle} expand={canExpand ? <ExpandButton /> : null} />
       <PlotFigure svg={data.svg} {...selection.figure} />
-      <PlotSelection selection={selection} />
-      {fold ? (
-        <div className="plot-values">
-          <Button className="plot-toggle" icon={expanded ? "chevron-down" : "chevron-right"}
-            aria-expanded={expanded} onClick={() => setExpandedFor(expanded ? null : data)}>
-            Key values ({data.notes.length})
-          </Button>
-          {expanded && <div className="plot-values-list">{notes}</div>}
-        </div>
-      ) : notes}
+      <PlotSelection selection={selection} tight={Boolean(data.notes?.length)} aside={fold && (
+        <Button className="plot-toggle" icon={expanded ? "chevron-down" : "chevron-right"}
+          aria-expanded={expanded} onClick={() => setExpandedFor(expanded ? null : data)}>
+          Key values ({data.notes.length})
+        </Button>
+      )} />
+      {fold ? expanded && <div className="plot-values"><div className="plot-values-list">{notes}</div></div> : notes}
       <ContinueRow actions={plotFollowUps(data, selection)} flush={flush} />
       <PanelFoot files={fileEntries(data.files)}>
         <ExportPngButton svg={data.svg} filename={data.name || "plot"} size="sm"
