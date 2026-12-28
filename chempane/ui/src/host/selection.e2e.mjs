@@ -197,11 +197,13 @@ try {
       "ohne WebGL2: Knöpfe da, Markierung und Beschriftung in der Spur");
     await flat.shot("protein-ohne-webgl2");
     await flat.close();
-    const wide = await open("lysozyme", { mode: "fullscreen", width: 1000 });
+    for (const key of ["lysozyme", "trastuzumab"]) {
+    const wide = await open(key, { mode: "fullscreen", width: 1000 });
     const g = await wide.f.evaluate(() => ({ over: document.documentElement.scrollHeight - innerHeight, stage: Math.round(document.querySelector("[data-protein-viewer]").getBoundingClientRect().height) }));
-    check(g.over <= 0 && g.stage >= 240, `Seitenpanel 1000×700: kein Rollen, Bühne ${g.stage} px`);
-    await wide.shot("protein-seitenpanel-1000x700");
+    check(g.over <= 0 && g.stage >= 240, `Seitenpanel 1000×700, ${key}: kein Rollen, Bühne ${g.stage} px (${g.over} px zu hoch)`);
+    await wide.shot(`protein-seitenpanel-${key}`);
     await wide.close();
+    }
   }
   await pictures("lysozyme", "protein", async (p) => {
     await p.f.getByRole("tab", { name: "Helices" }).click();
