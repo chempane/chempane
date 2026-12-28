@@ -146,3 +146,16 @@ def test_variant_label_is_not_a_json_key(server):
     text = _error(server, {"method": "density", "mass_g": 2})
     assert "analysis.volume_ml" in text
     assert "analysis.density.volume_ml" not in text
+
+
+@pytest.mark.parametrize("analysis,field,bounds", [
+    ({"method": "arrhenius", "temperature_k": [300], "rate_constants": [1]}, "temperature_k", (2, 200)),
+    ({"method": "control_chart", "values": [1] * 150, "target": 0, "control_sd": 1}, "values", (1, 100)),
+])
+def test_length_errors_include_allowed_range_and_fitting_example(server, analysis, field, bounds):
+    import json
+
+    line = next(s for s in _error(server, analysis).splitlines() if f"analysis.{field}:" in s)
+    assert f"at least {bounds[0]} items" in line
+    assert f"at most {bounds[1]} items" in line
+    assert bounds[0] <= len(json.loads(line.split("Example: ")[1].removesuffix("."))) <= bounds[1]

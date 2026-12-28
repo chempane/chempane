@@ -45,6 +45,14 @@ _EXAMPLES = {
 }
 
 
+def _array_example(field: dict) -> list:
+    count = field.get("minItems", 1)
+    item = field.get("items", {})
+    if item.get("type") == "array":
+        return [_array_example(item) for _ in range(count)]
+    return [min(i + 1, item.get("maximum", i + 1)) for i in range(count)]
+
+
 def _hint(schema: dict, err: dict) -> str:
     field, path = _field(schema, err["loc"])
     kind = err["type"]
@@ -72,6 +80,14 @@ def _hint(schema: dict, err: dict) -> str:
         for key, op in (("minimum", ">="), ("maximum", "<="), ("exclusiveMinimum", ">"), ("exclusiveMaximum", "<")):
             if key in field:
                 allowed += f" {op} {field[key]}"
+    if "minItems" in field or "maxItems" in field:
+        limits = []
+        if "minItems" in field:
+            limits.append(f"at least {field['minItems']} items")
+        if "maxItems" in field:
+            limits.append(f"at most {field['maxItems']} items")
+        allowed += " with " + " and ".join(limits)
+        example = _array_example(field)
     required = "Field required. " if kind in ("missing", "union_tag_not_found") else ""
     hint = f"{path}: {required}Expected {allowed}."
     example = _EXAMPLES.get(example_key, example)

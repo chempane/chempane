@@ -26,6 +26,10 @@ COPY chempane ./chempane
 
 RUN uv sync --frozen --no-dev
 
+ARG CHEMPANE_BUILD_SHA=""
+ENV CHEMPANE_BUILD_SHA=${CHEMPANE_BUILD_SHA}
+LABEL org.opencontainers.image.revision=${CHEMPANE_BUILD_SHA}
+
 USER chempane
 EXPOSE 8080
 

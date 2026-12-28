@@ -2420,6 +2420,9 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
         host=cfg.host,
     )
 
+    revision = env("BUILD_SHA")
+    build = {"build": revision} if len(revision) == 40 and all(c in "0123456789abcdef" for c in revision) else {}
+
     async def healthz(_request: Request) -> Response:
         # Fly und der Wächter fragen regelmäßig: so erscheint die Zählzeile auch nach einer stillen Stunde.
         usage.flush()
@@ -2436,6 +2439,7 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
                 "status": "ok",
                 "service": "chempane-remote",
                 "version": _pkg_version(PACKAGE),
+                **build,
             }
         )
 

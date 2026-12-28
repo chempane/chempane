@@ -37,6 +37,11 @@ docker run --rm -p 8080:8080 \
   chempane-remote
 ```
 
+For a clean, reviewed checkout, pass `--build-arg CHEMPANE_BUILD_SHA="$(git rev-parse HEAD)"`
+when building the container. Compare the optional `build` field on `/healthz` with that full
+commit ID after deployment. It records the revision supplied by the builder. The MCP version
+continues to identify the installed package.
+
 ## Configuration (environment variables)
 
 | Variable | Default | Purpose |

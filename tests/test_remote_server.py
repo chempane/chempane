@@ -865,3 +865,13 @@ def test_stateless_get_is_rejected_without_opening_a_stream():
                 assert (await c.get("/healthz")).status_code == 200
 
     asyncio.run(probe())
+
+
+def test_healthz_includes_only_valid_build_ids(monkeypatch):
+    for value, expected in (("0123456789abcdef" * 2 + "01234567", "0123456789abcdef" * 2 + "01234567"),
+                            ("secret-not-a-revision", None), ("", None)):
+        monkeypatch.setenv("CHEMPANE_BUILD_SHA", value)
+        with TestClient(create_remote_app(RemoteConfig())) as client:
+            info = client.get("/healthz").json()
+            assert info.get("build") == expected
+            assert info["version"]
