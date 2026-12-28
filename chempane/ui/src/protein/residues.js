@@ -1,7 +1,8 @@
 // Restnummern (wie im PDB-Eintrag) ↔ gezeichnete Reste. Der Server schickt je Segment `r` = Läufe
 // [erste Nummer, Anzahl] (protein_view.py). Fehlen sie (Antworten vor W21), ist die Zuordnung nur bei
 // einem einzigen lückenlosen Segment sicher — sonst bleibt sie unbekannt, statt still falsch zu sein.
-import { effectiveSs } from "./ribbonGeometry.js";
+// Gewählt und gemeldet wird nur, was der Zeichner auch zeigt (`drawable`).
+import { drawable, effectiveSs } from "./ribbonGeometry.js";
 
 const whole = (text) => (/^-?\d+$/.test(String(text ?? "")) ? Number(text) : null);
 
@@ -32,25 +33,28 @@ export function spanText(list, max = Infinity) {
   return list.slice(0, max).map(one).join(", ") + (list.length > max ? `, … (${list.length} in total)` : "");
 }
 
-export const chainIds = (segs) => [...new Set(segs.map((s) => s.chain.id))];
+/** Ketten, von denen etwas gezeichnet ist. */
+export const chainIds = (segs) => [...new Set(segs.filter(drawable).map((s) => s.chain.id))];
 
 /** Gezeigte Bereiche einer Kette, null = Nummern unbekannt. */
 export function shownSpans(segs, id) {
-  const own = segs.filter((s) => s.chain.id === id);
+  const own = segs.filter((s) => s.chain.id === id && drawable(s));
   return own.some((s) => !s.num) ? null : spans(own.flatMap((s) => s.num));
 }
 
 /**
  * Reste einer Kette nach Nummer: { keys: "Kette:label_seq_id" wie in der Farbtabelle, points: Cα,
- * shown: tatsächlich vorhandene Bereiche, missing: Zahl der verlangten Nummern ohne gezeichneten Rest }.
+ * shown: gezeichnete Bereiche, isolated: Zahl der verlangten Reste, die einzeln stehen und kein Band ergeben,
+ * missing: Zahl der verlangten Nummern, die in der Struktur fehlen }.
  */
 export function select(segs, id, ranges) {
-  const keys = new Set(), points = [], found = [];
+  const keys = new Set(), points = [], found = [], alone = [];
   const inside = (n) => ranges.some(([a, b]) => n >= a && n <= b);
   for (const seg of segs) {
     if (seg.chain.id !== id || !seg.num) continue;
     seg.num.forEach((n, i) => {
       if (!inside(n)) return;
+      if (!drawable(seg)) { alone.push(n); return; }
       keys.add(`${id}:${seg.seq0 + i}`);
       points.push(seg.ca[i]);
       found.push(n);
@@ -63,14 +67,16 @@ export function select(segs, id, ranges) {
     return out;
   }, []);
   const asked = merged.reduce((sum, [a, b]) => sum + b - a + 1, 0);
-  return { keys, points, shown: spans(found), missing: asked - new Set(found).size };
+  const drawn = new Set(found);
+  const isolated = new Set(alone.filter((n) => !drawn.has(n))).size;
+  return { keys, points, shown: spans(found), isolated, missing: asked - drawn.size - isolated };
 }
 
 /** Helices und Stränge einer Kette nach Nummer, so wie sie gezeichnet werden (kurze Stücke zählen als Schleife). */
 export function elements(segs, id) {
   const out = { H: [], E: [] };
   for (const seg of segs) {
-    if (seg.chain.id !== id || !seg.num) continue;
+    if (seg.chain.id !== id || !seg.num || !drawable(seg)) continue;
     const ss = effectiveSs(seg.ss.padEnd(seg.ca.length, "C"));
     for (const { 0: run, index } of ss.matchAll(/H+|E+/g)) {
       out[run[0]].push([seg.num[index], seg.num[index + run.length - 1]]);

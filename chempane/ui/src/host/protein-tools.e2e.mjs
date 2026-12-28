@@ -193,6 +193,21 @@ try {
   check(/chain "Q"/.test(said(await fab.call("highlight_residues", { chain: "Q", ranges: [{ from: 1, to: 5 }] }))), "unbekannte Kette nennt die vorhandenen");
   await fab.settle();
   await fab.page.screenshot({ path: join(shots, "fab.png") });
+  // Umweg über das Schema: die Beschriftung kommt ohne Kamerabewegung wieder, der Kontext folgt dem Reiter
+  const spot = () => fab.frame.evaluate(() => {
+    const el = document.querySelector("[data-highlight-label] text"), box = el?.getBoundingClientRect();
+    return el ? { shown: el.getAttribute("visibility") === "visible" && box.width > 0, x: Math.round(box.x), y: Math.round(box.y) } : { shown: false };
+  });
+  const labelled = await spot();
+  await fab.call("capture_view");
+  await fab.frame.getByRole("tab", { name: "Scheme" }).click();
+  await fab.settle();
+  const behind = (await fab.contexts()).at(-1);
+  check(!(await spot()).shown && behind.content.length === 1 && /domain scheme/.test(behind.content[0].text) && !/Shown as/.test(behind.content[0].text),
+    "Schema offen: keine Beschriftung, Kontext nennt das Schema ohne altes 3D-Bild");
+  await fab.frame.getByRole("tab", { name: "Structure" }).click();
+  await fab.settle();
+  check(labelled.shown && JSON.stringify(await spot()) === JSON.stringify(labelled), `zurück zur Struktur: Beschriftung an alter Stelle (${JSON.stringify(await spot())})`);
 
   // --- Host ohne Kontext, reduzierte Bewegung, kein WebGL2, einzelner Rest -------------------
   const bare = await open(results.lysozyme, { hostCapabilities: { serverTools: {} }, reducedMotion: "reduce" });

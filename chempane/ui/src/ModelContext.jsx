@@ -91,7 +91,9 @@ export function ModelContextProvider({ app, delay = 300, children }) {
         let late = 0;
         const taken = await Promise.race([send(), new Promise((r) => { late = setTimeout(r, PICTURE_WAIT, false); })]);
         clearTimeout(late);
-        if (!taken && reports.current.get(id) === shown) {
+        // Während des Wartens gedreht oder umgeschaltet: Dann ist das Bild schon wieder zurückgenommen
+        if (reports.current.get(id) !== shown) return false;
+        if (!taken) {
           reports.current.set(id, entry);
           schedule();
         }

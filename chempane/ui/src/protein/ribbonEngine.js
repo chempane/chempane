@@ -5,7 +5,7 @@
 // Für Claudes Werkzeuge (W21, viewTools.js) dazu {getView, setView, framing, idle, picture};
 // `options.onDraw(project, w, h)` läuft nach jedem Bild, `options.onUser()` bei jeder Handbewegung.
 import { AXES, IDENTITY, about, apply, between, times } from "./camera.js";
-import { buildMesh } from "./ribbonGeometry.js";
+import { buildMesh, drawable } from "./ribbonGeometry.js";
 
 const VERTEX = `#version 300 es
 in vec3 position; in vec3 normal; in vec3 color;
@@ -53,7 +53,7 @@ function program(gl) {
 export async function create(container, scene, options = {}) {
   const { segs, frame } = scene;
   // Einzelne Reste ergeben kein Band: der Aufrufer zeigt dann die Spur
-  if (!segs.some((seg) => seg.ca.length > 1)) throw new Error("no ribbon for isolated residues");
+  if (!segs.some(drawable)) throw new Error("no ribbon for isolated residues");
   const canvas = document.createElement("canvas");
   canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab";
   canvas.setAttribute("data-cartoon", "");

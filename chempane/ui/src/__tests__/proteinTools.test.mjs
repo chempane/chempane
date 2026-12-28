@@ -39,12 +39,12 @@ function fakeRibbon(log, extra = {}) {
   };
 }
 
-async function open({ data = DATA, extra, caps = { updateModelContext: { text: {}, image: {} } }, refuse, ribbon } = {}) {
+async function open({ data = DATA, extra, caps = { updateModelContext: { text: {}, image: {} } }, refuse, answer, ribbon } = {}) {
   const log = { sent: [], changed: 0 };
   const app = {
     getHostCapabilities: () => caps,
     sendToolListChanged: async () => { log.changed++; },
-    updateModelContext: async (p) => { log.sent.push(p); if (refuse?.(p)) throw new Error("unsupported"); return {}; },
+    updateModelContext: async (p) => { log.sent.push(p); if (refuse?.(p)) throw new Error("unsupported"); await answer?.(p); return {}; },
   };
   installPlotTools(app);
   const original = { ...viewerDeps };
@@ -262,5 +262,96 @@ test("ein neues Protein im selben Panel erbt weder Hervorhebung noch Stapel", as
     assert.equal(buttonByText(p.container, "Previous view"), undefined);
     assert.deepEqual(await p.names(), VIEW_TOOLS.map((t) => t.name));
     assert.ok(textOf(p.container).includes("Demo protein"));
+  } finally { p.close(); }
+});
+
+const ANTIBODY = { ...DATA, protein: { ...DATA.protein, scheme: { start: "structure", highlight: "fab", caption: "General IgG1" } } };
+const lastText = (p) => p.log.sent.at(-1).content[0].text;
+
+test("ein einzelner Rest ohne Band lässt sich weder hervorheben noch heranzoomen", async () => {
+  const [a, b] = DATA.protein.chains;
+  const p = await open({ data: { ...DATA, protein: { ...DATA.protein, chains: [{ ...a, segments: [...a.segments, seg(1, 90, "C", [[60, 1]])] }, b] } } });
+  try {
+    for (const name of ["highlight_residues", "zoom_to_residues"]) {
+      assert.match(said(await p.call(name, { chain: "A", ranges: [{ from: 60, to: 60 }] })),
+        /^Nothing changed\. None of these residues are drawn\. Chain A shows 4–13, 35–40\./);
+    }
+    const r = said(await p.call("highlight_residues", { chain: "A", ranges: [{ from: 39, to: 60 }] }));
+    assert.match(r, /Highlighted 2 residues\. 19 of the requested numbers are not in the structure/);
+    assert.match(r, /1 requested residue stands alone between gaps and is not drawn/);
+  } finally { p.close(); }
+});
+
+test("hinter dem Schema meldet der Kontext das Schema, nicht die verdeckte 3D-Ansicht samt Bild", async () => {
+  const p = await open({ data: ANTIBODY });
+  try {
+    await p.call("highlight_residues", { chain: "A", ranges: [{ from: 6, to: 7 }], label: "site" });
+    await p.call("capture_view");
+    assert.equal(p.log.sent.at(-1).content.length, 2);
+    await click(buttonByText(p.container, "Scheme"));
+    await tick(5);
+    assert.equal(p.log.sent.at(-1).content.length, 1, "das Bild der 3D-Ansicht ist zurückgenommen");
+    assert.match(lastText(p), /domain scheme/);
+    assert.doesNotMatch(lastText(p), /Shown as|Highlighted|Attached picture/);
+    assert.match(lastText(p), /Chain A: residues 4–13, 35–40/, "die Nummern bleiben: Die Werkzeuge holen die Struktur nach vorn");
+    await click(buttonByText(p.container, "Structure"));
+    await tick(5);
+    assert.match(lastText(p), /Shown as cartoon.*Highlighted: "site"/s);
+    assert.doesNotMatch(lastText(p), /domain scheme/);
+  } finally { p.close(); }
+});
+
+test("ohne laufende 3D-Ansicht meldet der Kontext die sichtbare Spur, auch nach einem Ausfall mittendrin", async () => {
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const p = await open({ ribbon: async () => { throw new Error("no WebGL2 context"); } });
+    try { assert.match(lastText(p), /Shown as trace, coloured by/); } finally { p.close(); }
+    const q = await open();
+    try {
+      assert.match(lastText(q), /Shown as cartoon/);
+      await q.call("capture_view");
+      await act(async () => q.log.options.onLost());
+      await tick(5);
+      assert.match(lastText(q), /Shown as trace/);
+      assert.equal(q.log.sent.at(-1).content.length, 1, "das Bild der ausgefallenen Ansicht ist weg");
+    } finally { q.close(); }
+  } finally { console.warn = warn; }
+});
+
+test("nach dem Umweg über das Schema steht die Beschriftung sofort wieder da, ohne neues Bild des Zeichners", async () => {
+  const p = await open({ data: ANTIBODY });
+  const label = () => p.container.querySelector("[data-highlight-label] text");
+  try {
+    await p.call("highlight_residues", { chain: "A", ranges: [{ from: 6, to: 7 }], label: "site" });
+    p.log.options.onDraw(() => [100, 100], 800, 500);
+    assert.equal(label().getAttribute("visibility"), "visible");
+    const spot = label().getAttribute("x");
+    await click(buttonByText(p.container, "Scheme"));
+    assert.ok(!label() || label().closest("svg").style.display === "none", "über dem Schema unsichtbar");
+    await click(buttonByText(p.container, "Structure"));
+    assert.equal(label().getAttribute("visibility"), "visible");
+    assert.equal(label().getAttribute("x"), spot);
+    assert.notEqual(label().closest("svg").style.display, "none");
+  } finally { p.close(); }
+});
+
+test("dreht der Nutzer, während der Host das Bild annimmt, behauptet die Aufnahme nicht, es liege im Kontext", async () => {
+  let release, view = { turn: IDENTITY, zoom: 1, pan: [0, 0] };
+  const p = await open({ extra: { getView: () => view, setView: async (v) => { view = v; } },
+    answer: (q) => (q.content.length > 1 ? new Promise((r) => { release = r; }) : null) });
+  try {
+    let done = null;
+    await act(async () => { p.app.oncalltool({ name: "capture_view", arguments: {} }).then((r) => { done = r; }); });
+    await tick(5);
+    assert.equal(done, null, "wartet auf den Host");
+    await act(async () => { view = { ...view, zoom: 2 }; p.log.options.onUser(); });
+    await act(async () => release());
+    await tick(5);
+    assert.doesNotMatch(said(done), /reported state/);
+    assert.deepEqual(done.content.map((c) => c.type), ["text", "image"], "das Bild kommt dann mit dem Ergebnis");
+    assert.match(said(done), /zoom 1\.0×/, "Text zum Bild, nicht zur Lage danach");
+    assert.match(said(done), /view has changed since/);
+    assert.equal(p.log.sent.at(-1).content.length, 1);
   } finally { p.close(); }
 });

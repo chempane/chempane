@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AXES, IDENTITY, about, angles, apply, between, times } from "../protein/camera.js";
 import { layout } from "../protein/proteinData.js";
-import { elements, select, shownSpans, spanText } from "../protein/residues.js";
+import { chainIds, elements, select, shownSpans, spanText } from "../protein/residues.js";
+import { buildMesh } from "../protein/ribbonGeometry.js";
 import { labelColor, placeLabel } from "../protein/viewTools.js";
 import { proteinContext } from "./modelContext.js";
 
@@ -58,6 +59,22 @@ test("Restnummern: Lücken, Einschub und negative Nummern treffen den richtigen 
   assert.equal(got.missing, 89);
   assert.equal(select(segs, "A", [[100, 103], [102, 105], [100, 100]]).missing, 0, "überlappende Bereiche zählen einmal");
   assert.deepEqual(elements(segs, "A"), { H: [], E: [[100, 103]] });
+});
+
+test("ein einzelner Cα zwischen zwei Lücken wird nicht gezeichnet und deshalb weder gewählt noch gemeldet", () => {
+  const segs = layout({ chains: [chain("A", "1", "20", seg(5, "CEEEC", [[1, 5]]), seg(1, "H", [[20, 1]])), chain("B", "7", "7", seg(1, "C", [[7, 1]]))] });
+  const drawn = new Set(buildMesh(segs).owner.filter((_, i) => i % 2 === 0));
+  assert.deepEqual([...drawn], [0], "der Zeichner überspringt beide Einzelreste");
+  assert.deepEqual(select(segs, "A", [[20, 20]]).points, []);
+  const got = select(segs, "A", [[4, 20]]);
+  assert.deepEqual([...got.keys], ["A:4", "A:5"]);
+  assert.equal(got.isolated, 1, "vorhanden, aber ohne Band");
+  assert.equal(got.missing, 14, "6 bis 19 fehlen in der Struktur");
+  assert.deepEqual(shownSpans(segs, "A"), [[1, 5]]);
+  assert.deepEqual(chainIds(segs), ["A"], "von Kette B ist nichts zu sehen");
+  const text = proteinContext({ name: "x" }, { segs });
+  assert.match(text, /Chain A: residues 1–5; strands 2–4\./);
+  assert.doesNotMatch(text, /Chain B/);
 });
 
 test("alte Antwort ohne Nummern: nur ein lückenloses Segment wird gezählt, sonst bleibt es unbekannt", () => {

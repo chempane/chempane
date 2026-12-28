@@ -121,6 +121,9 @@ function untwist(sides, tan, dims) {
   }
 }
 
+/** Erst ab zwei Resten entsteht ein Band; ein einzelnes Cα bleibt unsichtbar. */
+export const drawable = (seg) => seg.ca.length > 1;
+
 /** Querschnittsfolge eines Segments mit mindestens zwei Resten. */
 export function buildTube(ca, o, ss, steps = 6) {
   const n = ca.length;
@@ -171,7 +174,7 @@ export function buildMesh(segs, { trace = false, steps = 6, around = 16 } = {}) 
   const pos = [], nor = [], idx = [], owner = [];
   const vertex = (p, n, s, r) => { pos.push(p[0], p[1], p[2]); nor.push(n[0], n[1], n[2]); owner.push(s, r); };
   segs.forEach((seg, s) => {
-    if (seg.ca.length < 2) return;
+    if (!drawable(seg)) return;
     const tube = buildTube(seg.ca, seg.o, trace ? "" : seg.ss, steps);
     const rings = tube.centers.map((c, m) => {
       const side = tube.sides[m], bin = cross(tube.tangents[m], side);

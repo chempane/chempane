@@ -329,12 +329,15 @@ export function genericContext(type, data) {
 /**
  * ProteinView (W21): dazu Färbung, Hervorhebung und je Kette die Nummern der gezeichneten Helices und
  * Stränge. Ohne diese Liste müsste Claude für „zeig mir das β-Fass“ Buchstaben in der Antwort abzählen.
- * `state`: { segs, colour (Klartext), style: "cartoon"|"trace", highlight: { chain, label, shown } | null }.
+ * `state`: { segs, colour (Klartext), style: "cartoon"|"trace" (was zu sehen ist), highlight: { chain, label, shown } | null,
+ * scheme: Domänenschema liegt vorn }. Hinter dem Schema entfällt der Zustand der 3D-Ansicht; die Nummern bleiben,
+ * weil die Werkzeuge die Struktur wieder nach vorn holen.
  */
-export function proteinContext(data, { segs = [], colour, style, highlight } = {}) {
+export function proteinContext(data, { segs = [], colour, style, highlight, scheme = false } = {}) {
   const lines = [genericContext("protein", data)];
-  if (colour) lines.push(`Shown as ${style === "trace" ? "trace" : "cartoon"}, coloured by ${colour}.`);
-  if (highlight) {
+  if (scheme) lines.push("The user has the antibody domain scheme open, not the 3D structure. Residue numbers belong to the Structure tab behind it.");
+  else if (colour) lines.push(`Shown as ${style === "trace" ? "trace" : "cartoon"}, coloured by ${colour}.`);
+  if (highlight && !scheme) {
     lines.push(`Highlighted: ${highlight.label ? `"${highlight.label}", ` : ""}chain ${highlight.chain} ${spanText(highlight.shown, 24)}. `
       + "When the user says \"this part\", they mean this section.");
   }

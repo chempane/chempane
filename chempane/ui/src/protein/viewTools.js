@@ -112,9 +112,10 @@ function pick(segs, chain, ranges) {
   if (!shown) decline(`This result carries no residue numbers for chain ${chain}. Draw the protein again, then retry.`);
   const found = select(segs, chain, ranges);
   if (!found.points.length) decline(`None of these residues are drawn. Chain ${chain} shows ${spanText(shown, 12)}.`);
-  const note = found.missing > 0
-    ? ` ${found.missing} of the requested numbers are not in the structure; chain ${chain} shows ${spanText(shown, 12)}.` : "";
-  return { ...found, note };
+  const { isolated, missing, ...rest } = found;
+  const note = (missing > 0 ? ` ${missing} of the requested numbers are not in the structure; chain ${chain} shows ${spanText(shown, 12)}.` : "")
+    + (isolated > 0 ? ` ${isolated} requested residue${isolated === 1 ? " stands" : "s stand"} alone between gaps and ${isolated === 1 ? "is" : "are"} not drawn.` : "");
+  return { ...rest, note };
 }
 
 /** Eine Zeile über die Ansicht, wie sie jetzt steht. */
@@ -156,10 +157,13 @@ export async function runViewTool(env, name, args) {
       await ctl.setView(ctl.getView());
       const shot = ctl.picture(PICTURE_EDGE, env.paint);
       const block = { type: "image", data: shot.url.slice(shot.url.indexOf(",") + 1), mimeType: "image/jpeg" };
-      const attached = await env.attach(block, `Attached picture: ${now()}`);
-      return attached
-        ? { content: [text(`Captured (${shot.width} × ${shot.height} px). The picture is now in this panel's reported state; read that state to see it. ${now()}`)] }
-        : { content: [text(`Captured (${shot.width} × ${shot.height} px). ${now()}`), block] };
+      // Bis der Host antwortet, kann der Nutzer weiterdrehen: Der Text beschreibt die Lage auf dem Bild
+      const seen = now();
+      const attached = await env.attach(block, `Attached picture: ${seen}`);
+      const size = `Captured (${shot.width} × ${shot.height} px).`;
+      if (attached) return { content: [text(`${size} The picture is now in this panel's reported state; read that state to see it. ${seen}`)] };
+      const moved = env.engine() === ctl && now() === seen ? "" : " The view has changed since this picture was taken.";
+      return { content: [text(`${size} ${seen}${moved}`), block] };
     }
     if (name === "highlight_residues") {
       const ranges = readRanges(input.ranges, 0);

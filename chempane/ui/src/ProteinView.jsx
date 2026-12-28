@@ -162,7 +162,8 @@ export default function ProteinView({ data }) {
   const highlight = ready && marked?.segs === segs ? marked : null;
   const steps = ready ? history.filter((h) => h.segs === segs) : [];
   const { flush, attach, dropPicture } = useModelContextReport(
-    proteinContext(data, { segs, colour: MODE_NAMES[mode], style, highlight }), data.name || "protein");
+    // Ohne laufende 3D-Ansicht steht die SVG-Spur da, gleich welche Darstellung gewählt ist
+    proteinContext(data, { segs, colour: MODE_NAMES[mode], style: ready ? style : "trace", highlight, scheme: Boolean(onScheme) }), data.name || "protein");
   // Etappe 5: Untertitel = was man sieht (Eintrag, Ketten, Reste); der Bedienhinweis steht
   // knapp unter der Fläche wie beim 3D-Modell, statt als zweite Zeile im Kopf.
   const hint = ready
@@ -413,8 +414,9 @@ export default function ProteinView({ data }) {
       <Stage ref={viewer} data-protein-viewer={engine} className="protein-stage" title={onScheme ? undefined : hint}>
         {!ready && <BackboneCanvas key={resetKey} chains={protein.chains} colorBy={mode} {...stageSize} />}
         <div ref={host} data-cartoon-host="" className="protein-cartoon-host" data-shown={ready && !onScheme ? "" : undefined} />
-        {highlight?.label && !onScheme && (
-          <svg data-highlight-label="" aria-hidden="true" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}>
+        {/* Hinter dem Schema nur ausgeblendet: Der Zeichner rückt die Beschriftung erst beim nächsten Bild zurecht */}
+        {highlight?.label && (
+          <svg data-highlight-label="" aria-hidden="true" style={{ display: onScheme ? "none" : undefined, position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}>
             <text ref={label} visibility="hidden" textAnchor="middle" fontSize={LABEL_SIZE} fontWeight="600"
               style={{ fill: labelColor(paper), stroke: "var(--bg)", strokeWidth: 4, strokeLinejoin: "round", paintOrder: "stroke" }}>
               {highlight.label}
