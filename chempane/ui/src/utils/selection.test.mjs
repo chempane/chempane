@@ -37,7 +37,7 @@ test("Statuszeile: Länge bei einem, Abstand der Mitten bei zwei, Summe bei mehr
   assert.equal(selectionStatus([]), "");
   assert.equal(selectionStatus([b1]), "β-strand 1 · 6–11 · 6 residues · 15.0 Å end to end");
   assert.equal(selectionStatus([b1], 2), "β-strand 1 · chain A 6–11 · 6 residues · 15.0 Å end to end");
-  assert.equal(selectionStatus([h1, b1]), "β1, α1 · 11 residues · 87.0 Å between their middle Cα atoms (37, 8)");
+  assert.equal(selectionStatus([h1, b1]), "β1, α1 · 11 residues · 87.0 Å between their middle Cα atoms (8, 37)");
   assert.equal(selectionStatus([b1, h1, b2]), "β1, α1, β2 · 14 residues");
   assert.match(selectionStatus(Array(5).fill(b1)), /^5 selected · 30 residues$/);
 });
@@ -57,6 +57,26 @@ test("Protein: der Satz schreibt die Auswahl aus", () => {
   assert.deepEqual(proteinFollowUps(DATA).map((a) => a.id), ["explain"]);
   const claude = { chain: "A", label: "β-barrel", shown: [[6, 11]], keys: new Set(["A:3"]) };
   assert.match(proteinFollowUps(DATA, claude)[0].text, /^Explain the marked part "β-barrel" of human catalase, PDB 9T0K chain A, residues 6–11\./);
+});
+
+test("Protein: die mittleren Reste stehen in der Reihenfolge der Abschnitte, nicht der Klicks", () => {
+  const [bB] = sections(SEGS, "B");
+  const texts = (parts) => {
+    const highlight = userHighlight(SEGS, parts);
+    return [selectionStatus(parts, 2), proteinContext(DATA, { segs: SEGS, colour: "chain", style: "cartoon", highlight }), proteinFollowUps(DATA, highlight)[0].text];
+  };
+  const same = texts([b2, b1]);
+  assert.match(same[0], /^β1, β2 · chain A · .*middle Cα atoms \(8, 46\)$/);
+  assert.match(same[1], /6–11 \(β-strand 1\) and 45–47 \(β-strand 2\); middle Cα atoms \(8 and 46\)/);
+  assert.match(same[2], /6–11 \(β-strand 1\) and 45–47 \(β-strand 2\).*middle residues \(8 and 46\)/);
+  assert.deepEqual(texts([b1, b2]), same, "die Klickreihenfolge ändert keinen Text");
+  const chains = texts([bB, b1]);
+  assert.match(chains[0], /^β1 \(A\), β1 \(B\) · .*middle Cα atoms \(A:8, B:3\)$/);
+  assert.match(chains[1], /chain A residues 6–11 .*; chain B residues 2–5 .*; middle Cα atoms \(A:8 and B:3\)/);
+  assert.match(chains[2], /of chain A and residues 2–5 .* of chain B .*middle residues \(A:8 and B:3\)/);
+  assert.deepEqual(texts([b1, bB]), chains);
+  // Im Bild zählt weiter der letzte Klick
+  assert.deepEqual(marksOf(userHighlight(SEGS, [b2, b1]), false).map((m) => m.text), ["β1 6–11"]);
 });
 
 test("Protein: auch hundert Abschnitte bleiben unter 8.000 Zeichen", () => {

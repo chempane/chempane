@@ -21,11 +21,18 @@ const angstrom = (d) => `${d.toFixed(1)} Å`;
 /** Länge von Ende zu Ende (Cα des ersten bis Cα des letzten Rests). */
 export const partLength = (part) => apart(part.points[0], part.points[part.points.length - 1]);
 
-/** Abstand der mittleren Cα zweier Abschnitte, mit den Nummern, an denen gemessen ist. */
+const inOrder = (parts) => [...parts].sort((a, b) => (a.chain < b.chain ? -1 : a.chain > b.chain ? 1 : a.from - b.from));
+
+/**
+ * Abstand der mittleren Cα zweier Abschnitte, mit den Nummern, an denen gemessen ist: in der Reihenfolge, in der
+ * Statuszeile und Sätze die Abschnitte nennen (nicht der Klicks), auf zwei Ketten mit Kette („A:8“).
+ */
 export function between(parts) {
   if (parts.length !== 2) return null;
-  const [a, b] = parts;
-  return { text: angstrom(apart(a.middle.point, b.middle.point)), at: [a.middle.number, b.middle.number] };
+  const [a, b] = inOrder(parts);
+  const own = spread(parts);
+  return { text: angstrom(apart(a.middle.point, b.middle.point)),
+    at: [a, b].map((p) => (own > 1 ? `${p.chain}:${p.middle.number}` : `${p.middle.number}`)) };
 }
 
 /** Abschnitte → Eintrag für `marked`. Reihenfolge = Reihenfolge der Klicks. */
@@ -34,7 +41,6 @@ export function userHighlight(segs, parts, note = "") {
   return { segs, by: "user", parts, note, keys: new Set(parts.flatMap((p) => p.keys)), points: parts.flatMap((p) => p.points) };
 }
 
-const inOrder = (parts) => [...parts].sort((a, b) => (a.chain < b.chain ? -1 : a.chain > b.chain ? 1 : a.from - b.from));
 const residues = (parts) => parts.reduce((n, p) => n + p.points.length, 0);
 
 /** Statuszeile unter den Knöpfen. */
