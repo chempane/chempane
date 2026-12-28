@@ -690,6 +690,7 @@ def _has_open_stereo(mol):
 # Ein langer Aufruf darf nur einen der gemeinsamen Rechenplätze halten.
 # Kein Warten in der 3D-Schlange: Auch Wartende würden einen Platz belegen.
 _3D_SLOT = threading.Lock()
+_CPU_SLOT = threading.Lock()
 # Derselbe Schlüssel wie beim HTTP-Limit, nur als prozesslokaler Hash.
 # Der stateless MCP-Task und sein Worker erben den Kontext der Anfrage.
 _EMBED_NETWORK: ContextVar[int | None] = ContextVar("embed_network", default=None)
@@ -716,7 +717,7 @@ class _Credit:
 
 @dataclass
 class _EmbeddingBudget:
-    """Nur unter _3D_SLOT. Auch Fehlversuche verbrauchen CPU."""
+    """Nur unter _CPU_SLOT. Auch Fehlversuche verbrauchen CPU."""
 
     accounts: dict[int | None, _Credit] = field(default_factory=dict)
     # https://fly.io/docs/machines/cpu-performance/ — shared-cpu-1x nach Burst:
@@ -738,6 +739,16 @@ class _EmbeddingBudget:
 
     @contextmanager
     def charge(self):
+        if not _CPU_SLOT.acquire(blocking=False):
+            raise ToolError("3D and comparison are busy. Please retry shortly.")
+        try:
+            with self._account():
+                yield
+        finally:
+            _CPU_SLOT.release()
+
+    @contextmanager
+    def _account(self):
         from chempane.image_export import SEARCH_CPU
 
         now = time.monotonic()
@@ -828,7 +839,7 @@ def remote_generate_3d(name_or_smiles: str, label: str = "") -> RemoteMolecule3D
 
 # Pro Prozess höchstens eine Gerüstsuche und eine Schrittfolge. Die
 # Namenssuche zählt mit, damit auch langsame Dienste Plätze frei lassen.
-_COMPARE_SLOT = _3D_SLOT  # Ein gemeinsames CPU-Konto und nur ein teurer Aufruf zugleich.
+_COMPARE_SLOT = threading.Lock()
 _MECHANISM_SLOT = threading.Lock()
 _MAX_COMPARE = 60
 _MAX_MECHANISM = 30
@@ -872,10 +883,14 @@ def remote_compare_molecules(
     try:
         if labels is not None and len(labels) != 2:
             raise ValueError("Provide one label per structure.")
+        pair = _pair_inputs(structures)
+        labels = _check_texts(labels, "label", 40)
+        title = _check_text(title, "Title")
+        resolve_one = _limited_resolver(_MAX_COMPARE, bound_graph=True)
+        resolved = {name: resolve_one(name) for name in dict.fromkeys(pair)}
         with _EMBED_BUDGET.charge():
             payload, *_ = _comparison_figure(
-                _pair_inputs(structures), _check_texts(labels, "label", 40), _check_text(title, "Title"),
-                resolve_fn=_limited_resolver(_MAX_COMPARE, bound_graph=True), mcs_timeout=1,
+                pair, labels, title, resolve_fn=resolved.__getitem__, mcs_timeout=1,
             )
             payload.svg = remote_budget.compact_svg(payload.svg)
             return _remote(RemotePlotPayload, payload)
@@ -2429,11 +2444,11 @@ def create_remote_app(config: RemoteConfig | None = None) -> Starlette:
         # Dieselbe Abfrage hält die Zusage „höchstens 24 Stunden“ ein, wenn kein Name mehr nachgeschlagen wird.
         purge_expired_routes()
         _purge_conformers()
-        if _3D_SLOT.acquire(blocking=False):
+        if _CPU_SLOT.acquire(blocking=False):
             try:
                 _EMBED_BUDGET.purge(time.monotonic())
             finally:
-                _3D_SLOT.release()
+                _CPU_SLOT.release()
         return JSONResponse(
             {
                 "status": "ok",

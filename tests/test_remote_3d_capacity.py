@@ -204,3 +204,26 @@ def test_comparison_and_3d_charge_the_same_cpu_account(monkeypatch):
         remote.remote_generate_3d("CCO")
     with pytest.raises(ToolError, match="retry"):
         remote.remote_compare_molecules(["CCO", "CCN"])
+
+
+def test_comparison_lookup_leaves_cpu_slot_free(monkeypatch):
+    old = remote.resolve
+    entered, finish = Event(), Event()
+
+    def slow(name):
+        if name == "CCN":
+            entered.set()
+            assert finish.wait(5)
+        return old(name)
+
+    monkeypatch.setattr(remote, "resolve", slow)
+    with ThreadPoolExecutor(1) as pool:
+        future = pool.submit(remote.remote_compare_molecules, ["CCN", "CCC"])
+        try:
+            assert entered.wait(2)
+            assert remote.remote_generate_3d("CCO").formula == "C2H6O"
+            with pytest.raises(ToolError, match="busy"):
+                remote.remote_compare_molecules(["C", "N"])
+        finally:
+            finish.set()
+        assert future.result().svg

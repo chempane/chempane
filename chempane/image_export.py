@@ -14,7 +14,6 @@ druckfertig fürs Protokoll.
 from __future__ import annotations
 
 import json
-import os
 import re
 import subprocess
 import sys
@@ -639,6 +638,34 @@ def _edges(mol, match):
     return edges
 
 
+def _prefer_same_atoms(mols, query, matches):
+    """Bei gleichwertigen Treffern möglichst Ladung und Isotop erhalten."""
+    if len(mols) != 2 or not all(matches):
+        return matches
+    props = [[(a.GetFormalCharge(), a.GetIsotope()) for a in m.GetAtoms()] for m in mols]
+
+    def signature(side, hit):
+        return tuple(props[side][i] for i in hit)
+
+    if signature(0, matches[0]) == signature(1, matches[1]):
+        return matches
+    # Nur die unterschiedlichen Muster vergleichen. Umnummerierungen der
+    # übrigen Atome sollen die Darstellung nicht unnötig verändern.
+    variants = []
+    for side, mol in enumerate(mols):
+        choices = {signature(side, matches[side]): matches[side]}
+        for hit in mol.GetSubstructMatches(query, uniquify=False, maxMatches=64):
+            choices.setdefault(signature(side, hit), hit)
+        variants.append(choices)
+    left, right = variants
+    for key in left:
+        if key in right:
+            return [left[key], right[key]]
+    a, b = min(((a, b) for a in left for b in right),
+               key=lambda pair: sum(x != y for x, y in zip(*pair)))
+    return [left[a], right[b]]
+
+
 def _complete_scaffold(mols):
     """Nahe Analoga: vollständige Einbettung auch bei anderer Bindungsordnung."""
     if len(mols) != 2:
@@ -668,7 +695,8 @@ def _complete_scaffold(mols):
     exact = large.GetSubstructMatch(small)
     if exact:
         identity = tuple(range(small.GetNumAtoms()))
-        return [identity, exact] if mols[0] is small else [exact, identity]
+        hits = [identity, exact] if mols[0] is small else [exact, identity]
+        return _prefer_same_atoms(mols, small, hits)
     hits = _topology(large).GetSubstructMatches(_topology(small), uniquify=False, maxMatches=16)
     if not hits:
         return None
@@ -698,7 +726,12 @@ def _complete_scaffold(mols):
                             break
         return tuple(result)
 
-    best = max(map(ordered, hits), key=lambda hit: len(edges.intersection(_edges(large, hit))))
+    def score(hit):
+        same = sum((a.GetFormalCharge(), a.GetIsotope()) == (b.GetFormalCharge(), b.GetIsotope())
+                   for i, j in enumerate(hit) for a, b in [(small.GetAtomWithIdx(i), large.GetAtomWithIdx(j))])
+        return len(edges.intersection(_edges(large, hit))), same
+
+    best = max(map(ordered, hits), key=score)
     return [indices, best] if mols[0] is small else [best, indices]
 
 
@@ -728,6 +761,7 @@ def _search(mols, mcs_timeout):
             raise ValueError(_TIMEOUT)
         query = Chem.MolFromSmarts(mcs.smartsString) if mcs.smartsString else None
         matches = [m.GetSubstructMatch(query) if query is not None else () for m in mols]
+        matches = _prefer_same_atoms(mols, query, matches)
         if mcs.canceled:
             return _Incomplete(matches)
     return matches
@@ -735,13 +769,6 @@ def _search(mols, mcs_timeout):
 
 def _search_loop():
     """Private pipe, one request per line. EOF ends the worker with its parent."""
-    # Auch während einer nativen Suche endet der Prozess mit dem Elternprozess.
-    if sys.platform == "linux":
-        import ctypes
-
-        ctypes.CDLL(None).prctl(1, 9, 0, 0, 0)  # PR_SET_PDEATHSIG, SIGKILL
-        if os.getppid() != int(sys.argv[2]):
-            return
     previous = time.process_time()
     print(previous, flush=True)
     for line in sys.stdin.buffer:
@@ -755,6 +782,31 @@ def _search_loop():
         previous = cpu
 
 
+def _start_search():
+    proc = subprocess.Popen(
+        [sys.executable, "-I", "-c",
+         "import sys; sys.path.insert(0,sys.argv[1]); from chempane.image_export import _search_loop; _search_loop()",
+         str(Path(__file__).resolve().parents[1])],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    )
+    # Der Import hat eine eigene Frist. Die Lebensdauer des aufrufenden
+    # Worker-Threads darf die private Pipe nicht unterbrechen.
+    timer = threading.Timer(20, proc.kill)
+    timer.start()
+    try:
+        ready = proc.stdout.readline()
+        if not ready:
+            proc.wait()
+            if timer.finished.is_set():
+                raise ValueError(_TIMEOUT)
+            return None
+        SEARCH_CPU.set(SEARCH_CPU.get() + float(ready))
+        return proc
+    finally:
+        timer.cancel()
+        timer.join()
+
+
 def _bounded_search(mols, timeout):
     # RDKit begrenzt nur FindMCS. Sowohl die Vorsuche als auch das Auslesen
     # des Treffers können im nativen Code hängen. Ein Thread wäre nicht stoppbar.
@@ -764,57 +816,43 @@ def _bounded_search(mols, timeout):
     if not _SEARCH_LOCK.acquire(timeout=budget):
         raise ValueError(_TIMEOUT)
     try:
-        startup_cpu = 0.0
-        if _SEARCH_PROCESS is None or _SEARCH_PROCESS.poll() is not None:
-            start = time.monotonic()
-            proc = subprocess.Popen(
-                [sys.executable, "-I", "-c",
-                 "import sys; sys.path.insert(0,sys.argv[1]); from chempane.image_export import _search_loop; _search_loop()",
-                 str(Path(__file__).resolve().parents[1]), str(os.getpid())],
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            )
-            # Importzeit ist keine Suchzeit. Auch beim Kaltstart eine feste
-            # Obergrenze setzen, ohne den aktuellen Ordner als Importpfad.
-            timer = threading.Timer(20, proc.kill)
+        SEARCH_CPU.set(0.0)
+        request = json.dumps([timeout, [m.ToBinary().hex() for m in mols]]).encode() + b"\n"
+        for _ in range(2):
+            if _SEARCH_PROCESS is None or _SEARCH_PROCESS.poll() is not None:
+                start = time.monotonic()
+                _SEARCH_PROCESS = _start_search()
+                deadline += time.monotonic() - start
+                if _SEARCH_PROCESS is None:
+                    continue
+            proc = _SEARCH_PROCESS
+            timer = threading.Timer(deadline - time.monotonic(), proc.kill)
             timer.start()
             try:
-                ready = proc.stdout.readline()
-                if not ready:
-                    proc.kill()
-                    proc.wait()
-                    SEARCH_CPU.set(1.0)
-                    raise ValueError(_TIMEOUT)
-                startup_cpu = float(ready)
+                proc.stdin.write(request)
+                proc.stdin.flush()
+                line = proc.stdout.readline()
+            except BrokenPipeError:
+                line = b""
             finally:
                 timer.cancel()
                 timer.join()
-            deadline += time.monotonic() - start
-            _SEARCH_PROCESS = proc
-        proc = _SEARCH_PROCESS
-        request = json.dumps([timeout, [m.ToBinary().hex() for m in mols]])
-        timer = threading.Timer(deadline - time.monotonic(), proc.kill)
-        timer.start()
-        try:
-            proc.stdin.write(request.encode() + b"\n")
-            proc.stdin.flush()
-            line = proc.stdout.readline()
-        except BrokenPipeError:
-            line = b""
-        finally:
-            timer.cancel()
-            timer.join()
-        if not line or time.monotonic() >= deadline:
-            proc.kill()
-            proc.wait()
-            _SEARCH_PROCESS = None
-            SEARCH_CPU.set(budget + startup_cpu)
-            raise ValueError(_TIMEOUT)
-        result, incomplete, cpu = json.loads(line)
-        SEARCH_CPU.set(cpu + startup_cpu)
-        if result is None:
-            raise ValueError(_TIMEOUT)
-        matches = [tuple(match) for match in result]
-        return _Incomplete(matches) if incomplete else matches
+            if not line or time.monotonic() >= deadline:
+                expired = time.monotonic() >= deadline
+                proc.kill()
+                proc.wait()
+                _SEARCH_PROCESS = None
+                if not expired:
+                    continue
+                SEARCH_CPU.set(SEARCH_CPU.get() + budget)
+                raise ValueError(_TIMEOUT)
+            result, incomplete, cpu = json.loads(line)
+            SEARCH_CPU.set(SEARCH_CPU.get() + cpu)
+            if result is None:
+                raise ValueError(_TIMEOUT)
+            matches = [tuple(match) for match in result]
+            return _Incomplete(matches) if incomplete else matches
+        raise ValueError("The common scaffold search stopped unexpectedly. Please retry.")
     finally:
         _SEARCH_LOCK.release()
 

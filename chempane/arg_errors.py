@@ -45,18 +45,23 @@ _EXAMPLES = {
 }
 
 
-def _array_example(field: dict) -> list:
+def _array_example(field: dict) -> list | None:
     count = field.get("minItems", 1)
     item = field.get("items", {})
     if item.get("type") == "array":
-        return [_array_example(item) for _ in range(count)]
+        row = _array_example(item)
+        return [row] * count if row is not None else None
+    if item.get("type") == "string":
+        return ["A"] * count
+    if item.get("type") not in ("number", "integer"):
+        return None
     return [min(i + 1, item.get("maximum", i + 1)) for i in range(count)]
 
 
 def _hint(schema: dict, err: dict) -> str:
     field, path = _field(schema, err["loc"])
     kind = err["type"]
-    example_key = path
+    example_key = ".".join(map(str, err["loc"]))
     if kind == "extra_forbidden":
         return f"{path}: Unexpected field. Remove it."
     choices = field.get("enum", [])
@@ -75,8 +80,13 @@ def _hint(schema: dict, err: dict) -> str:
         example = choices[0]
     else:
         allowed = field.get("type", "a value matching the tool schema")
-        example = {"string": "text",
-                   "boolean": True, "integer": 1, "number": 1, "array": [1], "object": {}}.get(allowed)
+        example = {"boolean": True, "integer": 1, "number": 1}.get(allowed)
+        if allowed == "array":
+            example = _array_example(field)
+        if allowed == "string" and err["loc"] and isinstance(err["loc"][-1], int):
+            parent = _EXAMPLES.get(example_key.rpartition(".")[0])
+            if isinstance(parent, list) and parent:
+                example = parent[min(err["loc"][-1], len(parent) - 1)]
         for key, op in (("minimum", ">="), ("maximum", "<="), ("exclusiveMinimum", ">"), ("exclusiveMaximum", "<")):
             if key in field:
                 allowed += f" {op} {field[key]}"
@@ -87,7 +97,6 @@ def _hint(schema: dict, err: dict) -> str:
         if "maxItems" in field:
             limits.append(f"at most {field['maxItems']} items")
         allowed += " with " + " and ".join(limits)
-        example = _array_example(field)
     required = "Field required. " if kind in ("missing", "union_tag_not_found") else ""
     hint = f"{path}: {required}Expected {allowed}."
     example = _EXAMPLES.get(example_key, example)

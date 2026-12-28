@@ -159,3 +159,40 @@ def test_length_errors_include_allowed_range_and_fitting_example(server, analysi
     assert f"at least {bounds[0]} items" in line
     assert f"at most {bounds[1]} items" in line
     assert bounds[0] <= len(json.loads(line.split("Example: ")[1].removesuffix("."))) <= bounds[1]
+
+
+def test_examples_match_their_field_schemas():
+    import json
+
+    from jsonschema import Draft202012Validator
+
+    from chempane.arg_errors import _hint
+
+    def walk(node, loc=(), check=True):
+        if loc and check:
+            yield loc, node
+        if "$ref" in node:
+            node = schema["$defs"][node["$ref"].split("/")[-1]]
+        for k, v in node.get("properties", {}).items():
+            yield from walk(v, (*loc, k))
+        for tag, ref in node.get("discriminator", {}).get("mapping", {}).items():
+            yield from walk({"$ref": ref}, (*loc, tag))
+        for alt in node.get("anyOf", []):
+            if alt.get("type") != "null":
+                yield from walk(alt, loc, check=False)  # Beispiel muss eine Variante erfüllen.
+        if node.get("items"):
+            yield from walk(node["items"], (*loc, 0))
+
+    invalid = []
+    for instance in (create_remote_server(("all",)), create_server("full")):
+        for tool in asyncio.run(instance.list_tools()):
+            schema = instance._tool_input_schema(tool.name) or {}
+            for loc, node in walk(schema):
+                line = _hint(schema, {"loc": loc, "type": "missing"})
+                if " Example: " not in line:
+                    continue
+                value = json.loads(line.split(" Example: ")[1].removesuffix("."))
+                validator = Draft202012Validator({"$defs": schema.get("$defs", {}), **node})
+                if not validator.is_valid(value) or (loc[0] in ("structures", "substrates") and value == "text"):
+                    invalid.append((tool.name, line))
+    assert not invalid, invalid

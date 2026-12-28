@@ -81,16 +81,21 @@ When enabled, `generate_3d` runs one request at a time per process, including na
 Other 3D calls that reach the tool while it is busy get a retry message immediately.
 The HTTP queue and rate limits above still apply to every request.
 
-New RDKit embeddings get one CPU second of credit per minute per network per process,
+Comparisons and 3D calls each have one slot for name resolution. They share one CPU slot
+after resolution. A comparison can proceed while 3D looks up a name, and vice versa.
+
+Together, scaffold comparisons and new RDKit embeddings get one CPU second of credit per minute per network per process,
 starting with one second. The key uses the same trusted proxy rules as the HTTP limiter
 (IPv4 address or IPv6 /64), even for clients in shared egress ranges. Users behind the
 same egress address can therefore share a balance. Up to 4,096 balances are held in memory
 under hashed keys, separate from structures. Full balances expire on the next embedding
-or health check with the 3D slot free. If the table fills, new networks must retry later.
+or health check with the CPU slot free. If the table fills, new networks must retry later.
 
 A separate process-wide emergency reserve starts at 16 CPU seconds and recovers at two
-CPU seconds per minute. Each new embedding needs positive credit in both balances to start.
-Both are charged for the calling thread's actual CPU time, including failed attempts.
+CPU seconds per minute. Each comparison or new embedding needs positive credit in both balances to start.
+Both are charged for the calling thread's CPU time and measured search worker CPU, including
+startup. A hard deadline charges the search budget. Early worker exit triggers one retry
+within the remaining search time, with no flat timeout charge.
 A running job can overdraw both balances. A refusal identifies the depleted balance and
 estimates when it will be positive again. The estimate assumes no further use.
 Cache hits and matching PubChem models bypass both balances but still need the free 3D slot.

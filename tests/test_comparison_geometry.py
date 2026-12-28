@@ -261,3 +261,70 @@ def test_symmetric_end_groups_do_not_mask_a_real_order_change():
         atoms, bonds = _mcs_diff_highlights(mols[::step], mcs_timeout=1)
         assert not any(atoms)
         assert list(map(len, bonds)) == [1, 1]
+
+
+def test_search_outlives_thread():
+    import threading
+    import time
+
+    from rdkit import Chem
+
+    from chempane import image_export as ie
+    mols = [Chem.MolFromSmiles(s) for s in ("C1CC2CCC1C2", "C1CCCC2CCC12")]
+    with ie._SEARCH_LOCK:
+        if ie._SEARCH_PROCESS:
+            ie._SEARCH_PROCESS.kill()
+            ie._SEARCH_PROCESS.wait()
+    thread = threading.Thread(target=ie._bounded_search, args=(mols, 1))
+    thread.start()
+    thread.join()
+    time.sleep(0.1)
+    proc = ie._SEARCH_PROCESS
+    assert proc.poll() is None
+    assert all(ie._bounded_search(mols, 1))
+    assert ie._SEARCH_PROCESS is proc
+
+
+def test_search_restarts_on_early_eof(monkeypatch):
+    import subprocess
+    import sys
+
+    from chempane import image_export as ie
+
+    dying = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    monkeypatch.setattr(ie, "_SEARCH_PROCESS", dying)
+    try:
+        assert all(ie._bounded_search([Chem.MolFromSmiles(s) for s in ("CCO", "CCN")], 5))
+        assert ie.SEARCH_CPU.get() < 5
+    finally:
+        if ie._SEARCH_PROCESS:
+            ie._SEARCH_PROCESS.kill()
+            ie._SEARCH_PROCESS.wait()
+
+
+@pytest.mark.parametrize("a,b,excluded", [
+    ("OC(=O)CCC(=O)[O-]", "[O-]C(=O)CCCCCC(=O)O", ({0, 7}, {0, 10})),
+    ("[13CH3]N(C)C=O", "CN([13CH3])C(=O)CCCC", ({0, 2}, {0, 2})),
+    ("Nc1ncnc2c1ncn2C1OC(COP(=O)([O-])O)C(O)C1O",
+     "Nc1nc2c(ncn2C2OC(COP(O)(=O)[O-])C(O)C2O)c(=O)[nH]1", ({17, 18}, {14, 16})),
+])
+def test_matched_atoms_prefer_same_charge_and_isotope(a, b, excluded):
+    from chempane import image_export as ie
+
+    mols = [Chem.MolFromSmiles(x) for x in (a, b)]
+    hits = ie._search(mols, 1)
+    for indices in zip(*hits):
+        if any(i in group for i, group in zip(indices, excluded)):
+            atoms = [m.GetAtomWithIdx(i) for m, i in zip(mols, indices)]
+            assert len({(atom.GetFormalCharge(), atom.GetIsotope()) for atom in atoms}) == 1
+
+
+def test_twice_dead_is_not_a_timeout_or_full_cpu_charge(monkeypatch):
+    from chempane import image_export as ie
+
+    attempts = []
+    monkeypatch.setattr(ie, "_SEARCH_PROCESS", None)
+    monkeypatch.setattr(ie, "_start_search", lambda: attempts.append(1))
+    with pytest.raises(ValueError, match="stopped unexpectedly"):
+        ie._bounded_search([Chem.MolFromSmiles("CC")], 1)
+    assert len(attempts) == 2 and ie.SEARCH_CPU.get() == 0
