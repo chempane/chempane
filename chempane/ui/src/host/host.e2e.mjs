@@ -55,7 +55,10 @@ try {
   // Seitenpanel/Vollbild `fullscreen` + {width, height}, im Chat `inline` + {width, maxHeight}.
   // Nur eine feste Höhe lässt das Panel füllen; der Chat-Weg bleibt wie bisher.
   // LAYOUT_ONLY=1 lässt nur diesen Block laufen; LAYOUT_SHOTS=<ordner> legt die Bilder ab.
-  {
+  // OHNE_LAYOUT=1 lässt genau diesen Block aus: beide Läufe zusammen prüfen alles und können gleichzeitig laufen.
+  if (process.env.LAYOUT_ONLY && process.env.OHNE_LAYOUT) throw new Error("LAYOUT_ONLY und OHNE_LAYOUT schließen sich aus");
+  if (process.env.OHNE_LAYOUT) console.log("OHNE_LAYOUT: Layout-Block übersprungen, läuft getrennt mit LAYOUT_ONLY=1");
+  else {
     const layoutShots = process.env.LAYOUT_SHOTS || join(tmpdir(), "chemdraw-layout");
     mkdirSync(layoutShots, { recursive: true });
     const MORPHIN = "CN1CC[C@]23c4c5ccc(O)c4O[C@H]2[C@@H](O)C=C[C@H]3[C@H]1C5";
