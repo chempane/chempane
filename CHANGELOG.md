@@ -10,6 +10,8 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 - The hosted connector draws proteins as shaded 3D ribbons with arrows for strands, instead of a flat backbone line. Without WebGL2 the panel keeps the flat line.
 
+- In the hosted protein view, Claude can look at and steer the ribbon model through five tools the panel itself offers: `capture_view`, `highlight_residues`, `zoom_to_residues`, `rotate_view` and `set_color_mode`. Each needs the user's permission in the host. A "Previous view" button steps back, and a change waits while the user is dragging the model. Hosts that do not call panel tools are unaffected.
+
 - The hosted connector adds `compare_molecules` for two structures and `generate_mechanism` for reaction steps with curved arrows. Two starter prompts compare alcohols and show an SN2 mechanism.
 
 - The public hosted connector now offers `generate_3d`: a rotatable 3D model for structures of up to 80 heavy atoms. The server builds one model at a time; other 3D requests that arrive while it is busy get a message to retry shortly.

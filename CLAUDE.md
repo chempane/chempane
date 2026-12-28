@@ -399,6 +399,19 @@ colours) — change both. `ui/src/components/IgGScheme.jsx` redraws
 `igg_scheme.py` for the panel with theme variables; a content change to the
 scheme belongs in both.
 
+**The hosted protein view offers panel tools (W21, 28.12.2026).** `ui/src/protein/viewTools.js` registers five tools on the
+app side (`capture_view`, `highlight_residues`, `zoom_to_residues`, `rotate_view`, `set_color_mode`); they are not server
+tools, so the tool counts, snapshots and `/privacy` do not change. They are listed only while the WebGL2 ribbon view runs
+(not in the local Mol* panel, not in the trace fallback). Name, title, description and schema must stay fixed, or the
+host's "Always allow" lapses: what varies (chains, numbers, colour modes) goes into the result text. A recoverable problem
+is a normal result starting with "Nothing changed.", never `isError`. `plotReadout.js` already owns the app's
+`onlisttools`/`oncalltool` slots; `viewTools.js` wraps them and passes foreign names through — a third owner must do the
+same. The picture of `capture_view` travels through `ModelContext.attach` (still the single owner of
+`updateModelContext`) and is dropped when the user turns the model. Residue numbers come from the server as runs `r` per
+segment (`protein_view.residue_runs`, insertion codes count under their base number); results without `r` refuse a
+selection across gaps instead of guessing. `ui/src/host/protein-tools.e2e.mjs` runs every tool through the real
+AppBridge at the end of `test:host`; `plans/belege/w21-abnahme/gegenbeispiele.py` compares `r` with RCSB.
+
 ## Conventions
 
 - Python 3.11+, package manager: `uv`
