@@ -176,3 +176,17 @@ test("Kontext Molekül: Atom einer Gruppe heißt nicht „gruppenlos“, Study n
   assert.match(study, /nitrogen atom 3/);
   assert.doesNotMatch(study.split("\n").find((l) => /nitrogen atom 3/.test(l)), /amine/i);
 });
+
+// Abnahme W22 (28.12.2026): Das Beschriftungsfeld verspricht „included in your question“, im Lernmodus fehlte die
+// eigene Beschriftung aber in Satz und Kontext.
+test("Lernmodus: die eigene Beschriftung eines Atoms steht im Satz und im Kontext", () => {
+  const where = { drawn: { atoms: ATOMS, svg: SVG } };
+  const [hint] = atomFollowUps({ name: "Alanine", smiles: "CC", pinned: { idx: 1, note: "my mark" }, study: true, nameRevealed: false, ...where });
+  assert.match(hint.text, /my mark/);
+  assert.doesNotMatch(`${hint.label} ${hint.text}`, /Alanine/);
+  const data = { name: "Alanine", svg: SVG, atoms: ATOMS, functionalGroups: [{ name: "Prim. Amin", atomIndices: [2], count: 1 }] };
+  const study = moleculeContext(data, { view: "study", pinned: { kind: "atom", idx: 2, el: "N", note: "my mark" }, revealed: [] });
+  const line = study.split("\n").find((l) => /nitrogen atom 3/.test(l));
+  assert.match(line, /labelled "my mark" by the user/);
+  assert.doesNotMatch(line, /amine/i);
+});

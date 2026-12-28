@@ -83,7 +83,7 @@ export function SelectionStatus({ text, hint, color, note, pins, onClear, classN
       {text && (note || pins || onClear) && (
         <span className="selection-actions">
           {note && <input type="text" className="selection-note" value={note.value} maxLength={NOTE_MAX} placeholder="Your label"
-            aria-label="Your label for the selection" title="Shown in the picture and included in your question"
+            aria-label="Your label for the selection" title="Shown in the picture and passed on with your selection"
             onChange={(e) => note.set(e.target.value)}
             onKeyDown={(e) => {
               // Im Feld beenden Enter und Escape nur die Eingabe; die Auswahl bleibt

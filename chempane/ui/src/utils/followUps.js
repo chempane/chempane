@@ -139,7 +139,7 @@ export function atomFollowUps({ name, smiles, pinned, drawn, study = false, name
   if (study) {
     const hidden = !nameRevealed;
     return [{ id: "atom", label: `Give me a hint about this ${el} atom`,
-      text: `Give me a hint about one atom in ${hidden ? "the compound in the panel" : ref({ name, smiles })}${withSmiles("", smiles)}: ${what}. `
+      text: `Give me a hint about one atom in ${hidden ? "the compound in the panel" : ref({ name, smiles })}${withSmiles("", smiles)}: ${what}.${noteSentence(pinned.note)} `
         + `What should I look at to work out its role? ${hidden ? "Don't tell me its name or anything I still have covered" : "Don't give away anything I still have covered"}.` }];
   }
   return [{ id: "atom", label: `Explain this ${el} atom`,

@@ -77,7 +77,7 @@ export default function TlcView({ data }) {
       <PlotFigure svg={data.svg} kind="tlc" decorate={decorate} onPick={pickAt} />
       <Facts items={rf} className="tlc-rf" />
       {spots.length > 0 && (
-        <SelectionStatus text={status} hint={spots.length > 1 ? "Pick a spot, or two to compare them" : "Pick the spot to ask about it"} color={HIGHLIGHT_COLOR}
+        <SelectionStatus text={status} hint={spots.length > 1 ? "Pick a spot, or two to compare them" : "Pick the spot to mark it"} color={HIGHLIGHT_COLOR}
           note={{ value: note, set: (text) => setPicked({ data, ids, note: text }) }} onClear={() => pick([])} />
       )}
       <ContinueRow actions={tlcFollowUps(data, chosen, note)} flush={flush} />

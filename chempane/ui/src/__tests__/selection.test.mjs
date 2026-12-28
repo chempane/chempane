@@ -435,3 +435,13 @@ test("Study: Atom markieren verrät weder Namen noch Gruppe, auch nicht in der F
   assert.equal(p.container.querySelector(".atom-labels"), null);
   p.unmount();
 });
+
+// Abnahme W22 (28.12.2026): Ohne die Host-Fähigkeit `message` gibt es keinen Frageknopf; Hinweis und Tooltip dürfen
+// dann keine Frage versprechen. Deshalb nennen beide nur, was immer stimmt.
+test("Auswahl-Texte versprechen keine Frage: Hinweis der DC-Platte und Tooltip des Beschriftungsfelds", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const tlc = await readFile(new URL("../TlcView.jsx", import.meta.url), "utf8");
+  const sel = await readFile(new URL("../components/Selection.jsx", import.meta.url), "utf8");
+  assert.doesNotMatch(tlc, /to ask about it/);
+  assert.doesNotMatch(sel, /included in your question/);
+});

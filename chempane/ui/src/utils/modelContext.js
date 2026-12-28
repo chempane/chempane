@@ -194,7 +194,8 @@ export function moleculeContext(data, state = {}) {
     lines.push(...hybridizationLines(data, state.hybridization));
   } else if (state.pinned?.kind === "atom") {
     // Ohne die Gruppe zu nennen: Sie kann noch verdeckt sein
-    lines.push(`The user marked the ${atomText(state.pinned, { ...data, drawn: state.drawn })}. When they say "this atom", they mean it.`);
+    const own = cleanNote(state.pinned.note);
+    lines.push(`The user marked the ${atomText(state.pinned, { ...data, drawn: state.drawn })}${own ? `, labelled "${own}" by the user` : ""}. When they say "this atom", they mean it.`);
   }
   return clip(lines.join("\n"));
 }
