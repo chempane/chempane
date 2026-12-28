@@ -47,7 +47,7 @@ The other tools work from what you give them:
 
 | Area | Tools |
 |---|---|
-| Draw | Draw a structure · Show a 3D structure · Compare two structures · Draw a reaction scheme · Draw a reaction mechanism |
+| Draw | Draw a structure · Show a 3D structure · Compare two structures · Draw a reaction scheme · Draw a reaction mechanism · Show a protein or antibody |
 | Lab graphics | Draw an energy profile · Plot a titration curve · Plot a species distribution · Draw a spectrum · Draw a TLC plate · Plot a calibration curve · Plot a concentration-time curve · Plot a dose-response curve |
 | Look up | Predict IR bands and NMR signals |
 | Calculate | Calculate a pH · Calculate a solution · Calculate a content · Calculate pharmacokinetics · Analyze quantitative lab measurements (60 methods) |
@@ -57,7 +57,7 @@ every step.
 
 ## What it does and does not do
 
-- Nineteen tools, all read-only: the server writes nothing to your computer. **Export PNG** in the panel
+- Twenty tools, all read-only: the server writes nothing to your computer. **Export PNG** in the panel
   copies the picture to the clipboard or, where Claude allows it, offers a download.
 - Compound names should be English or IUPAC; Claude translates other languages before calling.
 - Structures above 200 heavy atoms are refused. The other tools have limits per call as well
@@ -78,8 +78,12 @@ every step.
 - A mechanism takes two substrates with at most 30 heavy atoms in total and 30 explicit atoms each.
   Supported families are SN1, SN2, E1, E2, HX addition to an alkene, Fischer esterification and
   basic ester hydrolysis. Both comparisons and mechanisms must fit in a result under 110,000 characters.
-- The hosted connector has no database lookup,
-  proteins, SVG or CDXML files or Anki export. Those are in the local server.
+- A protein or antibody appears as a rotatable trace of its backbone, up to 1,500 residues, from the PDB
+  or, if no experimental structure is available, as a predicted AlphaFold model. Give a name with the species,
+  such as "human insulin", or a human gene symbol. Family names such as "actin" may need a more specific
+  name. The result names the entry and, where the full length is known, how much of the protein is shown.
+  Bound groups such as heme and the cartoon view are only in the local server, which also writes image files.
+- The hosted connector has no separate database lookup tool, SVG or CDXML files or Anki export. Those are in the local server.
 
 ## Limits
 
