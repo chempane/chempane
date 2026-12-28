@@ -1359,7 +1359,7 @@
       "readOnlyHint": true,
       "title": "Draw a TLC plate"
     },
-    "description": "Draw a thin-layer chromatography (TLC) plate sketch from Rf values.\n\nThe plate reads from the bottom: start line at Rf 0, solvent front at Rf 1.\nOne lane is one application point with its own caption; a co-spot lane\nsimply carries two spots. Every spot is annotated with its Rf value.\nDrawn on the server from exactly the values given; read-only, writes no\nfiles.\n\nNot this tool for: the reaction scheme of the reaction being monitored, or a\nspectrum.\n\nAt most 6 lanes and 12 spots in total; lane names and spot labels up to\n20 characters.\n\nArgs:\n    lanes: Lanes from left to right, e.g. [{\"name\": \"Educt\", \"spots\":\n        [{\"rf\": 0.30, \"label\": \"acid\"}]}, {\"name\": \"Co-spot\", \"spots\":\n        [{\"rf\": 0.30}, {\"rf\": 0.65}]}]. rf lies between 0 and 1;\n        intensity (0-1, default 1) draws a faint spot fainter.\n    title: Display name (max 120 chars).\n    solvent: Mobile phase, e.g. \"Toluene/ethyl acetate 8:2\" (max 40 chars).\n    detection: How spots were made visible, e.g. \"UV 254 nm\" (max 40 chars).\n",
+    "description": "Draw a thin-layer chromatography (TLC) plate sketch from Rf values.\n\nThe plate reads from the bottom: start line at Rf 0, solvent front at Rf 1.\nOne lane is one application point with its own caption; a co-spot lane\nsimply carries two spots. Every spot is annotated with its Rf value.\nDrawn on the server from exactly the values given; read-only, writes no\nfiles.\n\nNot this tool for: the reaction scheme of the reaction being monitored, or a\nspectrum.\n\nAt most 6 lanes and 12 spots in total; lane names and spot labels up to\n20 characters.\n\nArgs:\n    lanes: Lanes from left to right, e.g. [{\"name\": \"Educt\", \"spots\":\n        [{\"rf\": 0.30, \"label\": \"acid\"}]}, {\"name\": \"Co-spot\", \"spots\":\n        [{\"rf\": 0.30}, {\"rf\": 0.65}]}]. rf lies between 0 and 1;\n        intensity (0-1, default 1) draws a faint spot fainter; color\n        (optional) draws it in the color seen on the plate or after\n        staining, e.g. \"yellow\", \"blue-green\", \"purple\".\n    title: Display name (max 120 chars).\n    solvent: Mobile phase, e.g. \"Toluene/ethyl acetate 8:2\" (max 40 chars).\n    detection: How spots were made visible, e.g. \"UV 254 nm\" (max 40 chars).\n",
     "inputSchema": {
       "$defs": {
         "TlcLane": {
@@ -1385,6 +1385,24 @@
         "TlcSpot": {
           "description": "One spot on a TLC lane. rf is the ratio substance/front (0…1).",
           "properties": {
+            "color": {
+              "default": "",
+              "enum": [
+                "",
+                "yellow",
+                "orange",
+                "red",
+                "pink",
+                "purple",
+                "blue",
+                "blue-green",
+                "green",
+                "yellow-green",
+                "brown",
+                "gray"
+              ],
+              "type": "string"
+            },
             "intensity": {
               "default": 1.0,
               "type": "number"
@@ -1455,6 +1473,24 @@
         "TlcSpot": {
           "description": "One spot on a TLC lane. rf is the ratio substance/front (0…1).",
           "properties": {
+            "color": {
+              "default": "",
+              "enum": [
+                "",
+                "yellow",
+                "orange",
+                "red",
+                "pink",
+                "purple",
+                "blue",
+                "blue-green",
+                "green",
+                "yellow-green",
+                "brown",
+                "gray"
+              ],
+              "type": "string"
+            },
             "intensity": {
               "default": 1.0,
               "type": "number"

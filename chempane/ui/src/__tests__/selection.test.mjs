@@ -538,6 +538,19 @@ const plate = (spots, lanes = LANES) => `<svg viewBox='0 0 400 200' width='400' 
 const TLC = { type: "tlc", name: "Veresterung", solvent: "EtOAc", files: {}, lanes: LANES, svg: plate([[100, 0.3], [250, 0.3], [250, 0.65]]) };
 const rings = (c) => [...c.querySelectorAll("#chempane-selection-layer [data-spot]")].map((e) => e.getAttribute("data-spot"));
 
+test("DC: der Satz nennt die Farbe des Flecks, ohne Farbe bleibt er wie bisher", async () => {
+  const lanes = [{ name: "Leaf", spots: [{ rf: 0.3, label: "xanthophyll", color: "yellow" }, { rf: 0.65, color: "" }] }];
+  const p = mount(TlcView, { ...TLC, lanes, svg: plate([[100, 0.3], [100, 0.65]], lanes) });
+  try {
+    await click(p.chip("0.30 xanthophyll"));
+    assert.match(await p.ask(), /the yellow spot at Rf 0\.30 \("xanthophyll"\)/);
+    await click(p.chip("0.65"));
+    assert.match(await p.ask(), /the spot at Rf 0\.65/);
+  } finally {
+    p.unmount();
+  }
+});
+
 test("DC: Knopf oder Fleck wählen, Ring und ΔRf in der Platte, Satz mit Bahn, Rf und Name", async () => {
   const p = mount(TlcView, TLC);
   await click(p.chip("0.65"));

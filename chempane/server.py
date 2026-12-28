@@ -1694,11 +1694,12 @@ def generate_tlc(
             [{"name": "Edukt", "spots": [{"rf": 0.30, "label": "Säure"}]},
              {"name": "Reaktion", "spots": [{"rf": 0.65, "label": "Ester"}]},
              {"name": "Co-Spot", "spots": [{"rf": 0.30}, {"rf": 0.65}]}]
-            rf must lie between 0 and 1 — it is a ratio (distance travelled
-            by the substance / distance travelled by the front), so values
-            outside that range are rejected instead of silently clipped.
+            rf must lie between 0 and 1 (distance travelled by the substance
+            / by the front); values outside that range are rejected.
             label (optional) names the substance at that spot; intensity
-            (optional, 0…1, default 1) draws a faint spot fainter.
+            (optional, 0…1, default 1) draws a faint spot fainter; color
+            (optional) is the color seen on the plate, e.g. "yellow",
+            "blue-green", "purple".
         title: Shown in the plot title and used for the filename, e.g.
             "Veresterung Ansatz 2" (free text, can be localized).
         solvent: Mobile phase / eluent as it goes into the report, e.g.

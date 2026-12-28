@@ -378,7 +378,7 @@ export function spectrumFollowUps(data, point = "", note = "", selection = undef
     text: `Explain the ${kind}spectrum${of}: which signals belong to which structural features?` }];
 }
 
-const spotText = (s) => `the spot at Rf ${fmtRf(s.rf)}${s.label ? ` ("${s.label}")` : ""} in the lane "${s.lane}"`;
+const spotText = (s) => `the ${s.color ? `${s.color} ` : ""}spot at Rf ${fmtRf(s.rf)}${s.label ? ` ("${s.label}")` : ""} in the lane "${s.lane}"`;
 
 /** `spots` = gewählte Flecken aus tlcSpots.listSpots. */
 export function tlcFollowUps(data, spots = [], note = "") {

@@ -1325,7 +1325,9 @@ def remote_generate_tlc(
         lanes: Lanes from left to right, e.g. [{"name": "Educt", "spots":
             [{"rf": 0.30, "label": "acid"}]}, {"name": "Co-spot", "spots":
             [{"rf": 0.30}, {"rf": 0.65}]}]. rf lies between 0 and 1;
-            intensity (0-1, default 1) draws a faint spot fainter.
+            intensity (0-1, default 1) draws a faint spot fainter; color
+            (optional) draws it in the color seen on the plate or after
+            staining, e.g. "yellow", "blue-green", "purple".
         title: Display name (max 120 chars).
         solvent: Mobile phase, e.g. "Toluene/ethyl acetate 8:2" (max 40 chars).
         detection: How spots were made visible, e.g. "UV 254 nm" (max 40 chars).
@@ -2689,7 +2691,7 @@ _RECEIVES = {
     "predict_spectrum": (True, (), ("a measured wavenumber",)),
     "calculate_ph": (False, (), ("pKa values", "concentrations and volumes", "molar masses")),
     "generate_spectrum": (False, ("peak labels",), ("peak positions and intensities",)),
-    "generate_tlc": (False, ("lane and spot names, mobile phase and detection method",), ("Rf values",)),
+    "generate_tlc": (False, ("lane and spot names, spot colors, mobile phase and detection method",), ("Rf values",)),
     "generate_calibration_curve": (False, ("axis labels",), ("concentrations and measured signals", "units, dilution factors, volumes, sample masses, tablet counts, blank signals, reference, spike and internal standard values")),
     "generate_pk_curve": (False, (), ("doses and pharmacokinetic parameters",)),
     "generate_dose_response": (False, ("concentration units",), ("EC50 values and antagonist constants",)),

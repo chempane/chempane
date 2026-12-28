@@ -50,7 +50,7 @@ SPOT_HEIGHT = 0.05
 # oberhalb von LABEL_CEILING_RF liegen Frontlinie und Front-Beschriftung.
 LABEL_MIN_GAP = 0.09
 LABEL_FLOOR_RF = 0.10
-LABEL_CEILING_RF = 0.93
+LABEL_CEILING_RF = 0.91
 
 # Feste Bahnbreite in Zoll: die Beschriftung bleibt bei 2 wie bei 8 Bahnen
 # gleich luftig, die Figur wächst stattdessen in der Breite.
@@ -64,6 +64,22 @@ LINE_COLOR = "#555555"
 SPOT_FACE = "#5a5a5a"
 SPOT_EDGE = "#1a1a1a"
 
+# Benannte Laborfarben → (Fläche, Rand). Namen statt Hexwerten: Im Protokoll steht „blaugrün“, und freier
+# Text käme sonst ins SVG. payloads.TlcSpotColor führt dieselbe Liste (tests/test_tlc_farbe.py).
+SPOT_COLORS: dict[str, tuple[str, str]] = {
+    "yellow": ("#f2cf1d", "#9a8106"),
+    "orange": ("#f0902a", "#9c5408"),
+    "red": ("#d8392f", "#861c15"),
+    "pink": ("#ec7fae", "#a03a68"),
+    "purple": ("#8a4fb5", "#532a72"),
+    "blue": ("#3569c9", "#1c3d7d"),
+    "blue-green": ("#1b8a7d", "#0c5049"),
+    "green": ("#4c9a35", "#2a5c1b"),
+    "yellow-green": ("#a4bf2c", "#647612"),
+    "brown": ("#8a5a34", "#51321a"),
+    "gray": ("#8f9397", "#54585c"),
+}
+
 
 @dataclass(frozen=True)
 class PlacedSpot:
@@ -74,6 +90,7 @@ class PlacedSpot:
     intensity: float
     label: str
     label_above: bool
+    color: str = ""
 
 
 @dataclass(frozen=True)
@@ -130,7 +147,7 @@ def build_plate(lanes: Sequence[Mapping]) -> PlateGeometry:
     """Rechnet Bahnen/Rf-Werte in Plattenkoordinaten um.
 
     lanes: [{"name": str, "spots": [{"rf": float, "label": str,
-            "intensity": float}, …]}, …]
+            "intensity": float, "color": str}, …]}, …]
     """
     if not lanes:
         raise ValueError(
@@ -148,7 +165,7 @@ def build_plate(lanes: Sequence[Mapping]) -> PlateGeometry:
         names.append(name)
         lane_x.append(x)
 
-        parsed: list[tuple[float, float, str]] = []
+        parsed: list[tuple[float, float, str, str]] = []
         for spot in raw_spots:
             if "rf" not in spot:
                 raise ValueError(
@@ -173,10 +190,15 @@ def build_plate(lanes: Sequence[Mapping]) -> PlateGeometry:
                     f"Intensity {intensity:g} in lane {name!r} lies outside "
                     "0–1 (1 = strong spot, 0.3 = faint spot)."
                 )
-            parsed.append((rf, intensity, str(spot.get("label", "") or "")))
+            color = str(spot.get("color") or "")
+            if color and color not in SPOT_COLORS:
+                raise ValueError(
+                    f"Unknown spot color in lane {name!r}. Choose one of: {', '.join(SPOT_COLORS)}."
+                )
+            parsed.append((rf, intensity, str(spot.get("label", "") or ""), color))
 
-        sides = _label_sides([rf for rf, _, _ in parsed])
-        for (rf, intensity, label), above in zip(parsed, sides, strict=True):
+        sides = _label_sides([rf for rf, *_ in parsed])
+        for (rf, intensity, label, color), above in zip(parsed, sides, strict=True):
             spots.append(
                 PlacedSpot(
                     lane=name,
@@ -186,6 +208,7 @@ def build_plate(lanes: Sequence[Mapping]) -> PlateGeometry:
                     intensity=intensity,
                     label=label,
                     label_above=above,
+                    color=color,
                 )
             )
 
@@ -252,13 +275,14 @@ def build_figure(
     )
 
     for spot in geo.spots:
+        face, edge_color = SPOT_COLORS.get(spot.color, (SPOT_FACE, SPOT_EDGE))
         ax.add_patch(
             Ellipse(
                 (spot.x, spot.y),
                 width=SPOT_WIDTH,
                 height=SPOT_HEIGHT,
-                facecolor=SPOT_FACE,
-                edgecolor=SPOT_EDGE,
+                facecolor=face,
+                edgecolor=edge_color,
                 linewidth=0.8,
                 # Deckkraft = Intensität; ein schwacher Fleck bleibt sichtbar.
                 alpha=0.25 + 0.75 * spot.intensity,

@@ -328,6 +328,12 @@ class SpectrumPayload(_PlotSvg):
     files: dict[str, str] = {}
 
 
+# Same names as tlc.SPOT_COLORS (test-enforced); "" keeps the neutral gray spot.
+TlcSpotColor = Literal[
+    "", "yellow", "orange", "red", "pink", "purple", "blue", "blue-green", "green", "yellow-green", "brown", "gray"
+]
+
+
 class TlcSpot(BaseModel):
     """One spot on a TLC lane. rf is the ratio substance/front (0…1)."""
 
@@ -335,6 +341,7 @@ class TlcSpot(BaseModel):
     label: str = ""
     # 1.0 = strong spot, ~0.3 = faint — only affects how solid it is drawn.
     intensity: float = 1.0
+    color: TlcSpotColor = ""
 
 
 class TlcLane(BaseModel):

@@ -11,7 +11,7 @@ export const same = (a, b) => String(a ?? "").trim().toLowerCase() === String(b 
 
 export function listSpots(lanes) {
   return (lanes || []).flatMap((lane, l) => (lane.spots || []).map((s, i) => ({
-    id: `${l}:${i}`, lane: lane.name, laneIndex: l, rf: s.rf, label: String(s.label || "").trim() })));
+    id: `${l}:${i}`, lane: lane.name, laneIndex: l, rf: s.rf, label: String(s.label || "").trim(), color: String(s.color || "") })));
 }
 
 export function tlcStatus(spots) {

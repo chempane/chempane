@@ -8,6 +8,8 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- TLC plates can show spots in the color seen on the plate: each spot takes an optional `color` (yellow, orange, red, pink, purple, blue, blue-green, green, yellow-green, brown, gray), and the question sent from the panel names it. Without a color the spot is drawn in the same gray as before. A name close to the solvent front now moves below its spot instead of being crossed by the front line.
+
 - The hosted connector draws proteins as shaded 3D ribbons with arrows for strands, instead of a flat backbone line. Without WebGL2 the panel keeps the flat line.
 
 - In the hosted protein view, Claude can look at and steer the ribbon model through five tools the panel itself offers: `capture_view`, `highlight_residues`, `zoom_to_residues`, `rotate_view` and `set_color_mode`. Each needs the user's permission in the host. A "Previous view" button steps back, and a change waits while the user is dragging the model. Hosts that do not call panel tools are unaffected.
