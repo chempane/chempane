@@ -5,6 +5,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import React, { act } from "react";
 
 import MoleculeView from "../MoleculeView";
+import PlotView from "../PlotView";
 import ProteinView, { viewerDeps } from "../ProteinView";
 import SpectrumView from "../SpectrumView";
 import TlcView from "../TlcView";
@@ -23,7 +24,11 @@ beforeEach(() => {
   rect = Element.prototype.getBoundingClientRect;
   Element.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 200, right: 400, bottom: 200, x: 0, y: 0 });
 });
-afterEach(() => { Element.prototype.getBoundingClientRect = rect; });
+// Auch nach einem gescheiterten Test abräumen: Ein stehengebliebenes Panel hört sonst weiter auf Escape
+const open = new Set();
+afterEach(() => {
+  try { for (const unmount of [...open]) unmount(); } finally { Element.prototype.getBoundingClientRect = rect; }
+});
 
 function mount(View, data, caps = CAPS) {
   const log = [];
@@ -40,8 +45,10 @@ function mount(View, data, caps = CAPS) {
     React.createElement(ModelContextProvider, { app, delay: 0 }, React.createElement(View, { data: d })));
   const view = render(tree(data));
   const c = view.container;
+  const unmount = () => { if (open.delete(unmount)) view.unmount(); };
+  open.add(unmount);
   return {
-    ...view, app, log,
+    ...view, unmount, app, log,
     async show(next) { view.rerender(tree(next)); await tick(); await tick(5); },
     chip: (text) => [...c.querySelectorAll("button.select-chip")].find((b) => textOf(b).startsWith(text)),
     status: () => textOf(c.querySelector(".selection-status .selection-text")),
@@ -307,6 +314,22 @@ test("Spektrum: jeder Weg, der den Punkt löst, löscht auch die eigene Beschrif
   }
 });
 
+test("Spektrum: ein Klick woandershin nimmt die Beschriftung nicht mit, Pfeiltasten schon", async () => {
+  const p = mount(SpectrumView, SPECTRUM);
+  const stage = p.container.querySelector(".plot-svg");
+  const at = (x) => act(async () => { stage.dispatchEvent(new window.MouseEvent("click", { bubbles: true, clientX: x, clientY: 50 })); });
+  await at(100);
+  await p.label("O–H");
+  await act(async () => { stage.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true })); });
+  assert.match(p.status(), /^2960 cm⁻¹/);
+  assert.equal(textOf(p.container.querySelector(".plot-note-label")), "O–H", "zurechtgerückt ist es noch derselbe Punkt");
+  await at(200);
+  assert.match(p.status(), /^2000 cm⁻¹/);
+  assert.equal(p.container.querySelector("input.selection-note").value, "");
+  assert.equal(p.container.querySelector(".plot-note-label"), null);
+  assert.doesNotMatch(await p.ask(), /O–H/);
+});
+
 test("Spektrum und DC: ein neuer Datensatz im selben Panel beginnt ohne Auswahl", async () => {
   const s = mount(SpectrumView, SPECTRUM);
   await act(async () => { s.container.querySelector(".plot-svg").dispatchEvent(new window.MouseEvent("click", { bubbles: true, clientX: 100, clientY: 50 })); });
@@ -327,6 +350,179 @@ test("Spektrum MS: keine Ablesung, keine Statuszeile, alter Knopf", () => {
   assert.equal(p.container.querySelector(".selection-status"), null);
   assert.equal(textOf(p.question()), "Explain this spectrum");
   p.unmount();
+});
+
+// --- Benannte Punkte in Diagrammen (W23) ------------------------------------------------------------
+
+const xml = (data) => JSON.stringify(data).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const plotSvg = (points, curve) => `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 200' width='400' height='200'>`
+  + `${curve ? `<desc id="chempane-readout">${xml(curve)}</desc>` : ""}${points ? `<desc id="chempane-points">${xml(points)}</desc>` : ""}<text>EP 1</text></svg>`;
+const TITRATION_CURVE = { box: [0, 0, 400, 200], x: { label: "Titrant volume [mL]", lim: [0, 100] }, y: { label: "pH", lim: [0, 14] },
+  series: [{ name: "", color: "#1a1a1a", x: [0, 100], y: [0, 14] }] };
+const TITRATION_POINTS = { v: 1, plot: "titration", x: { name: "Titrant volume", unit: "mL" }, y: { name: "pH", unit: "" },
+  delta: [{ of: "x", symbol: "ΔV" }, { of: "y", symbol: "ΔpH", digits: 2 }], points: [
+    { id: "ep1", kind: "equivalence", label: "EP 1", text: "25 mL · pH 3.50", at: [100, 150], x: 25, y: 3.5 },
+    { id: "ep2", kind: "equivalence", label: "EP 2", text: "50 mL · pH 7.00", at: [200, 100], x: 50, y: 7 },
+    { id: "ep3", kind: "equivalence", label: "EP 3", text: "75 mL · pH 10.50", at: [300, 50], x: 75, y: 10.5 }] };
+const TITRATION = { type: "plot", name: "Citric acid", subtitle: "Titration curve", files: {}, svg: plotSvg(TITRATION_POINTS, TITRATION_CURVE) };
+const ENERGY = { type: "plot", name: "Two steps", files: {}, svg: plotSvg({ v: 1, plot: "energy", x: { name: "Reaction coordinate", unit: "" },
+  y: { name: "Potential energy E", unit: "kJ/mol" }, delta: [{ of: "y", symbol: "ΔE", sig: 4 }], points: [
+    { id: "p1", kind: "reactants", label: "Reactants", text: "0 kJ/mol", at: [50, 150], y: 0 },
+    { id: "p2", kind: "ts", label: "TS1", text: "85 kJ/mol", at: [150, 40], y: 85 }] }) };
+const MS = { ...SPECTRUM, spectrum_type: "ms", svg: plotSvg({ v: 1, plot: "spectrum_ms", x: { name: "m/z", unit: "" }, y: { name: "Relative intensity", unit: "%" },
+  delta: [{ of: "x", symbol: "Δm/z" }], points: [{ id: "peak1", kind: "peak", label: "m/z 43", text: "m/z 43", at: [100, 20], x: 43 },
+    { id: "peak2", kind: "peak", label: "M+", text: "m/z 88", at: [300, 150], x: 88 }] }) };
+
+const marked = (c) => [...c.querySelectorAll("#chempane-points-layer [data-point]")].map((e) => e.getAttribute("data-point"));
+const written = (c) => [...c.querySelectorAll("#chempane-points-layer text")].map(textOf);
+const plot = (View, data, caps) => {
+  const p = mount(View, data, caps);
+  const stage = p.container.querySelector(".plot-svg");
+  return { ...p, stage,
+    tap: (x, y) => act(async () => { stage.dispatchEvent(new window.MouseEvent("click", { bubbles: true, clientX: x, clientY: y })); }),
+    key: (k) => act(async () => { stage.dispatchEvent(new window.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })); }) };
+};
+
+test("Diagramm: Knopf wählt, Markierung am Ort des Punkts, zwei Punkte ergeben die Differenz, Satz und Kontext tragen alles", async () => {
+  const p = plot(PlotView, TITRATION);
+  assert.equal(p.status(), "Pick a point, or two to compare them");
+  await click(p.chip("EP 1"));
+  assert.equal(p.chip("EP 1").getAttribute("aria-pressed"), "true");
+  const ring = p.container.querySelector("[data-point]");
+  assert.deepEqual([ring.getAttribute("cx"), ring.getAttribute("cy")], ["100", "150"]);
+  assert.deepEqual(written(p.container), ["EP 1"]);
+  assert.equal(p.status(), "EP 1 · 25 mL · pH 3.50");
+  assert.match(await p.ask(), /^Explain EP 1 \(25 mL · pH 3\.50\) in the titration curve "Citric acid"\. Why is the pH at this equivalence point not 7\?$/);
+  await click(p.chip("EP 3"));
+  assert.equal(p.status(), "EP 1 → EP 3 · ΔV 50 mL · ΔpH 7.00");
+  assert.match(await p.ask(), /EP 1 \(25 mL · pH 3\.50\) and EP 3 \(75 mL · pH 10\.50\).*ΔV 50 mL, ΔpH 7\.00 from EP 1 to EP 3/);
+  assert.match(await p.context(), /Selected by the user: EP 1 \(25 mL · pH 3\.50\); EP 3 \(75 mL · pH 10\.50\) \(ΔV 50 mL\) \(ΔpH 7\.00\)/);
+  await click(p.chip("EP 2"));
+  assert.equal(p.status(), "3 points selected · 25 to 75 mL");
+  await p.escape();
+  assert.deepEqual([marked(p.container), p.container.querySelector("#chempane-points-layer")], [[], null]);
+  assert.equal(textOf(p.question()), "Explain this plot");
+  assert.doesNotMatch(await p.context(), /Selected/);
+});
+
+test("Diagramm: Klick nahe am Punkt wählt ihn, sonst gilt der Klick der Kurve", async () => {
+  const p = plot(PlotView, TITRATION);
+  await p.tap(106, 144);
+  assert.deepEqual(marked(p.container), ["ep1"]);
+  assert.equal(p.container.querySelector(".plot-readout"), null, "keine Ablesung daneben");
+  await p.tap(106, 144);
+  assert.deepEqual(marked(p.container), [], "erneuter Klick löst");
+  await p.tap(140, 20);
+  assert.match(p.status(), /^35 mL · pH 4\.90$/);
+});
+
+test("Diagramm: Ablesung und Punkt verdrängen einander, auch über mark_plot_value", async () => {
+  const p = plot(PlotView, TITRATION);
+  const claude = (x) => act(async () => { await p.app.oncalltool({ name: "mark_plot_value", arguments: { x } }); });
+  await p.tap(140, 20);
+  await p.label("mine");
+  await click(p.chip("EP 2"));
+  assert.equal(p.container.querySelector(".plot-readout"), null, "die Ablesung ist auch im Bild gelöst");
+  assert.equal(p.status(), "EP 2 · 50 mL · pH 7.00");
+  assert.equal(p.container.querySelector("input.selection-note").value, "", "die Beschriftung galt der Ablesung");
+  assert.doesNotMatch(await p.context(), /Selected reading/);
+  await p.label("neutral");
+  assert.deepEqual(written(p.container), ["neutral"]);
+  await claude(80);
+  assert.deepEqual(marked(p.container), []);
+  assert.equal(p.chip("EP 2").getAttribute("aria-pressed"), "false");
+  assert.match(p.status(), /^80 mL · pH 11\.20$/);
+  assert.match(await p.context(), /Selected reading: 80 mL · pH 11\.20$/);
+  assert.match(await p.ask(), /^Explain this reading on the current plot: 80 mL · pH 11\.20$/);
+  await p.tap(200, 100);
+  assert.deepEqual([marked(p.container), Boolean(p.container.querySelector(".plot-readout"))], [["ep2"], false]);
+});
+
+test("Diagramm: Escape löst beides, gleich wo der Fokus steht", async () => {
+  const p = plot(PlotView, TITRATION);
+  await click(p.chip("EP 1"));
+  await p.key("Escape");
+  assert.deepEqual(marked(p.container), [], "Escape auf der Kurve");
+  await p.tap(140, 20);
+  await p.key("Escape");
+  assert.equal(p.container.querySelector(".plot-readout"), null);
+  await p.tap(140, 20);
+  await p.escape();
+  assert.equal(p.container.querySelector(".plot-readout"), null);
+  await click(p.chip("EP 1"));
+  await click(buttonByText(p.container, "Clear"));
+  assert.deepEqual(marked(p.container), []);
+});
+
+test("Diagramm ohne Kurvendaten: Knöpfe und Klick gehen, Maßlinie mit Differenz, eigene Beschriftung", async () => {
+  const p = plot(PlotView, ENERGY);
+  assert.equal(p.stage.hasAttribute("data-readout"), false);
+  await click(p.chip("TS1"));
+  await p.tap(50, 150);
+  assert.deepEqual(marked(p.container), ["p2", "p1"]);
+  assert.equal(p.status(), "Reactants → TS1 · ΔE 85 kJ/mol");
+  await p.label("Eₐ");
+  assert.ok(written(p.container).includes("Eₐ · ΔE 85 kJ/mol"));
+  assert.match(await p.ask(), /ΔE 85 kJ\/mol from Reactants to TS1\. I labelled them "Eₐ"\. What does this barrier mean for the rate/);
+});
+
+test("MS: Knopf je Peak, der ganze Balken ist anklickbar, unbeschriftete tragen ihre Position", async () => {
+  const p = plot(SpectrumView, MS);
+  assert.deepEqual([...p.container.querySelectorAll("[data-select]")].map(textOf), ["m/z 43", "M+m/z 88"]);
+  await p.tap(102, 190);
+  assert.equal(p.status(), "m/z 43");
+  await click(p.chip("M+"));
+  assert.equal(p.status(), "m/z 43, M+ · Δm/z 45");
+  assert.match(await p.ask(), /schematic MS spectrum "Aspirin"\. Δm\/z 45\. Which fragments could these be/);
+});
+
+test("Diagramm: Hover auf dem Knopf ist nur Vorschau", async () => {
+  const p = plot(PlotView, TITRATION);
+  await click(p.chip("EP 1"));
+  const over = (type) => act(async () => { p.chip("EP 2").dispatchEvent(new window.MouseEvent(type, { bubbles: true })); });
+  await over("mouseover");
+  assert.equal(p.container.querySelectorAll("#chempane-points-layer circle").length, 2);
+  assert.deepEqual(marked(p.container), ["ep1"]);
+  await over("mouseout");
+  assert.equal(p.container.querySelectorAll("#chempane-points-layer circle").length, 1);
+});
+
+test("Diagramm: Fremdtext bleibt Text in Knopf, Markierung, Zeile und Satz", async () => {
+  const nasty = '</desc><script>alert(1)</script> & " $x$ ]]> Übung';
+  const data = { ...TITRATION, svg: plotSvg({ ...TITRATION_POINTS, points: [{ ...TITRATION_POINTS.points[0], label: nasty }] }, TITRATION_CURVE) };
+  const p = plot(PlotView, data);
+  assert.equal(p.container.querySelector("script"), null);
+  await click(p.chip(nasty));
+  assert.deepEqual(written(p.container), [nasty]);
+  assert.ok(p.status().startsWith(nasty));
+  assert.ok((await p.ask()).includes(nasty));
+  assert.equal(p.container.querySelector("script"), null);
+});
+
+test("Alter Chat ohne Block oder mit kaputtem Block: nur die Ablesung, kein Fehler", async () => {
+  const broken = TITRATION.svg.replace('"v":1', '"v":"x"'), cut = TITRATION.svg.replace(/("points":\[\{)/, "$1,,");
+  for (const svg of [plotSvg(null, TITRATION_CURVE), broken, cut]) {
+    const p = plot(PlotView, { ...TITRATION, svg });
+    assert.equal(p.container.querySelector("[data-select]"), null);
+    await p.tap(100, 150);
+    assert.match(p.status(), /^25 mL · pH 3\.50$/);
+    p.unmount();
+  }
+  const bare = plot(PlotView, { ...ENERGY, svg: plotSvg(null, null) });
+  assert.equal(bare.container.querySelector(".select-panel"), null, "ohne Kurve und ohne Punkte wie vor W23");
+  await bare.tap(100, 150);
+});
+
+test("Diagramm ohne `message`: kein Frageknopf, Auswahl geht; neuer Datensatz beginnt leer", async () => {
+  const p = plot(PlotView, TITRATION, { updateModelContext: { text: {} } });
+  await click(p.chip("EP 1"));
+  assert.equal(p.question(), null);
+  assert.deepEqual(marked(p.container), ["ep1"]);
+  await p.label("x");
+  await p.show({ ...TITRATION, name: "Other acid" });
+  assert.deepEqual(marked(p.container), []);
+  assert.equal(p.status(), "Pick a point, or two to compare them");
+  assert.doesNotMatch(await p.context(), /Selected/);
 });
 
 // --- DC --------------------------------------------------------------------------------------------

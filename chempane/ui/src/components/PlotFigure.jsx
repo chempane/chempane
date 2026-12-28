@@ -21,8 +21,10 @@ export function svgSource(svg) {
  *  (utils/plotReadout.js), zeichnet die Bühne beim Überfahren ein Lot, je Kurve einen Punkt und
  *  die Werte dazu — in das eingesetzte SVG selbst, also in dessen Koordinaten und ohne dass sich
  *  die Höhe des Panels ändert. Die Zeichnung in `data.svg` bleibt unberührt (Export, Datei). */
-function useReadout(ref, svg, onMark, note) {
+function useReadout(ref, svg, onMark, note, onPick) {
   const app = useAppBridge();
+  const picker = useRef(onPick);
+  picker.current = onPick;
   const noted = useRef(note);
   const redraw = useRef(null);
   noted.current = note;
@@ -31,7 +33,13 @@ function useReadout(ref, svg, onMark, note) {
     const stage = ref.current;
     const svgEl = stage?.querySelector("svg");
     const readout = parseReadout(svgEl);
-    if (!readout) return undefined;
+    // Ein Klick nahe an einem benannten Punkt oder Fleck gilt ihm, nicht der Kurve
+    const picked = (event, t) => Boolean(t && picker.current?.(clientToViewBox(t, event.clientX, event.clientY), PICK_REACH / t.scale));
+    if (!readout) {
+      const click = (event) => { picked(event, getSvgTransform(ref)); };
+      stage?.addEventListener("click", click);
+      return () => stage?.removeEventListener("click", click);
+    }
     stage.setAttribute("data-readout", "true");
     const [left, , right] = readout.box;
     let pinned = null;
@@ -40,26 +48,30 @@ function useReadout(ref, svg, onMark, note) {
     stage.title = hint;
     stage.setAttribute("role", "group");
     stage.setAttribute("aria-label", hint);
-    const pin = (point) => {
+    const pin = (point, via) => {
       const text = drawPoint(svgEl, readout, point, noted.current);
       redraw.current = point ? () => drawPoint(svgEl, readout, point, noted.current) : null;
       pinned = point?.guide ?? null;
       stage.setAttribute("aria-label", text ? text + ". " + hint : hint);
-      onMark?.(text, () => pin(null));
+      onMark?.(text, () => pin(null), via);
       return text;
     };
     const release = offerPlot(app, (x) => {
       const point = readoutPoint(readout, { requestedX: x });
       if (!point || !(point.guide >= left && point.guide <= right)) return "";
-      return pin(point);
+      return pin(point, "tool");
     });
     const move = (event) => {
       if (pinned !== null && event.type !== "click") return;
       const t = getSvgTransform(ref);
       if (!t) return;
+      if (event.type === "click" && picked(event, t)) {
+        if (pinned === null) drawPoint(svgEl, readout, null);
+        return;
+      }
       const x = clientToViewBox(t, event.clientX, event.clientY).x;
       const point = readoutPoint(readout, { viewX: x, cssScale: t.scale });
-      if (event.type === "click") pin(point && pinned !== null && Math.abs(pinned - point.guide) < 2 ? null : point);
+      if (event.type === "click") pin(point && pinned !== null && Math.abs(pinned - point.guide) < 2 ? null : point, "click");
       else drawPoint(svgEl, readout, point);
     };
     const leave = () => { if (pinned === null) drawPoint(svgEl, readout, null); };
@@ -68,9 +80,11 @@ function useReadout(ref, svg, onMark, note) {
       const x = pinned ?? (left + right) / 2;
       const targets = { ArrowLeft: x - step, ArrowRight: x + step, Home: left, End: right, Escape: null };
       if (!Object.hasOwn(targets, e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+      // Ohne festgehaltene Ablesung gehört Escape der Auswahl der benannten Punkte (useEscape)
+      if (e.key === "Escape" && pinned === null) return;
       e.preventDefault();
       e.stopPropagation();
-      pin(e.key === "Escape" ? null : readoutPoint(readout, { viewX: Math.max(left, Math.min(right, targets[e.key])) }));
+      pin(e.key === "Escape" ? null : readoutPoint(readout, { viewX: Math.max(left, Math.min(right, targets[e.key])) }), "key");
     };
     const listeners = { pointermove: move, pointerdown: move, click: move, pointerleave: leave, keydown: key };
     for (const [type, fn] of Object.entries(listeners)) stage.addEventListener(type, fn);
@@ -84,16 +98,16 @@ function useReadout(ref, svg, onMark, note) {
   }, [ref, svg, app, onMark]);
 }
 
-// onMark(text, release): festgehaltene Ablesung und wie man sie löst · note: eigene Beschriftung am Punkt ·
-// decorate(svgEl): zeichnet eine Auswahl ins eingesetzte SVG · onPick({x, y}): Klick in SVG-Koordinaten (W22)
+// So nah (CSS-Pixel) gilt ein Klick dem benannten Punkt; ein Finger trifft etwa so genau
+const PICK_REACH = 14;
+
+// onMark(text, release, via): festgehaltene Ablesung, wie man sie löst und woher sie kam (click, key, tool) ·
+// note: eigene Beschriftung am Punkt · decorate(svgEl): zeichnet eine Auswahl ins eingesetzte SVG ·
+// onPick({x, y}, reach): Klick in SVG-Koordinaten, true = er galt einem Punkt und nicht der Kurve (W22, W23)
 export default function PlotFigure({ svg, kind = "", onMark, note = "", decorate, onPick }) {
   const ref = useRef(null);
-  useReadout(ref, svg, onMark, note);
+  useReadout(ref, svg, onMark, note, onPick);
   useEffect(() => { decorate?.(ref.current?.querySelector("svg")); }, [svg, decorate]);
-  const pick = onPick && ((e) => {
-    const t = getSvgTransform(ref);
-    if (t) onPick(clientToViewBox(t, e.clientX, e.clientY));
-  });
   // Seitenverhältnis der Figur (Höhe/Breite): in Fill passt sich die Bühne einer hochformatigen
   // DC-Platte an, statt unter ihr leer zu bleiben (Etappe 5, b-graphics.css).
   const w = naturalWidth(svg), h = naturalHeight(svg);
@@ -106,7 +120,6 @@ export default function PlotFigure({ svg, kind = "", onMark, note = "", decorate
       data-plot-kind={kind || "plot"}
       style={w && h ? { "--plot-aspect": (h / w).toFixed(4) } : undefined}
       data-pickable={onPick ? "" : undefined}
-      onClick={pick}
       dangerouslySetInnerHTML={{ __html: svg }}
     />
   );

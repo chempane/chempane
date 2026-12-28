@@ -31,7 +31,11 @@ def get(url, **kw):
     return r
 requests.get = requests.post = get
 P, M, S, T = "generate_protein_or_antibody", "generate_molecule", "generate_spectrum", "generate_tlc"
-host = remote.create_remote_server((P, M, S, T))
+TI, SP, PK, DR, CA, EN = ("generate_titration_curve", "generate_species_distribution", "generate_pk_curve", "generate_dose_response",
+                          "generate_calibration_curve", "generate_energy_profile")
+host = remote.create_remote_server((P, M, S, T, TI, SP, PK, DR, CA, EN))
+STD = {"concentrations": [1, 2, 5, 10, 20], "signals": [0.052, 0.101, 0.255, 0.498, 1.004], "substance": "Caffeine", "x_label": "Concentration [mg/L]"}
+SIX = [0.9, 1.6, 2.0, 2.7, 6.2, 10.3]
 IR = [{"position": 2985, "intensity": 0.4, "label": "C-H"}, {"position": 1741, "intensity": 0.95, "label": "C=O"}, {"position": 1240, "intensity": 0.9, "label": "C-O"}]
 LANES = [{"name": "Starting material", "spots": [{"rf": 0.3, "label": "SM"}]}, {"name": "Reaction", "spots": [{"rf": 0.3, "label": "SM", "intensity": 0.4}, {"rf": 0.65, "label": "Product"}]}]
 CASES = {
@@ -41,12 +45,31 @@ CASES = {
   "ms": (S, {"spectrum_type": "ms", "title": "Ethyl acetate", "peaks": [{"position": 43, "intensity": 1.0}, {"position": 88, "intensity": 0.1}]}),
   "tlc": (T, {"title": "Esterification", "solvent": "hexane/EtOAc 3:1", "lanes": LANES}),
   "tlc1": (T, {"title": "One spot", "lanes": [{"name": "Product", "spots": [{"rf": 0.5}]}]}),
+  "titration": (TI, {"substance": "Citric acid", "pka_values": [3.13, 4.76, 6.4], "c_acid": 0.1, "v_acid_ml": 25, "c_titrant": 0.1}),
+  "titration6": (TI, {"substance": "EDTA", "pka_values": SIX, "c_acid": 0.01, "v_acid_ml": 20, "c_titrant": 0.1}),
+  "species": (SP, {"substance": "Citric acid", "pka_values": [3.13, 4.76, 6.4]}),
+  "crowd": (S, {"spectrum_type": "raman", "title": "Twenty bands", "peaks": [{"position": 1500 + 12 * i, "intensity": 1.0} for i in range(20)]}),
+  "cd": (S, {"spectrum_type": "cd", "title": "Helix", "peaks": [{"position": 193, "intensity": 1.0, "label": "193"}, {"position": 208, "intensity": -1.0, "label": "208"}, {"position": 222, "intensity": -0.9, "label": "222"}]}),
+  "pk": (PK, {"dose_mg": 500, "vd_l": 40, "ke_per_h": 0.15, "ka_per_h": 1.2, "drug": "Drug"}),
+  "pkmany": (PK, {"dose_mg": 500, "vd_l": 40, "ke_per_h": 0.15, "ka_per_h": 1.2, "tau_h": 8, "drug": "Drug"}),
+  "dose": (DR, {"ec50": 10, "unit": "nM", "antagonist_concentration": 100, "antagonist_kb": 10, "drug": "Agonist"}),
+  "calibration": (CA, {**STD, "unknown_signals": [0.35, 0.72]}),
+  "residuals": (CA, {**STD, "unknown_signals": [0.35, 1.2], "diagnostics": True}),
+  "energy": (EN, {"energies": [0, 85, 30, 60, -40], "title": "Two-step reaction"}),
+  "catalysis": (EN, {"energies": [0, 90, -30], "catalyzed_energies": [0, 55, 15, 45, -30], "title": "Catalysis"}),
+  "scheme": (EN, {"template": "sn1_e1"}),
   "alanine": (M, {"name_or_smiles": "CC(N)C(=O)O", "label": "Alanine"}),
   "ethanol": (M, {"name_or_smiles": "CCO", "label": "Ethanol"}),
 }
 out = {"html": remote.remote_app_ui(), "results": {}}
 for key, (tool, args) in CASES.items():
     out["results"][key] = asyncio.run(host.call_tool(tool, args)).model_dump(mode="json", by_alias=True, exclude_none=True)
+# Alter Chat: dasselbe Diagramm, wie es vor W23 gespeichert wurde
+import copy, re
+out["results"]["old"] = copy.deepcopy(out["results"]["titration"])
+old = out["results"]["old"]["structuredContent"]
+old["svg"] = re.sub(r'<desc id="chempane-points">.*?</desc>', "", old["svg"])
+out["results"]["old"]["content"][0]["text"] = json.dumps(old)
 json.dump(out, sys.stdout)
 `;
 const { html, results } = JSON.parse(execFileSync(python, ["-c", SERVER], { cwd: repo, maxBuffer: 96e6, env: { ...process.env, ...MPL_CACHE } }));
@@ -231,12 +254,114 @@ try {
     check(await p.f.locator(".plot-readout").count() === 0, `Spektrum ${key}: Escape löst`);
     await p.close();
   }
-  {
-    const p = await open("ms");
-    check(await p.f.locator(".selection-status").count() === 0 && await p.f.getByRole("button", { name: "Explain this spectrum" }).count() === 1, "Spektrum MS: keine Ablesung, alles wie vorher");
+  await pictures("ir", "spektrum", async (p) => { await curve(p, 0.62); await p.f.locator("input.selection-note").fill("ester C=O"); });
+
+  // --- Benannte Punkte je Diagrammtyp (W23) --------------------------------------------------------------
+  // Abstand der Ringmitte zum gezeichneten Marker, Balkenende oder Kurvenzug, auf dem Schirm in SVG-Einheiten
+  const ringOff = (p, id) => p.f.evaluate((want) => {
+    const svg = document.querySelector(".plot-svg svg"), m = svg.getScreenCTM();
+    const r = svg.querySelector(`[data-point="${want}"]`).getBoundingClientRect();
+    const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+    let best = Infinity;
+    const near = (a, b) => { best = Math.min(best, Math.hypot(a - x, b - y) / m.a); };
+    for (const u of svg.querySelectorAll('[id="axes_1"] g[clip-path] > use')) { const b = u.getBoundingClientRect(); near(b.x + b.width / 2, b.y + b.height / 2); }
+    for (const path of svg.querySelectorAll('[id="axes_1"] path[clip-path]')) {
+      if (path.closest('[id^="xtick"], [id^="ytick"]')) continue;
+      const n = path.getTotalLength(), steps = Math.min(6000, Math.ceil(n * 2));
+      if (!n) continue; // Matplotlib zeichnet zu jedem einzelnen Marker einen leeren Linienzug
+      for (let i = 0; i <= steps; i++) { const q = path.getPointAtLength((n * i) / steps); near(q.x * m.a + m.e, q.y * m.d + m.f); }
+    }
+    return best;
+  }, id);
+  const tapPoint = async (p, key, id) => {
+    const data = JSON.parse(await p.f.evaluate(() => document.querySelector("#chempane-points").textContent));
+    const { at } = data.points.find((q) => q.id === id);
+    const spot = await p.f.evaluate(([x, y]) => { const m = document.querySelector(".plot-svg svg").getScreenCTM(); return [x * m.a + m.e, y * m.d + m.f]; }, at);
+    const frame = await (await p.f.frameElement()).boundingBox();
+    await p.page.mouse.click(frame.x + spot[0] + 5, frame.y + spot[1] - 4);
+    await p.page.waitForTimeout(80);
+  };
+  // [Fall, erster Punkt, zweiter Punkt, Zeile zu beiden, Muster in Satz und Kontext]
+  const DIAGRAMS = [
+    ["titration", "ep1", "ep3", "EP 1 → EP 3 · ΔV 50 mL · ΔpH 5.45", /ΔV 50 mL.*ΔpH 5\.45/s],
+    ["species", "pka1", "pka2", "pKa1, pKa2 · ΔpKa 1.63", /ΔpKa 1\.63/],
+    ["ir", "peak2", "peak3", "C-O, C=O · Δ 501 cm⁻¹", /C=O \(1741 cm⁻¹\).*Δ 501 cm⁻¹/s],
+    ["nmr", "peak1", "peak2", "CH3CO, OCH2 · Δ 2.08 ppm", /Δ 2\.08 ppm/],
+    ["cd", "peak1", "peak2", "193, 208 · Δ 15 nm", /Δ 15 nm/],
+    ["ms", "peak1", "peak2", "m/z 43, m/z 88 · Δm/z 45", /Δm\/z 45/],
+    ["dose", "ec50", "ec50-shifted", "EC50, EC50 with antagonist · Dose ratio r = 11", /Dose ratio r = 11/],
+    ["calibration", "sample1", "sample2", "Sample 1 → Sample 2 · Δ concentration 7.39 mg/L · Δ signal 0.37", /Δ concentration 7\.39 mg\/L.*Δ signal 0\.37/s],
+    ["residuals", "std1", "std5", "Standard 1 → Standard 5 · Δ concentration 19 mg/L · Δ signal 0.952", /residual .*Δ signal 0\.952/s],
+    ["energy", "p1", "p2", "Reactants → TS1 · ΔE 85 kJ/mol", /ΔE 85 kJ\/mol/],
+    ["catalysis", "p2", "cat2", "TS → Cat. TS1 · ΔE −35 kJ/mol", /ΔE −35 kJ\/mol/],
+    ["scheme", "p1", "p2", "R–X → TS1 · schematic, no energy values", /R–X.*TS1/s],
+  ];
+  const press = (p, id) => p.f.locator(`[data-select="${id}"]`).click();
+  const reveal = async (p) => { const more = p.f.getByRole("button", { name: /^Show all/ }); if (await more.count()) await more.click(); await p.fit(); };
+  for (const [key, one, two, said, asked] of DIAGRAMS) {
+    const p = await open(key);
+    console.log(`Höhe ${key}:`, await p.height());
+    await reveal(p);
+    const cold = await p.height();
+    await press(p, one);
+    const first = await ringOff(p, one);
+    await press(p, two);
+    const second = await ringOff(p, two);
+    check(Math.max(first, second) < 1, `${key}: Ringe sitzen auf der Zeichnung (${first.toFixed(2)}, ${second.toFixed(2)} Einheiten)`);
+    check(await p.height() <= 700, `${key}: Panel im Chat höchstens 700 px (${await p.height()})`);
+    check(await p.status() === said, `${key}: „${await p.status()}“`);
+    check(await p.height() === cold, `${key}: die Auswahl verschiebt das Panel nicht (${cold} → ${await p.height()})`);
+    const log = await p.ask();
+    check(both(log, asked), `${key}: Kontext vor Nachricht, beide mit Punkten und Differenz`);
+    if (key === "scheme") check(log.every(([, t]) => !/\b(80|45|58|15)\b/.test(t)) && /schematic energy profile.*no energy values/s.test(log[1][1]), "scheme: der Satz sagt schematisch und nennt keinen Vorlagenwert");
+    await p.f.locator("body").press("Escape");
+    check(await p.f.locator("#chempane-points-layer").count() === 0 && /^Pick a point/.test(await p.status()), `${key}: Escape löst`);
+    await tapPoint(p, key, two);
+    check(await p.f.locator(`[data-point="${two}"]`).count() === 1 && await p.f.locator(".plot-readout").count() === 0, `${key}: Klick ins Bild nahe am Punkt wählt ihn`);
+    if (await p.f.locator(".plot-svg[data-readout]").count()) {
+      const tools = await p.names();
+      check(tools.join() === "mark_plot_value", `${key}: kein neues Panel-Werkzeug (${tools.join()})`);
+      const x = JSON.parse(await p.f.evaluate(() => document.querySelector("#chempane-readout").textContent)).x;
+      const middle = x.log ? Math.sqrt(x.lim[0] * x.lim[1]) : (x.lim[0] + x.lim[1]) / 2;
+      await p.page.evaluate((v) => window.__markPlot(v), middle);
+      await p.page.waitForTimeout(80);
+      check(await p.f.locator("[data-point]").count() === 0 && await p.f.locator(".plot-readout").count() === 1, `${key}: mark_plot_value löst den Punkt ab`);
+      await press(p, one);
+      check(await p.f.locator("[data-point]").count() === 1 && await p.f.locator(".plot-readout").count() === 0, `${key}: der Punkt löst die Ablesung ab`);
+    }
+    check(p.errors.length === 0, `${key}: keine Skriptfehler (${p.errors.join(" | ") || "keine"})`);
     await p.close();
   }
-  await pictures("ir", "spektrum", async (p) => { await curve(p, 0.62); await p.f.locator("input.selection-note").fill("ester C=O"); });
+  {
+    const p = await open("pk");
+    await press(p, "cmax");
+    check(await ringOff(p, "cmax") < 1 && /^Cmax · [\d.]+ mg\/L at [\d.]+ h$/.test(await p.status()), `PK: „${await p.status()}“`);
+    await p.close();
+    const many = await open("pkmany");
+    check(await many.f.locator("[data-select]").count() === 0 && await many.f.locator(".selection-status").count() === 1, "PK mit Mehrfachgabe: keine Knöpfe, Ablesung wie bisher");
+    await many.close();
+    const old = await open("old");
+    check(await old.f.locator("[data-select]").count() === 0 && old.errors.length === 0, "alter Chat ohne Block: keine Knöpfe, kein Fehler");
+    await curve(old, 0.5);
+    check(/ mL · pH /.test(await old.status()), `alter Chat: Ablesung geht („${await old.status()}“)`);
+    await old.close();
+    const mute = await open("titration", { hostCapabilities: { serverTools: {}, updateModelContext: { text: {} } } });
+    await press(mute, "ep1");
+    check(await mute.f.locator("[data-testid='continue-row']").count() === 0 && await mute.f.locator("[data-point]").count() === 1, "Diagramm ohne `message`: kein Frageknopf, Auswahl geht");
+    await mute.close();
+    for (const [key, n] of [["titration6", 12], ["crowd", 20]]) {
+      const all = await open(key);
+      check(await all.f.locator("[data-select]").count() === 10, `${key}: zehn Knöpfe, der Rest auf Wunsch`);
+      await reveal(all);
+      let worst = 0;
+      const ids = await all.f.locator("[data-select]").evaluateAll((els) => els.map((e) => e.getAttribute("data-select")));
+      for (const id of ids) { await press(all, id); worst = Math.max(worst, await ringOff(all, id)); }
+      check(ids.length === n && worst < 1 && /^\d+ points selected · /.test(await all.status()), `${key}: ${ids.length} Punkte, größter Abstand ${worst.toFixed(2)}, „${await all.status()}“`);
+      await all.close();
+    }
+  }
+  for (const [key, one, two] of DIAGRAMS) await pictures(key, `w23-${key}`, async (p) => { await reveal(p); await press(p, one); await press(p, two); await p.page.mouse.move(2, 2); });
+  await pictures("pk", "w23-pk", async (p) => { await press(p, "cmax"); await p.page.mouse.move(2, 2); });
 
   // --- DC ------------------------------------------------------------------------------------------------
   {

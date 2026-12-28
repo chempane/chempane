@@ -4,6 +4,7 @@ import ExpandButton, { useCanExpand } from "./components/ExpandButton";
 import { fileEntries } from "./components/PanelFooter";
 import ContinueRow from "./components/ContinueRow";
 import PlotFigure from "./components/PlotFigure";
+import PlotSelection, { usePlotSelection } from "./components/PlotSelection";
 import { Button, Facts, Hint, Panel, PanelFoot, PanelHead, PanelState } from "./components/Panel";
 import { useModelContextReport } from "./ModelContext";
 import { plotFollowUps } from "./utils/followUps.js";
@@ -41,13 +42,8 @@ export function splitNotes(notes) {
 }
 
 export default function PlotView({ data }) {
-  const [selection, setSelection] = useState(null);
-  const mark = React.useCallback(text => setSelection(text ? { data, text } : null), [data]);
-  const point = selection?.data === data ? selection.text : "";
-  const context = genericContext("plot", data) + (point ? "\nSelected reading: " + point : "");
-  const { flush } = useModelContextReport(context, data.name || "plot");
-  const actions = plotFollowUps(data) || [];
-  if (point) actions.unshift({ id: "reading", label: "Explain this point", text: "Explain this reading on the current plot: " + point });
+  const selection = usePlotSelection(data);
+  const { flush } = useModelContextReport(genericContext("plot", data) + selection.context, data.name || "plot");
   const [expandedFor, setExpandedFor] = useState(null);
   const expanded = expandedFor === data;
   const canExpand = useCanExpand();
@@ -67,7 +63,8 @@ export default function PlotView({ data }) {
   );
   const show = !fold || expanded;
   // b-graphics.css berücksichtigt die Zeilenzahl nur, wenn die Werte unter der Figur stehen.
-  const lines = show ? (facts.length ? 1 : 0) + sentences.length : 0;
+  // Die Knöpfe der benannten Punkte (W23) kosten neben offenen Werten eine Zeile mehr.
+  const lines = show ? (facts.length ? 1 : 0) + sentences.length + (selection.block && !fold ? 1 : 0) : 0;
   const notes = show && (
     <>
       <Facts items={facts} className="plot-notes" />
@@ -78,8 +75,8 @@ export default function PlotView({ data }) {
     <Panel kind="plot" fill className={fold && expanded ? "plot-panel values-open" : "plot-panel"}
       style={{ "--plot-notes": lines }}>
       <PanelHead title={data.name} subtitle={data.subtitle} expand={canExpand ? <ExpandButton /> : null} />
-      <PlotFigure svg={data.svg} onMark={mark} />
-      {point && <output className="plot-selection" aria-label="Selected point">{point}</output>}
+      <PlotFigure svg={data.svg} {...selection.figure} />
+      <PlotSelection selection={selection} />
       {fold ? (
         <div className="plot-values">
           <Button className="plot-toggle" icon={expanded ? "chevron-down" : "chevron-right"}
@@ -89,7 +86,7 @@ export default function PlotView({ data }) {
           {expanded && <div className="plot-values-list">{notes}</div>}
         </div>
       ) : notes}
-      <ContinueRow actions={actions} flush={flush} />
+      <ContinueRow actions={plotFollowUps(data, selection)} flush={flush} />
       <PanelFoot files={fileEntries(data.files)}>
         <ExportPngButton svg={data.svg} filename={data.name || "plot"} size="sm"
           allowServerSave={canUseTool(data, "save_png")} />

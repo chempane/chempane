@@ -12,6 +12,7 @@ import { describeAtom, elementName } from "./atomInfo.js";
 import { describeStereo } from "./modelContext.js";
 import { fmtRf } from "./tlcSpots.js";
 import { noteSentence } from "./selection.js";
+import { differences, inOrder, pointText } from "./plotPoints.js";
 import { spanText } from "../protein/residues.js";
 import { between, joined, namedParts } from "../protein/selection.js";
 
@@ -294,8 +295,76 @@ export const SPECTRUM_NAMES = {
   nmr_1h: "¹H NMR", nmr_13c: "¹³C NMR", ms: "MS",
 };
 
+// --- Benannte Punkte in Diagrammen (W23) ---------------------------------------------------------------
+
+const PLOT_NAMES = {
+  titration: "titration curve", species: "species distribution", pk: "concentration-time curve",
+  dose_response: "dose-response curve", calibration: "calibration plot", energy: "energy profile",
+};
+
+/** Die Frage hängt daran, was die Punkte in diesem Diagramm bedeuten. */
+function pointsQuestion(plot, list) {
+  const [a, b] = list, two = list.length === 2;
+  const all = (kind) => list.every((p) => p.kind === kind);
+  if (plot === "spectrum_ms") {
+    return two ? "Which fragments could these be, and what loss does the mass difference correspond to?"
+      : `Which fragment${b ? "s" : ""} could ${b ? "these" : "this"} be?`;
+  }
+  if (plot.startsWith("spectrum_")) {
+    return !b ? "Which structural feature gives this signal?"
+      : `What distinguishes these ${two ? "two " : ""}signals, and which structural features cause them?`;
+  }
+  switch (plot) {
+    case "titration":
+      if (!b && a.kind === "equivalence") return a.y === 7 ? "What determines the pH at this point?" : "Why is the pH at this equivalence point not 7?";
+      if (!b) return "Why does the solution buffer here, and how does the pH relate to the pKa?";
+      return all("equivalence") ? "Why does the pH differ between these equivalence points?" : "What happens in the solution between these points?";
+    case "species":
+      return b ? "What does the distance between these pKa values mean for the species in between?"
+        : "What does this pKa mean for the two species that cross here?";
+    case "pk": return "What determines how high and how early this maximum is?";
+    case "dose_response":
+      if (b) return "What does this shift say about the antagonist?";
+      return a.id === "ec50" ? "What does this EC50 say about the potency?" : "Why does the antagonist shift the EC50?";
+    case "calibration":
+      if (b) return all("sample") ? "What does the difference between these samples mean, and how reliable is it?" : "How do these points relate to the calibration line?";
+      if (a.kind === "sample") return "How is this sample read off the line, and how reliable is the result?";
+      return a.kind === "intercept" ? "What does this x-intercept say about the content of the sample?" : "How well does this standard fit the line?";
+    case "energy": {
+      if (!b) {
+        return { reactants: "What does this level mean for the reaction?", products: "What does this level mean for the reaction?",
+          ts: "What does this transition state mean for the reaction?", intermediate: "What does this intermediate mean for the reaction?" }[a.kind];
+      }
+      if (!two) return "How do these levels shape the course of the reaction?";
+      if (a.kind === "ts" && b.kind === "ts") return a.group !== b.group ? "How does the catalyst change the barrier?" : "Which of these transition states matters more for the rate, and why?";
+      if (a.kind === "reactants" && b.kind === "products") return "What does the overall change mean for the reaction?";
+      return a.kind !== "products" && b.kind === "ts" ? "What does this barrier mean for the rate of the reaction?" : "What does the difference between these levels mean?";
+    }
+    default: return b ? "How do these points relate to each other?" : "What does this point mean?";
+  }
+}
+
+/** `selection` = { block, chosen } aus usePlotSelection. Punkte, Werte und Differenz stehen ausgeschrieben im Satz. */
+export function pointFollowUps(data, { block, chosen } = {}, note = "") {
+  if (!block || !chosen?.length) return [];
+  const list = inOrder(block, chosen), many = list.length > 1;
+  const spectrum = block.plot.startsWith("spectrum_");
+  const type = spectrum ? `${SPECTRUM_NAMES[data.spectrum_type] || ""} spectrum`.trim() : PLOT_NAMES[block.plot] || "plot";
+  // Spektren sind immer schematisch, beim Energieprofil sagt es der Block
+  const where = `the ${spectrum || block.schematic ? "schematic " : ""}${type}${data.name ? ` "${data.name}"` : ""}`;
+  const delta = differences(block, chosen);
+  const word = spectrum ? "signal" : "point";
+  return [{ id: "points", label: many ? `Compare these ${list.length === 2 ? "two " : ""}${word}s` : `Explain this ${word}`,
+    text: `${many ? "Compare" : "Explain"} ${joined(list.slice(0, 60).map((p) => pointText(block, p)))} in ${where}.`
+      + (delta.length ? ` ${delta.join(", ")}${block.delta.some((d) => d.of === "y") ? ` from ${list[0].label} to ${list[1].label}` : ""}.` : "")
+      + (block.schematic ? " The diagram carries no energy values." : "")
+      + `${noteSentence(note, many)} ${pointsQuestion(block.plot, list)}` }];
+}
+
 /** `point` = festgehaltene Ablesung samt Einheit („1740 cm⁻¹ · Transmission 12 %“). */
-export function spectrumFollowUps(data, point = "", note = "") {
+export function spectrumFollowUps(data, point = "", note = "", selection = undefined) {
+  const named = point ? [] : pointFollowUps(data, selection, note);
+  if (named.length) return [...named, ...spectrumFollowUps(data)];
   if (point) {
     const type = SPECTRUM_NAMES[data.spectrum_type] || data.spectrum_type || "";
     return [{ id: "reading", label: "Explain this point",
@@ -330,7 +399,12 @@ export function tlcFollowUps(data, spots = [], note = "") {
     text: `Explain this TLC plate${which}: what do the Rf values say about the compounds?` }];
 }
 
-export function plotFollowUps(data) {
+export function plotFollowUps(data, selection = undefined) {
+  if (selection?.point) {
+    return [{ id: "reading", label: "Explain this point",
+      text: `Explain this reading on the current plot: ${selection.point}${selection.note ? `.${noteSentence(selection.note)}` : ""}` }, ...plotFollowUps(data)];
+  }
+  if (selection?.chosen?.length) return [...pointFollowUps(data, selection, selection.note), ...plotFollowUps(data)];
   if (!data.name) return [];
   // compare_molecules kommt als „plot“-Payload; sein Untertitel ist fest (server.py).
   if (/^Structure comparison/i.test(data.subtitle || "")) {

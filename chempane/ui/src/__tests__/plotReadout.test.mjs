@@ -115,10 +115,10 @@ test("Claude kann nur die offene Kurve markieren, Escape löst den Punkt", async
   });
   await key("ArrowRight");
   assert.match(stage.querySelector(".plot-readout").textContent, /pH 7.14/);
-  assert.match(view.container.querySelector("output.plot-selection")?.textContent ?? "", /pH 7.14/);
+  assert.match(view.container.querySelector(".selection-status.is-active")?.textContent ?? "", /pH 7.14/);
   await key("Escape");
   assert.equal(stage.querySelector(".plot-readout"), null);
-  assert.equal(view.container.querySelector("output.plot-selection"), null);
+  assert.equal(view.container.querySelector(".selection-status.is-active"), null);
   view.unmount();
   assert.ok((await mark(7)).isError);
   assert.deepEqual((await app.onlisttools()).tools, []);
