@@ -1,0 +1,80 @@
+// Restnummern (wie im PDB-Eintrag) ↔ gezeichnete Reste. Der Server schickt je Segment `r` = Läufe
+// [erste Nummer, Anzahl] (protein_view.py). Fehlen sie (Antworten vor W21), ist die Zuordnung nur bei
+// einem einzigen lückenlosen Segment sicher — sonst bleibt sie unbekannt, statt still falsch zu sein.
+import { effectiveSs } from "./ribbonGeometry.js";
+
+const whole = (text) => (/^-?\d+$/.test(String(text ?? "")) ? Number(text) : null);
+
+/** Nummer je Rest eines Segments, null = unbekannt. */
+export function numbersOf(seg, only) {
+  const runs = Array.isArray(seg.runs) ? seg.runs : [];
+  const out = runs.flatMap(([first, n]) => Array.from({ length: n }, (_, i) => first + i));
+  if (out.length) return out.length === seg.ca.length ? out : null;
+  const first = whole(seg.chain.first), last = whole(seg.chain.last);
+  if (!only || first === null || last === null || last - first + 1 !== seg.ca.length) return null;
+  return seg.ca.map((_, i) => first + i);
+}
+
+/** Nummern (in Kettenreihenfolge) → [[von, bis], …]. */
+export function spans(numbers) {
+  const out = [];
+  for (const n of numbers) {
+    const last = out[out.length - 1];
+    if (last && (n === last[1] + 1 || n === last[1])) last[1] = n;
+    else out.push([n, n]);
+  }
+  return out;
+}
+
+// Negative Nummern (Tags vor Rest 1) blieben mit einem Strich unlesbar: „-5 to -1“
+export function spanText(list, max = Infinity) {
+  const one = ([a, b]) => (a === b ? `${a}` : a < 0 || b < 0 ? `${a} to ${b}` : `${a}–${b}`);
+  return list.slice(0, max).map(one).join(", ") + (list.length > max ? `, … (${list.length} in total)` : "");
+}
+
+export const chainIds = (segs) => [...new Set(segs.map((s) => s.chain.id))];
+
+/** Gezeigte Bereiche einer Kette, null = Nummern unbekannt. */
+export function shownSpans(segs, id) {
+  const own = segs.filter((s) => s.chain.id === id);
+  return own.some((s) => !s.num) ? null : spans(own.flatMap((s) => s.num));
+}
+
+/**
+ * Reste einer Kette nach Nummer: { keys: "Kette:label_seq_id" wie in der Farbtabelle, points: Cα,
+ * shown: tatsächlich vorhandene Bereiche, missing: Zahl der verlangten Nummern ohne gezeichneten Rest }.
+ */
+export function select(segs, id, ranges) {
+  const keys = new Set(), points = [], found = [];
+  const inside = (n) => ranges.some(([a, b]) => n >= a && n <= b);
+  for (const seg of segs) {
+    if (seg.chain.id !== id || !seg.num) continue;
+    seg.num.forEach((n, i) => {
+      if (!inside(n)) return;
+      keys.add(`${id}:${seg.seq0 + i}`);
+      points.push(seg.ca[i]);
+      found.push(n);
+    });
+  }
+  const merged = [...ranges].sort((p, q) => p[0] - q[0]).reduce((out, [a, b]) => {
+    const last = out[out.length - 1];
+    if (last && a <= last[1] + 1) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
+    return out;
+  }, []);
+  const asked = merged.reduce((sum, [a, b]) => sum + b - a + 1, 0);
+  return { keys, points, shown: spans(found), missing: asked - new Set(found).size };
+}
+
+/** Helices und Stränge einer Kette nach Nummer, so wie sie gezeichnet werden (kurze Stücke zählen als Schleife). */
+export function elements(segs, id) {
+  const out = { H: [], E: [] };
+  for (const seg of segs) {
+    if (seg.chain.id !== id || !seg.num) continue;
+    const ss = effectiveSs(seg.ss.padEnd(seg.ca.length, "C"));
+    for (const { 0: run, index } of ss.matchAll(/H+|E+/g)) {
+      out[run[0]].push([seg.num[index], seg.num[index + run.length - 1]]);
+    }
+  }
+  return out;
+}

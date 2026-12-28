@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import BackboneCanvas from "./components/BackboneCanvas";
 import Tabs from "./components/Tabs";
 import ExpandButton, { useCanExpand } from "./components/ExpandButton";
@@ -7,13 +8,16 @@ import IgGScheme, { SCHEME_LEGEND } from "./components/IgGScheme";
 import { fileEntries } from "./components/PanelFooter";
 import { Button, Hint, Panel, PanelFoot, PanelHead, Stage, StageBar } from "./components/Panel";
 import ContinueRow from "./components/ContinueRow";
+import { useAppBridge } from "./AppContext";
 import { useModelContextReport } from "./ModelContext";
 import { proteinFollowUps } from "./utils/followUps.js";
-import { genericContext } from "./utils/modelContext.js";
+import { proteinContext } from "./utils/modelContext.js";
 import { panelBackground, serializeLiveSvg } from "./utils/serializeSvg";
 import { loadEngine } from "./protein/loadEngine";
 import { create as createRibbon } from "./protein/ribbonEngine";
 import { layout, ligandMmcif, proteinMmcif, decodeLigands } from "./protein/proteinData";
+import { HIGHLIGHT_COLOR, LABEL_SIZE, labelColor, MODE_NAMES, offerViewTools, placeLabel, prepareViewTools, runViewTool } from "./protein/viewTools";
+import { chainIds, spanText } from "./protein/residues";
 import { ELEMENT_COLOR, PLDDT_COLOR, PLDDT_NAME, SS_COLOR, SS_NAME, rainbow, residueColorer } from "./protein/colors";
 
 // Chat-Einstieg für Proteine (E8, Cartoon seit E13): generate_molecule und
@@ -29,6 +33,10 @@ import { ELEMENT_COLOR, PLDDT_COLOR, PLDDT_NAME, SS_COLOR, SS_NAME, rainbow, res
 // als Unterreiter und „Reset“ als ruhiger Knopf in der StageBar, Bühne volle Breite × 520 (Chat)
 // in Struktur und Schema gleich, darunter Legende als Zeile und genau eine Hint-Zeile
 // (Bildunterschrift des Schemas, Herkunft). Maße und Farben der Flächen: styles/c-protein-3d-anki.css.
+//
+// W21 (28.12.2026): Claude sieht und steuert die gehostete Bänderansicht über Panel-Werkzeuge
+// (protein/viewTools.js). Lokal (Mol*) gibt es sie nicht: Claude ruft Werkzeuge nur bei entfernten Konnektoren.
+// Jede Änderung legt die Ansicht davor auf einen Stapel, „Previous view“ nimmt sie Schritt für Schritt zurück.
 
 const MODES = [
   ["ss", "Secondary"],
@@ -43,6 +51,8 @@ const STYLES = [
 // Einblend-Drehung wie der Molekül-3D-Viewer (Ball3DCanvas): ~40° um y, 1,2 s
 const INTRO_TURN = 0.7;
 const INTRO_MS = 1200;
+
+const HISTORY_MAX = 20;
 
 // Austauschbare Naht für die DOM-Tests (jsdom hat kein WebGL).
 export const viewerDeps = { loadEngine, createRibbon };
@@ -106,15 +116,28 @@ export function splitSubtitle(text = "") {
   return { origin: parts.slice(0, at).concat(parts.slice(at + 1)).join(" · "), note: parts[at] };
 }
 
-function sceneColors(segs, mode) {
+/** Farbe Richtung Hintergrund zurücknehmen; ein Rest der Färbung bleibt erkennbar. */
+function faded(color, paper) {
+  const part = (hex, i) => parseInt(hex.slice(i, i + 2), 16);
+  return "#" + [1, 3, 5].map((i) => Math.round(part(color, i) * 0.24 + part(paper, i) * 0.76).toString(16).padStart(2, "0")).join("");
+}
+
+function sceneColors(segs, mode, highlight = null, paper = "#ffffff") {
   const colorOf = residueColorer(segs, mode);
   const colors = new Map();
-  for (const seg of segs) seg.ca.forEach((_, i) => colors.set(`${seg.chain.id}:${seg.seq0 + i}`, colorOf(seg, i)));
+  for (const seg of segs) seg.ca.forEach((_, i) => {
+    const key = `${seg.chain.id}:${seg.seq0 + i}`;
+    const own = colorOf(seg, i);
+    colors.set(key, !highlight ? own : highlight.keys.has(key) ? HIGHLIGHT_COLOR : faded(own, paper));
+  });
   return colors;
 }
 
+const highlightText = (h) => `${h.label ? `${h.label}: ` : ""}${h.chain} ${spanText(h.shown, 6)}`;
+const xml = (t) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
 export default function ProteinView({ data }) {
-  const { flush } = useModelContextReport(genericContext("protein", data), data.name || "protein");
+  const app = useAppBridge();
   const protein = data.protein || { chains: [] };
   const viewer = useRef(null);
   const host = useRef(null);
@@ -123,6 +146,9 @@ export default function ProteinView({ data }) {
   const [style, setStyle] = useState("cartoon");
   const [engine, setEngine] = useState("loading"); // loading | ready | failed
   const [resetKey, setResetKey] = useState(0);
+  const [marked, setMarked] = useState(null); // { segs, chain, label, keys, points, shown }
+  const [history, setHistory] = useState([]); // Ansichten vor Claudes Änderungen, die letzte zuletzt
+  const [paper, setPaper] = useState("#ffffff");
   // Antikörper: Struktur | Schema; allgemeiner Fall öffnet auf dem Schema
   const scheme = protein.scheme || null;
   const [pane, setPane] = useState(scheme?.start === "scheme" ? "scheme" : "structure");
@@ -132,6 +158,11 @@ export default function ProteinView({ data }) {
   const segs = useMemo(() => layout(protein), [protein]);
   const ligands = useMemo(() => ligandLegend(protein.ligands), [protein.ligands]);
   const ready = engine === "ready";
+  // Hervorhebung und Stapel gelten nur für das Protein, zu dem sie gehören, und nur in 3D
+  const highlight = ready && marked?.segs === segs ? marked : null;
+  const steps = ready ? history.filter((h) => h.segs === segs) : [];
+  const { flush, attach, dropPicture } = useModelContextReport(
+    proteinContext(data, { segs, colour: MODE_NAMES[mode], style, highlight }), data.name || "protein");
   // Etappe 5: Untertitel = was man sieht (Eintrag, Ketten, Reste); der Bedienhinweis steht
   // knapp unter der Fläche wie beim 3D-Modell, statt als zweite Zeile im Kopf.
   const hint = ready
@@ -152,10 +183,11 @@ export default function ProteinView({ data }) {
         const frame = frameOf(segs, protein.ligands);
         const colors = sceneColors(segs, mode);
         const background = cssHex(panelBackground(host.current));
+        setPaper(background);
         if (data.remote) {
           // Gehostet: kleiner eigener Zeichner, das Panel bleibt unter der Größengrenze des Verzeichnisses
           made = await viewerDeps.createRibbon(host.current, { segs, frame, colors, fallback: SS_COLOR.C },
-            { background, style, onLost: () => alive && setEngine("failed") });
+            { background, style, onLost: () => alive && setEngine("failed"), onDraw: followLabel, onUser: () => live.current.dropPicture() });
         } else {
           const api = await viewerDeps.loadEngine();
           if (!alive || !host.current) return;
@@ -196,8 +228,8 @@ export default function ProteinView({ data }) {
   }, [ready]);
 
   useEffect(() => {
-    if (ready) ctl.current?.setColors(sceneColors(segs, mode)).catch(() => setEngine("failed"));
-  }, [mode, ready, segs]);
+    if (ready) ctl.current?.setColors(sceneColors(segs, mode, highlight, paper)).catch(() => setEngine("failed"));
+  }, [mode, ready, segs, highlight, highlight ? paper : ""]);
   useEffect(() => {
     if (ready) ctl.current?.setStyle(style).catch(() => setEngine("failed"));
   }, [style, ready]);
@@ -206,7 +238,11 @@ export default function ProteinView({ data }) {
   useEffect(() => {
     if (!ready || typeof window.matchMedia !== "function") return undefined;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const follow = () => ctl.current?.setBackground?.(cssHex(panelBackground(host.current)));
+    const follow = () => {
+      const background = cssHex(panelBackground(host.current));
+      ctl.current?.setBackground?.(background);
+      setPaper(background);
+    };
     mq.addEventListener?.("change", follow);
     return () => mq.removeEventListener?.("change", follow);
   }, [ready]);
@@ -229,9 +265,92 @@ export default function ProteinView({ data }) {
   }, []);
 
   const resetView = () => {
+    setMarked(null);
+    dropPicture();
     if (ready) ctl.current?.resetView();
     else setResetKey((k) => k + 1);
   };
+
+  // --- Claudes Werkzeuge (W21) ---------------------------------------------------------------
+  // Der Zeichner lebt länger als ein Rendern: Er und die Werkzeuge lesen den Stand immer über `live`.
+  const label = useRef(null);
+  const live = useRef({});
+  live.current = { mode, style, pane, highlight, segs, dropPicture, modes: modes.map(([key]) => key) };
+
+  // Nach jedem Bild: Beschriftung an den Abschnitt rücken, ohne React
+  function followLabel(project, w, h) {
+    const el = label.current, mark = live.current.highlight;
+    if (!el || !mark?.label) return;
+    const at = placeLabel(mark.points, project, w, h, mark.label.length);
+    el.setAttribute("visibility", at ? "visible" : "hidden");
+    if (at) {
+      el.setAttribute("x", at.x.toFixed(1));
+      el.setAttribute("y", at.y.toFixed(1));
+    }
+  }
+  const labelSpot = () => {
+    const el = label.current;
+    if (!live.current.highlight?.label || !el || el.getAttribute("visibility") !== "visible") return null;
+    return { x: Number(el.getAttribute("x")), y: Number(el.getAttribute("y")), text: live.current.highlight.label };
+  };
+
+  function apply(next) {
+    flushSync(() => {
+      if ("highlight" in next) setMarked(next.highlight);
+      if ("mode" in next) setMode(next.mode);
+      if ("style" in next) setStyle(next.style);
+      if ("pane" in next) setPane(next.pane);
+    });
+  }
+
+  useEffect(() => prepareViewTools(app), [app]);
+  useEffect(() => {
+    if (!ready || !data.remote || !ctl.current?.picture) return undefined;
+    const structure = [
+      `${protein.title || data.name} (${isModel ? "AlphaFold model" : "PDB"} ${protein.identifier || "unknown"},`,
+      `chain${chainIds(segs).length > 1 ? "s" : ""} ${chainIds(segs).join(", ")}).`,
+    ].join(" ");
+    const build = document.querySelector('meta[name="chempane-build"]')?.content || "unknown";
+    const env = {
+      segs: () => segs,
+      engine: () => ctl.current,
+      state: () => live.current,
+      facts: () => ({ structure, build }),
+      still: () => !introWanted(),
+      change(patch) {
+        const { mode, style, pane, highlight } = live.current; // eslint-disable-line no-shadow
+        const before = { segs, camera: ctl.current.getView(), mode, style, pane, highlight };
+        // Hinter dem Schema sähe der Nutzer die Änderung nicht
+        flushSync(() => setHistory((h) => [...h.filter((s) => s.segs === segs), before].slice(-HISTORY_MAX)));
+        live.current.dropPicture();
+        apply({ ...patch, pane: "structure" });
+      },
+      paint(ctx, scale) {
+        const spot = labelSpot();
+        if (!spot) return;
+        ctx.font = `600 ${LABEL_SIZE * scale}px system-ui, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.lineJoin = "round";
+        ctx.lineWidth = 4 * scale;
+        ctx.strokeStyle = cssHex(panelBackground(host.current));
+        ctx.fillStyle = labelColor(ctx.strokeStyle);
+        ctx.strokeText(spot.text, spot.x * scale, spot.y * scale);
+        ctx.fillText(spot.text, spot.x * scale, spot.y * scale);
+      },
+      attach,
+    };
+    return offerViewTools(app, (name, args) => runViewTool(env, name, args));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, app, segs, data.remote, attach]);
+
+  function previousView() {
+    const before = steps[steps.length - 1];
+    if (!before) return;
+    setHistory(steps.slice(0, -1));
+    dropPicture();
+    apply(before);
+    ctl.current?.setView?.(before.camera, introWanted() ? 300 : 0);
+  }
 
   async function exportSource() {
     if (onScheme) return serializeLiveSvg(viewer.current?.querySelector("svg[data-igg-scheme]"));
@@ -239,8 +358,13 @@ export default function ProteinView({ data }) {
       const box = host.current.getBoundingClientRect();
       const w = Math.round(box.width), h = Math.round(box.height);
       const snap = await ctl.current.snapshot(3);
+      const spot = labelSpot();
+      const behind = cssHex(panelBackground(host.current));
       return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`
-        + `<image href="${snap.url}" width="${w}" height="${h}"/></svg>`;
+        + `<image href="${snap.url}" width="${w}" height="${h}"/>`
+        + (spot ? `<text x="${spot.x}" y="${spot.y}" text-anchor="middle" font-family="system-ui, sans-serif" font-size="${LABEL_SIZE}" font-weight="600" `
+          + `fill="${labelColor(behind)}" stroke="${behind}" stroke-width="4" stroke-linejoin="round" paint-order="stroke">${xml(spot.text)}</text>` : "")
+        + "</svg>";
     }
     return serializeLiveSvg(viewer.current?.querySelector("svg[data-backbone]"));
   }
@@ -277,13 +401,26 @@ export default function ProteinView({ data }) {
           </>
         )}
         hint={onScheme ? "Domain scheme, not to scale" : "Drag to rotate"}
-        right={onScheme ? null : (
-          <Button className="protein-reset" onClick={resetView} title="Back to the starting view">Reset</Button>
+        right={onScheme && !steps.length ? null : (
+          <>
+            {steps.length > 0 && (
+              <Button className="protein-previous" onClick={previousView} title="Back to the view before Claude's last change">Previous view</Button>
+            )}
+            {!onScheme && <Button className="protein-reset" onClick={resetView} title="Back to the starting view">Reset</Button>}
+          </>
         )}
       />
       <Stage ref={viewer} data-protein-viewer={engine} className="protein-stage" title={onScheme ? undefined : hint}>
         {!ready && <BackboneCanvas key={resetKey} chains={protein.chains} colorBy={mode} {...stageSize} />}
         <div ref={host} data-cartoon-host="" className="protein-cartoon-host" data-shown={ready && !onScheme ? "" : undefined} />
+        {highlight?.label && !onScheme && (
+          <svg data-highlight-label="" aria-hidden="true" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}>
+            <text ref={label} visibility="hidden" textAnchor="middle" fontSize={LABEL_SIZE} fontWeight="600"
+              style={{ fill: labelColor(paper), stroke: "var(--bg)", strokeWidth: 4, strokeLinejoin: "round", paintOrder: "stroke" }}>
+              {highlight.label}
+            </text>
+          </svg>
+        )}
         {onScheme && (
           <div className="protein-scheme">
             <IgGScheme highlight={scheme.highlight} caption={scheme.caption} />
@@ -292,6 +429,12 @@ export default function ProteinView({ data }) {
       </Stage>
       <div className="protein-extras">
         <div className="protein-legend">
+          {highlight && !onScheme && (
+            <span data-highlight="" className="legend-item">
+              <span className="legend-swatch" style={{ background: HIGHLIGHT_COLOR }} />
+              {highlightText(highlight)}
+            </span>
+          )}
           {legend.map(([color, text]) => (
             <span key={text} className="legend-item">
               <span className="legend-swatch" style={{ background: color }} />

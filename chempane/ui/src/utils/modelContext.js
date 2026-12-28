@@ -7,6 +7,7 @@
 // Der Host behält nur das letzte Update, also trägt jeder Text den vollen Zustand.
 import { groupInfo } from "./groupInfo.js";
 import { concertedKind } from "./mechanismFamilies.js";
+import { chainIds, elements, shownSpans, spanText } from "../protein/residues.js";
 
 export const MAX_CONTEXT = 3800;
 
@@ -323,6 +324,31 @@ export function genericContext(type, data) {
       body = `${type}${name}`;
   }
   return clip(`${HEAD}\n${body}`);
+}
+
+/**
+ * ProteinView (W21): dazu Färbung, Hervorhebung und je Kette die Nummern der gezeichneten Helices und
+ * Stränge. Ohne diese Liste müsste Claude für „zeig mir das β-Fass“ Buchstaben in der Antwort abzählen.
+ * `state`: { segs, colour (Klartext), style: "cartoon"|"trace", highlight: { chain, label, shown } | null }.
+ */
+export function proteinContext(data, { segs = [], colour, style, highlight } = {}) {
+  const lines = [genericContext("protein", data)];
+  if (colour) lines.push(`Shown as ${style === "trace" ? "trace" : "cartoon"}, coloured by ${colour}.`);
+  if (highlight) {
+    lines.push(`Highlighted: ${highlight.label ? `"${highlight.label}", ` : ""}chain ${highlight.chain} ${spanText(highlight.shown, 24)}. `
+      + "When the user says \"this part\", they mean this section.");
+  }
+  // Viele Ketten: je Kette weniger Stücke, damit der Text unter MAX_CONTEXT jede Kette nennt
+  const ids = chainIds(segs);
+  const most = Math.max(6, Math.floor(80 / Math.max(1, ids.length)));
+  for (const id of ids.slice(0, 12)) {
+    const shown = shownSpans(segs, id);
+    if (!shown) continue;
+    const { H, E } = elements(segs, id);
+    lines.push(`Chain ${id}: residues ${spanText(shown, 8)}`
+      + (E.length ? `; strands ${spanText(E, most)}` : "") + (H.length ? `; helices ${spanText(H, most)}` : "") + ".");
+  }
+  return clip(lines.join("\n"));
 }
 
 /**

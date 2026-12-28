@@ -2,6 +2,9 @@
 // Grund: Das Claude-Verzeichnis verlangt Panel-Seiten unter 2 MB mit lesbarem Code (17.12.2026).
 // Steuerung wie cartoonEngine.js: {setColors, setStyle, setBackground, resetView, intro, snapshot,
 // dispose}. Ohne WebGL2 wirft create(), der Aufrufer bleibt dann bei der SVG-Spur.
+// Für Claudes Werkzeuge (W21, viewTools.js) dazu {getView, setView, framing, idle, picture};
+// `options.onDraw(project, w, h)` läuft nach jedem Bild, `options.onUser()` bei jeder Handbewegung.
+import { AXES, IDENTITY, about, apply, between, times } from "./camera.js";
 import { buildMesh } from "./ribbonGeometry.js";
 
 const VERTEX = `#version 300 es
@@ -29,14 +32,10 @@ void main() {
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(String(hex).slice(i, i + 2), 16) / 255);
 
-// 3×3 zeilenweise
-const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-const times = (a, b) => a.map((_, i) => {
-  const r = Math.floor(i / 3) * 3, c = i % 3;
-  return a[r] * b[c] + a[r + 1] * b[c + 3] + a[r + 2] * b[c + 6];
-});
-const aroundY = (t) => [Math.cos(t), 0, Math.sin(t), 0, 1, 0, -Math.sin(t), 0, Math.cos(t)];
-const aroundX = (t) => [1, 0, 0, 0, Math.cos(t), -Math.sin(t), 0, Math.sin(t), Math.cos(t)];
+const aroundY = (t) => about(AXES.y, t);
+const aroundX = (t) => about(AXES.x, t);
+const MIN_ZOOM = 0.4, MAX_ZOOM = 12;
+const clampZoom = (z) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
 
 function program(gl) {
   const p = gl.createProgram();
@@ -70,6 +69,8 @@ export async function create(container, scene, options = {}) {
   let background = rgb(options.background || "#ffffff");
   let style = options.style || "cartoon";
   let turn = IDENTITY, zoom = 1, pan = [0, 0], pending = 0, animation = 0;
+  // Ziel einer laufenden Bewegung; `settle` löst ihr Versprechen ein, auch wenn der Nutzer sie abbricht
+  let goal = null, settle = null, guard = 0;
   const residues = segs.reduce((sum, seg) => sum + seg.ca.length, 0);
   let zSum = 0;
   for (const seg of segs) for (const p of seg.ca) zSum += p[2];
@@ -126,6 +127,13 @@ export async function create(container, scene, options = {}) {
       gl.uniform2f(at.outline, (edge * 2.4) / w, (edge * 2.4) / h);
       gl.drawElements(gl.TRIANGLES, mesh.index.length, gl.UNSIGNED_INT, 0);
     }
+    options.onDraw?.(project, w, h);
+  };
+  /** Punkt in Å → CSS-Pixel der Fläche (y nach unten). */
+  const project = (p) => {
+    const [x, y] = apply(turn, p.map((v, k) => v - center[k]));
+    const size = fit() * zoom;
+    return [canvas.clientWidth / 2 + x * size + pan[0], canvas.clientHeight / 2 - y * size + pan[1]];
   };
   const request = () => {
     pending ||= requestAnimationFrame(() => { pending = 0; draw(); });
@@ -136,11 +144,20 @@ export async function create(container, scene, options = {}) {
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     draw();
   };
-  const stop = () => { cancelAnimationFrame(animation); animation = 0; };
+  const stop = () => {
+    cancelAnimationFrame(animation);
+    clearTimeout(guard);
+    animation = 0;
+    goal = null;
+    const done = settle;
+    settle = null;
+    done?.();
+  };
 
   const pointers = new Map();
+  const released = new Set();
   const spread = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
-  const zoomBy = (factor) => { zoom = Math.min(12, Math.max(0.4, zoom * factor)); request(); };
+  const zoomBy = (factor) => { zoom = clampZoom(zoom * factor); request(); };
   const on = {
     pointerdown: (ev) => {
       stop();
@@ -152,6 +169,7 @@ export async function create(container, scene, options = {}) {
       const last = pointers.get(ev.pointerId);
       if (!last) return;
       const dx = ev.clientX - last.x, dy = ev.clientY - last.y;
+      if (!dx && !dy) return;
       const before = pointers.size === 2 ? spread() : 0;
       last.x = ev.clientX;
       last.y = ev.clientY;
@@ -159,10 +177,13 @@ export async function create(container, scene, options = {}) {
       else if (last.move) pan = [pan[0] + dx, pan[1] + dy];
       else turn = times(times(aroundX(dy * 0.01), aroundY(dx * 0.01)), turn);
       request();
+      options.onUser?.();
     },
     pointerup: (ev) => {
       pointers.delete(ev.pointerId);
-      if (!pointers.size) canvas.style.cursor = "grab";
+      if (pointers.size) return;
+      canvas.style.cursor = "grab";
+      released.forEach((free) => free());
     },
     // Bloßes Rad scrollt den Chat; Pinch und Strg/⌘+Rad zoomen
     wheel: (ev) => {
@@ -170,11 +191,14 @@ export async function create(container, scene, options = {}) {
       ev.preventDefault();
       stop();
       zoomBy(Math.exp(-Math.max(-60, Math.min(60, ev.deltaY)) * 0.008));
+      options.onUser?.();
     },
     contextmenu: (ev) => ev.preventDefault(),
     webglcontextlost: () => options.onLost?.(),
   };
   on.pointercancel = on.pointerup;
+  // Verliert die Fläche den Zeiger ohne pointerup (Fensterwechsel), gälte sie sonst für immer als gegriffen
+  on.lostpointercapture = on.pointerup;
   for (const [name, fn] of Object.entries(on)) canvas.addEventListener(name, fn, { passive: false });
 
   const dispose = () => {
@@ -184,6 +208,21 @@ export async function create(container, scene, options = {}) {
     for (const [name, fn] of Object.entries(on)) canvas.removeEventListener(name, fn);
     gl.getExtension("WEBGL_lose_context")?.loseContext();
     canvas.remove();
+  };
+  // Kurz in anderer Auflösung zeichnen; der Aufrufer liest das Bild innerhalb von `use`
+  const atScale = (scale, use) => {
+    const { width, height } = canvas;
+    const limit = Math.min(4096, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) / Math.max(canvas.clientWidth, canvas.clientHeight, 1);
+    canvas.width = Math.max(1, Math.round(canvas.clientWidth * Math.min(scale, limit)));
+    canvas.height = Math.max(1, Math.round(canvas.clientHeight * Math.min(scale, limit)));
+    try {
+      draw();
+      return use();
+    } finally {
+      canvas.width = width;
+      canvas.height = height;
+      draw();
+    }
   };
   const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(resize) : null;
   try {
@@ -204,29 +243,79 @@ export async function create(container, scene, options = {}) {
     /** Um `angle` gedreht starten und in `ms` zur Ruhelage auslaufen. */
     intro(angle, ms) {
       stop();
+      goal = { turn: IDENTITY, zoom, pan };
       const start = performance.now();
       const step = (now) => {
         const t = Math.min(1, Math.max(0, (now - start) / ms));
         turn = aroundY(angle * (1 - t) ** 3);
         draw();
-        animation = t < 1 ? requestAnimationFrame(step) : 0;
+        if (t < 1) animation = requestAnimationFrame(step);
+        else stop();
       };
       animation = requestAnimationFrame(step);
     },
+    /** Kamera {turn, zoom, pan}; während einer Bewegung schon ihr Ziel. */
+    getView() { return goal || { turn, zoom, pan }; },
+    /** In `ms` dorthin fahren. Das Versprechen löst sich, sobald die Bewegung endet oder der Nutzer zugreift. */
+    setView(next, ms = 0) {
+      stop();
+      const land = () => { ({ turn, zoom, pan } = next); draw(); stop(); };
+      if (!(ms > 0) || document.hidden) { land(); return Promise.resolve(); }
+      const from = { turn, zoom, pan };
+      goal = next;
+      return new Promise((resolve) => {
+        settle = resolve;
+        guard = setTimeout(land, ms + 500); // verdeckter Reiter: requestAnimationFrame ruht
+        const start = performance.now();
+        const step = (now) => {
+          const raw = Math.min(1, Math.max(0, (now - start) / ms));
+          if (raw >= 1) { land(); return; }
+          const t = raw * raw * (3 - 2 * raw);
+          turn = between(from.turn, next.turn, t);
+          zoom = from.zoom * (next.zoom / from.zoom) ** t;
+          pan = [0, 1].map((k) => from.pan[k] + (next.pan[k] - from.pan[k]) * t);
+          draw();
+          animation = requestAnimationFrame(step);
+        };
+        animation = requestAnimationFrame(step);
+      });
+    },
+    /** Kameralage, in der `points` mit Rand die Fläche füllen, bei unveränderter Drehung. */
+    framing(points) {
+      const { turn: held } = this.getView();
+      const flat = points.map((p) => apply(held, p.map((v, k) => v - center[k])));
+      const [x0, x1, y0, y1] = [0, 1].flatMap((k) => [Math.min(...flat.map((p) => p[k])), Math.max(...flat.map((p) => p[k]))]);
+      const room = 5; // Å Rand: halbe Bandbreite und etwas Umgebung
+      const size = Math.min(canvas.clientWidth / (x1 - x0 + 2 * room), canvas.clientHeight / (y1 - y0 + 2 * room)) || 1;
+      const next = clampZoom(size / fit());
+      const px = fit() * next;
+      return { turn: held, zoom: next, pan: [(-(x0 + x1) / 2) * px, ((y0 + y1) / 2) * px] };
+    },
+    /** true, sobald niemand die Fläche hält; false, wenn das länger als `ms` dauert. */
+    idle(ms) {
+      if (!pointers.size) return Promise.resolve(true);
+      return new Promise((resolve) => {
+        const end = (free) => { clearTimeout(timer); released.delete(freed); resolve(free); };
+        const freed = () => end(true);
+        const timer = setTimeout(() => end(false), ms);
+        released.add(freed);
+      });
+    },
+    /** Aktuelles Bild als JPEG mit `edge` Pixeln an der langen Seite; `paint(ctx, scale)` beschriftet es. */
+    picture(edge, paint) {
+      return atScale(edge / Math.max(canvas.clientWidth, canvas.clientHeight, 1), () => {
+        const flat = document.createElement("canvas");
+        flat.width = canvas.width;
+        flat.height = canvas.height;
+        const ctx = flat.getContext("2d");
+        ctx.drawImage(canvas, 0, 0);
+        paint?.(ctx, canvas.width / Math.max(1, canvas.clientWidth));
+        return { url: flat.toDataURL("image/jpeg", 0.86), width: flat.width, height: flat.height };
+      });
+    },
     /** PNG des aktuellen Bildes in `scale`-facher Auflösung (data:-URL). */
     async snapshot(scale = 3) {
-      const { width, height } = canvas;
-      const limit = Math.min(4096, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) / Math.max(canvas.clientWidth, canvas.clientHeight, 1);
-      canvas.width = Math.round(canvas.clientWidth * Math.min(scale, limit));
-      canvas.height = Math.round(canvas.clientHeight * Math.min(scale, limit));
-      try {
-        draw();
-        return { url: canvas.toDataURL("image/png"), width: canvas.width, height: canvas.height };
-      } finally {
-        canvas.width = width;
-        canvas.height = height;
-        draw();
-      }
+      return atScale(scale, () => ({ url: canvas.toDataURL("image/png"), width: canvas.width, height: canvas.height }));
     },
     dispose,
   };

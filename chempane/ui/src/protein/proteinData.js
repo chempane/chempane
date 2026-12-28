@@ -1,10 +1,11 @@
 // Panel-Daten eines Proteins (E13) → Koordinaten und ein minimales mmCIF.
 // Format (Server: chempane/protein_view.py): je Segment `ca` = Base64 aus
 // int16 LE in 0,1 Å, `o` = Base64 aus int8 (O − Cα) in 0,1 Å, `ss` H/E/C je Rest,
-// `q` pLDDT-Klasse 1–4; Liganden `e` (Elemente) + `xyz` wie `ca`.
+// `q` pLDDT-Klasse 1–4, `r` Restnummern (protein/residues.js); Liganden `e` (Elemente) + `xyz` wie `ca`.
 // Das mmCIF füttert die Cartoon-Engine: _atom_site (CA + O je Rest, HETATM der
 // Liganden) plus _struct_conf/_struct_sheet_range aus `ss` — die Engine rechnet
 // so keine eigene Sekundärstruktur und zeigt dieselbe wie die Datei.
+import { numbersOf } from "./residues.js";
 
 function bytes(b64) {
   const bin = atob(b64);
@@ -37,7 +38,7 @@ export function decodeOffsets(b64) {
   return out;
 }
 
-/** Segmente mit decodierten Punkten: {chain, ci, ca, o, ss, q}. */
+/** Segmente mit decodierten Punkten: {chain, ci, ca, o, ss, q, runs}. */
 export function decodeChains(chains = []) {
   const out = [];
   chains.forEach((chain, ci) => {
@@ -45,7 +46,7 @@ export function decodeChains(chains = []) {
       const ca = seg.ca ? decodeXyz(seg.ca) : legacy(seg.c);
       const off = decodeOffsets(seg.o);
       const o = ca.map((p, i) => (off[i] ? [p[0] + off[i][0], p[1] + off[i][1], p[2] + off[i][2]] : null));
-      out.push({ chain, ci, ca, o, ss: seg.ss || "", q: seg.q || "" });
+      out.push({ chain, ci, ca, o, ss: seg.ss || "", q: seg.q || "", runs: seg.r });
     }
   });
   return out;
@@ -70,7 +71,7 @@ const PLDDT_B = { 4: 95, 3: 80, 2: 60, 1: 40 };
 /**
  * Reste in Engine-Nummerierung: je Kette fortlaufende label_seq_id, zwischen
  * zwei Segmenten derselben Kette ein Sprung um 10 — so läuft kein Band über
- * die Lücke. Liefert die Segmente mit `seq0` (erste Nummer).
+ * die Lücke. Liefert die Segmente mit `seq0` (erste Nummer) und `num` (Nummern des PDB-Eintrags).
  */
 export function layout(protein) {
   const segs = decodeChains(protein.chains);
@@ -79,6 +80,7 @@ export function layout(protein) {
     const asym = seg.chain.id;
     seg.seq0 = lastSeq.has(asym) ? lastSeq.get(asym) + 10 : 1;
     lastSeq.set(asym, seg.seq0 + seg.ca.length - 1);
+    seg.num = numbersOf(seg, seg.chain.segments.length === 1);
   }
   return segs;
 }

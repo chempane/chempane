@@ -17,27 +17,46 @@ export function hostCan(app, capability) {
   }
 }
 
+/** Nimmt der Host Bilder im Modellkontext? `{}` ohne Modalitäten heißt: nichts ausgeschlossen, also versuchen. */
+export function hostTakesPictures(app) {
+  try {
+    const cap = app?.getHostCapabilities?.()?.updateModelContext;
+    return Boolean(cap && typeof cap === "object" && (Object.keys(cap).length === 0 || cap.image));
+  } catch {
+    return false;
+  }
+}
+
+// Antwortet der Host nicht, darf das Panel-Werkzeug nicht an seiner 45-s-Grenze scheitern
+const PICTURE_WAIT = 10000;
+
 const Ctx = createContext(null);
 
 export function ModelContextProvider({ app, delay = 300, children }) {
-  const reports = useRef(new Map()); // id → { text, summary, focus }
+  const reports = useRef(new Map()); // id → { text, summary, focus, picture?: { block, note } }
   const lastSent = useRef(null);
   const timer = useRef(null);
   const focusCounter = useRef(0);
 
   const api = useMemo(() => {
-    const send = () => {
+    // Rückgabe: hat der Host genau diesen Stand angenommen?
+    const send = async () => {
       clearTimeout(timer.current);
       timer.current = null;
-      if (!hostCan(app, "updateModelContext") || typeof app?.updateModelContext !== "function") return;
-      const text = buildModelContext([...reports.current.values()]);
-      if (!text || text === lastSent.current) return;
-      lastSent.current = text;
-      const forget = () => { if (lastSent.current === text) lastSent.current = null; };
+      if (!hostCan(app, "updateModelContext") || typeof app?.updateModelContext !== "function") return false;
+      const entries = [...reports.current.values()];
+      const picture = entries.find((e) => e.picture)?.picture || null;
+      const text = [buildModelContext(entries), picture?.note].filter(Boolean).join("\n");
+      const last = lastSent.current;
+      if (!text || (last && last.text === text && last.picture === picture)) return false;
+      const mine = { text, picture };
+      lastSent.current = mine;
       try {
-        Promise.resolve(app.updateModelContext({ content: [{ type: "text", text }] })).catch(forget);
+        await app.updateModelContext({ content: [{ type: "text", text }, ...(picture ? [picture.block] : [])] });
+        return true;
       } catch {
-        forget();
+        if (lastSent.current === mine) lastSent.current = null;
+        return false;
       }
     };
     const schedule = () => {
@@ -62,6 +81,29 @@ export function ModelContextProvider({ app, delay = 300, children }) {
       remove(id) {
         if (reports.current.delete(id)) schedule();
       },
+      // Ein Bild an die Meldung hängen (capture_view). Es gilt für genau diesen Zustand: Die nächste
+      // Meldung der View ersetzt es, `dropPicture` nimmt es zurück, sobald der Nutzer selbst dreht.
+      async attach(id, block, note) {
+        const entry = reports.current.get(id);
+        if (!entry || !hostTakesPictures(app)) return false;
+        const shown = { ...entry, picture: { block, note } };
+        reports.current.set(id, shown);
+        let late = 0;
+        const taken = await Promise.race([send(), new Promise((r) => { late = setTimeout(r, PICTURE_WAIT, false); })]);
+        clearTimeout(late);
+        if (!taken && reports.current.get(id) === shown) {
+          reports.current.set(id, entry);
+          schedule();
+        }
+        return taken;
+      },
+      dropPicture(id) {
+        const entry = reports.current.get(id);
+        if (!entry?.picture) return;
+        const { picture: _, ...rest } = entry;
+        reports.current.set(id, rest);
+        schedule();
+      },
       // Sofort senden (vor sendMessage): Satz und Auswahl müssen zusammenpassen.
       flush(id) {
         const entry = id && reports.current.get(id);
@@ -79,7 +121,8 @@ export function ModelContextProvider({ app, delay = 300, children }) {
 /**
  * Eine View meldet ihren Zustandstext. `text` = voller Text, `summary` = eine
  * Zeile für den Stapel-Überblick. Rückgabe: `flush` (vor sendMessage aufrufen)
- * ob der Host Kontext annimmt (`canContext`) und ob es Chat-Knöpfe gibt (`canAsk`, für Hinweistexte).
+ * ob der Host Kontext annimmt (`canContext`) und ob es Chat-Knöpfe gibt (`canAsk`, für Hinweistexte),
+ * dazu `attach(block, note)` → Promise<boolean> und `dropPicture()` für ein Bild der Ansicht.
  */
 export function useModelContextReport(text, summary = "") {
   const ctx = useContext(Ctx);
@@ -94,5 +137,7 @@ export function useModelContextReport(text, summary = "") {
   }, [ctx, id, text, summary]);
   useEffect(() => () => ctx?.remove(id), [ctx, id]);
   const flush = useCallback(() => ctx?.flush(id), [ctx, id]);
-  return { flush, canContext: Boolean(ctx?.canContext), canAsk: Boolean(ctx?.canAsk) };
+  const attach = useCallback(async (block, note) => Boolean(await ctx?.attach(id, block, note)), [ctx, id]);
+  const dropPicture = useCallback(() => ctx?.dropPicture(id), [ctx, id]);
+  return { flush, attach, dropPicture, canContext: Boolean(ctx?.canContext), canAsk: Boolean(ctx?.canAsk) };
 }
