@@ -316,7 +316,52 @@ def test_human_qualifier(name):
     assert remote._protein_input(name)[1] in {"EGFR", "TP53", "KRAS"}
 
 
-@pytest.mark.parametrize("name", ["MKT AYI AKQ", "AGUC-UAAG", "DNA ATGCA", "MKTAY", "aUgCuA", "Ala:Gly"])
+@pytest.mark.parametrize("name", ["MKT AYI AKQ", "AGUC-UAAG", "DNA ATGCA", "peptide MKTAY", "aUgCuA", "Ala:Gly"])
 def test_sequence_variants_stay_local(name):
     with pytest.raises(ValueError):
         remote._protein_input(name)
+
+
+@pytest.mark.parametrize("name", [
+    "DNA polymerase", "RNA polymerase II", "ATP synthase", "DNA gyrase", "NADH dehydrogenase",
+    "HIV protease", "HIV-1 protease", "PTEN", "MYC", "ACTB", "ALB", "JAK2", "CDK2", "ACE2", "HER2", "MDM2",
+    "BCL2", "PCNA", "GFP", "BSA", "HRP", "CFTR", "human PTEN", "TNF alpha", "HMG-CoA reductase",
+    "GTPase KRAS", "insulin receptor", "p53", "TP53", "COX-2", "PARP1", "mTOR", "LDL receptor", "MHC class I",
+    "AMP deaminase", "cAMP receptor protein", "BRAF", "CRP", "TIM barrel", "ALK",
+])
+def test_protein_names_accepted(name):
+    assert remote._protein_input(name)[0] == name
+
+
+@pytest.mark.parametrize("name", [
+    "MKTAYIAKQRQISFVKSHFSRQ", "ACDEFGHIKLMNPQRSTVWY", "ATGGCCATTGTAATGG", "Lys-Val-Phe-Gly-Arg",
+    "peptide:KVFGR", "BSYNRYMUTXBXSQ-UHFFFAOYSA-N", "PhCCNMe", "KVFGRCELAAAMKRHGLDN",
+    "human MKTAYIAK", "protein atggccattgta", "protein GlyAlaSer", "human CCO",
+    "CCO", "P69905", "DNA ATGCA human", "MKTAYIAK kinase", "AUG GCC UUA",
+    "Lys Val Phe", "mkt ayi akq", "Lys Gly protein", "protein MKTAYIAKASE",
+])
+def test_protein_non_names_rejected(name):
+    with pytest.raises(ValueError):
+        remote._protein_input(name)
+
+
+@pytest.mark.parametrize("name", ["PTEN", "human MYC", "ACTB human", "JAK2", "MKTAY", "ABC123"])
+def test_short_symbols_use_human_gene_search(name):
+    assert remote._protein_input(name)[1] == name.replace("human", "").strip()
+
+
+@pytest.mark.parametrize("name", ["GFP", "BSA", "HRP", "DNA polymerase", "ATP synthase"])
+def test_protein_names_keep_name_lookup(name):
+    assert remote._protein_input(name)[1] is None
+
+
+def test_unknown_gene_asks_for_name_and_species(monkeypatch):
+    from chempane import databases
+
+    monkeypatch.setattr(databases, "human_gene", lambda symbol: None)
+    with pytest.raises(ToolError, match="full protein name and species"):
+        call("PTEN")
+
+
+def test_short_peptide_disclosure():
+    assert "short peptides" in remote._privacy_fields(("generate_molecule", TOOL))["elsewhere"]

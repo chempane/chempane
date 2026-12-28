@@ -1806,10 +1806,6 @@ def _protein_memory_busy() -> bool:
     return min(available, default=0) < 80 * 1024**2
 
 
-# Kurze Buchstabenfolgen können sowohl Genkürzel als auch Sequenzen sein.
-_HUMAN_GENES = {"TP53", "EGFR", "BRCA1", "KRAS", "INS", "GAPDH"}
-
-
 def _protein_input(name):
     from chempane import protein_catalog as catalog
     from chempane.protein_structure import _THREE_TO_ONE
@@ -1820,25 +1816,39 @@ def _protein_input(name):
     name = _check_text(name, "Protein name", 120)
     if not name or re.search(r'[>:"|=]|\b(?:sequence|peptide|fasta)\b', name, re.I):
         raise ValueError(error)
-    symbol = re.sub(r"(?i)^(?:human|homo sapiens) | (?:human|homo sapiens)$", "", name)
+    symbol = re.sub(r"(?i)^(?:human|homo sapiens) +| +(?:human|homo sapiens)$", "", name)
     gene = "TP53" if symbol.casefold() == "p53" else symbol
-    if gene in _HUMAN_GENES:
-        return name, gene
-    if structure_notation(name) or parse_smiles_input(name) is not None:
-        raise ValueError(error)
     if catalog.curated_choice(name):
         return name, None
+    # INS ist auch ein gültiges SMILES. Die explizite Genlesart bleibt erhalten.
+    if gene == "INS":
+        return name, gene
+    if structure_notation(name) or parse_smiles_input(symbol) is not None:
+        raise ValueError(error)
     if re.search(r"\b[A-Z]{14}-[A-Z]{10}-[A-Z]\b", name, re.I):
         raise ValueError(error)
-    compact = re.sub(r"[ ._-]", "", name).upper()
-    if (re.fullmatch(r"[ACGTU]{4,}", compact)
-            or re.fullmatch(r"[ACDEFGHIKLMNPQRSTVWY]{8,}", compact)
-            or re.fullmatch(r"(?:" + "|".join(_THREE_TO_ONE) + r"){2,}", compact)):
+
+    # Ohne Namenswort können Leerzeichen und Bindestriche eine Kette aufteilen.
+    words = symbol.split()
+    named = any(len(word) >= 4 and re.search(r"[a-z]{2}", word) for word in words)
+    residue = r"(?:" + "|".join(_THREE_TO_ONE) + r")"
+    if re.search(rf"\b{residue}(?:[ ._-]*{residue})+\b", symbol, re.I):
         raise ValueError(error)
-    for word in name.split():
-        if (re.fullmatch(r"[A-Z]{3,}", word)
-                or re.fullmatch(r"(?:Ph|Me|Et|Bu|Pr|Cl|Br|[CHNOSPFI]|[0-9]){3,}", word)
-                or re.search(r"[A-Z]{6,}", word)):
+    for part in words if named else [*words, symbol]:
+        compact = re.sub(r"[ ._-]", "", part).upper()
+        # Auch „synthase“ und „deaminase“ bestehen nur aus Aminosäurekürzeln.
+        if (re.fullmatch(r"[ACGTU]{4,}", compact)
+                or (re.fullmatch(r"[ACDEFGHIKLMNPQRSTVWY]{8,}", compact)
+                    and not part.endswith("ase"))):
+            raise ValueError(error)
+
+    # Kurze Peptide sind von Gensymbolen nicht sicher zu unterscheiden.
+    if re.fullmatch(r"[A-Z][A-Z0-9]{1,5}", gene) and not re.fullmatch(r"[A-Z][0-9]{5}", gene):
+        return name, gene
+    for word in words:
+        if (re.fullmatch(r"(?:Ph|Me|Et|Bu|Pr|Cl|Br|[CHNOSPFI]|[0-9]){3,}", word)
+                or re.search(r"[A-Z]{6,}", word)
+                or (not named and re.fullmatch(r"[A-Z]{3,}", word))):
             raise ValueError(error)
     return name, None
 
@@ -2615,6 +2625,7 @@ def _privacy_fields(tools: tuple[str, ...]) -> dict[str, str]:
         "elsewhere": (
             ("<p>For protein or antibody requests through generate_protein_or_antibody, only UniProt receives "
              "names, gene symbols or species for lookup. UniProt may also receive any other text in this field. "
+             "Unlabelled short peptides can look like gene symbols and may be sent to UniProt. "
              "PDBe and AlphaFold DB receive accession IDs, "
              "RCSB receives PDB IDs. No protein query from this tool goes to PubChem or NCI. "
              "Up to two structures are cached in memory by ID until replacement or restart. "
