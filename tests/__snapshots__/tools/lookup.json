@@ -7,7 +7,6 @@
   "inputSchema": {
     "properties": {
       "name": {
-        "title": "Name",
         "type": "string"
       },
       "topic": {
@@ -19,28 +18,24 @@
           "biochem",
           "pathway"
         ],
-        "title": "Topic",
         "type": "string"
       }
     },
     "required": [
       "name"
     ],
-    "title": "lookupArguments",
     "type": "object"
   },
   "name": "lookup",
   "outputSchema": {
     "properties": {
       "result": {
-        "title": "Result",
         "type": "string"
       }
     },
     "required": [
       "result"
     ],
-    "title": "lookupOutput",
     "type": "object"
   },
   "title": "Look up compound facts"

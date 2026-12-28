@@ -8,18 +8,15 @@
     "properties": {
       "offset": {
         "default": 0,
-        "title": "Offset",
         "type": "integer"
       },
       "token": {
-        "title": "Token",
         "type": "string"
       }
     },
     "required": [
       "token"
     ],
-    "title": "load_panel_partArguments",
     "type": "object"
   },
   "name": "load_panel_part",

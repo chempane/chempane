@@ -10,12 +10,10 @@
     "properties": {
       "abbreviate_groups": {
         "default": false,
-        "title": "Abbreviate Groups",
         "type": "boolean"
       },
       "annotate_stereo": {
         "default": false,
-        "title": "Annotate Stereo",
         "type": "boolean"
       },
       "formats": {
@@ -30,26 +28,21 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Formats"
+        "default": null
       },
       "highlight": {
         "default": "",
-        "title": "Highlight",
         "type": "string"
       },
       "label": {
         "default": "",
-        "title": "Label",
         "type": "string"
       },
       "name_or_smiles": {
-        "title": "Name Or Smiles",
         "type": "string"
       },
       "newman_bond": {
         "default": "",
-        "title": "Newman Bond",
         "type": "string"
       },
       "newman_dihedral": {
@@ -61,29 +54,24 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Newman Dihedral"
+        "default": null
       },
       "render_style": {
         "default": "",
-        "title": "Render Style",
         "type": "string"
       },
       "stereo_variants": {
         "default": false,
-        "title": "Stereo Variants",
         "type": "boolean"
       },
       "view": {
         "default": "",
-        "title": "View",
         "type": "string"
       }
     },
     "required": [
       "name_or_smiles"
     ],
-    "title": "generate_moleculeArguments",
     "type": "object"
   },
   "name": "generate_molecule",
@@ -93,28 +81,22 @@
         "properties": {
           "charge": {
             "default": 0,
-            "title": "Charge",
             "type": "integer"
           },
           "el": {
-            "title": "El",
             "type": "string"
           },
           "hCount": {
             "default": 0,
-            "title": "Hcount",
             "type": "integer"
           },
           "idx": {
-            "title": "Idx",
             "type": "integer"
           },
           "x": {
-            "title": "X",
             "type": "number"
           },
           "y": {
-            "title": "Y",
             "type": "number"
           }
         },
@@ -134,21 +116,17 @@
             "items": {
               "type": "integer"
             },
-            "title": "Atomindices",
             "type": "array"
           },
           "color": {
             "default": "#999999",
-            "title": "Color",
             "type": "string"
           },
           "count": {
             "default": 1,
-            "title": "Count",
             "type": "integer"
           },
           "name": {
-            "title": "Name",
             "type": "string"
           }
         },
@@ -166,31 +144,25 @@
             "items": {
               "type": "integer"
             },
-            "title": "Atomindices",
             "type": "array"
           },
           "color": {
             "default": "#999999",
-            "title": "Color",
             "type": "string"
           },
           "count": {
             "default": 0,
-            "title": "Count",
             "type": "integer"
           },
           "kind": {
             "default": "label",
-            "title": "Kind",
             "type": "string"
           },
           "name": {
-            "title": "Name",
             "type": "string"
           },
           "note": {
             "default": "",
-            "title": "Note",
             "type": "string"
           }
         },
@@ -204,21 +176,17 @@
         "description": "One structure a family name (\"xylene\", \"Glucose\") can mean.",
         "properties": {
           "label": {
-            "title": "Label",
             "type": "string"
           },
           "name": {
             "default": "",
-            "title": "Name",
             "type": "string"
           },
           "smiles": {
-            "title": "Smiles",
             "type": "string"
           },
           "svg": {
             "default": "",
-            "title": "Svg",
             "type": "string"
           }
         },
@@ -240,8 +208,7 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Hba"
+            "default": null
           },
           "hbd": {
             "anyOf": [
@@ -252,8 +219,7 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Hbd"
+            "default": null
           },
           "logP": {
             "anyOf": [
@@ -264,8 +230,7 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Logp"
+            "default": null
           },
           "mw": {
             "anyOf": [
@@ -276,17 +241,14 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Mw"
+            "default": null
           },
           "passes": {
             "default": false,
-            "title": "Passes",
             "type": "boolean"
           },
           "violations": {
             "default": 0,
-            "title": "Violations",
             "type": "integer"
           }
         },
@@ -301,30 +263,24 @@
             "items": {
               "type": "integer"
             },
-            "title": "Atomindices",
             "type": "array"
           },
           "color": {
             "default": "#999999",
-            "title": "Color",
             "type": "string"
           },
           "count": {
             "default": 0,
-            "title": "Count",
             "type": "integer"
           },
           "group": {
             "default": "",
-            "title": "Group",
             "type": "string"
           },
           "kind": {
-            "title": "Kind",
             "type": "string"
           },
           "label": {
-            "title": "Label",
             "type": "string"
           }
         },
@@ -339,12 +295,10 @@
         "description": "Front or rear atom of a Newman projection.",
         "properties": {
           "locant": {
-            "title": "Locant",
             "type": "integer"
           },
           "reference": {
             "default": "",
-            "title": "Reference",
             "type": "string"
           },
           "substituents": {
@@ -352,12 +306,10 @@
             "items": {
               "$ref": "#/$defs/NewmanSubstituent"
             },
-            "title": "Substituents",
             "type": "array"
           },
           "unspecified": {
             "default": false,
-            "title": "Unspecified",
             "type": "boolean"
           }
         },
@@ -371,11 +323,9 @@
         "description": "One substituent in a Newman projection.",
         "properties": {
           "angle": {
-            "title": "Angle",
             "type": "number"
           },
           "label": {
-            "title": "Label",
             "type": "string"
           }
         },
@@ -390,7 +340,6 @@
         "description": "Newman projection along one C–C bond of the main chain.",
         "properties": {
           "bond": {
-            "title": "Bond",
             "type": "string"
           },
           "bonds": {
@@ -398,26 +347,21 @@
             "items": {
               "type": "string"
             },
-            "title": "Bonds",
             "type": "array"
           },
           "conformation": {
             "default": "",
-            "title": "Conformation",
             "type": "string"
           },
           "defaultBond": {
             "default": "",
-            "title": "Defaultbond",
             "type": "string"
           },
           "dihedral": {
-            "title": "Dihedral",
             "type": "integer"
           },
           "eclipsed": {
             "default": false,
-            "title": "Eclipsed",
             "type": "boolean"
           },
           "front": {
@@ -425,7 +369,6 @@
           },
           "note": {
             "default": "",
-            "title": "Note",
             "type": "string"
           },
           "rear": {
@@ -433,7 +376,6 @@
           },
           "staggered": {
             "default": false,
-            "title": "Staggered",
             "type": "boolean"
           }
         },
@@ -455,22 +397,18 @@
               "additionalProperties": true,
               "type": "object"
             },
-            "title": "Chains",
             "type": "array"
           },
           "citation": {
             "default": "",
-            "title": "Citation",
             "type": "string"
           },
           "colorBy": {
             "default": "ss",
-            "title": "Colorby",
             "type": "string"
           },
           "identifier": {
             "default": "",
-            "title": "Identifier",
             "type": "string"
           },
           "ligands": {
@@ -479,7 +417,6 @@
               "additionalProperties": true,
               "type": "object"
             },
-            "title": "Ligands",
             "type": "array"
           },
           "plddtMean": {
@@ -491,8 +428,7 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Plddtmean"
+            "default": null
           },
           "scheme": {
             "anyOf": [
@@ -506,27 +442,22 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Scheme"
+            "default": null
           },
           "source": {
             "default": "",
-            "title": "Source",
             "type": "string"
           },
           "ssSource": {
             "default": "deposited",
-            "title": "Sssource",
             "type": "string"
           },
           "subtitle": {
             "default": "",
-            "title": "Subtitle",
             "type": "string"
           },
           "title": {
             "default": "",
-            "title": "Title",
             "type": "string"
           }
         },
@@ -541,16 +472,13 @@
             "items": {
               "type": "integer"
             },
-            "title": "Atoms",
             "type": "array"
           },
           "kind": {
-            "title": "Kind",
             "type": "string"
           },
           "label": {
             "default": "",
-            "title": "Label",
             "type": "string"
           }
         },
@@ -567,7 +495,6 @@
         "items": {
           "$ref": "#/$defs/AtomData"
         },
-        "title": "Atoms",
         "type": "array"
       },
       "candidates": {
@@ -575,18 +502,15 @@
         "items": {
           "$ref": "#/$defs/IsomerCandidate"
         },
-        "title": "Candidates",
         "type": "array"
       },
       "cdxml_path": {
         "default": "",
-        "title": "Cdxml Path",
         "type": "string"
       },
       "descriptors": {
         "additionalProperties": true,
         "default": {},
-        "title": "Descriptors",
         "type": "object"
       },
       "files": {
@@ -594,7 +518,6 @@
           "type": "string"
         },
         "default": {},
-        "title": "Files",
         "type": "object"
       },
       "followUpMechanisms": {
@@ -602,12 +525,10 @@
         "items": {
           "type": "string"
         },
-        "title": "Followupmechanisms",
         "type": "array"
       },
       "foundAs": {
         "default": "",
-        "title": "Foundas",
         "type": "string"
       },
       "functionalGroups": {
@@ -615,7 +536,6 @@
         "items": {
           "$ref": "#/$defs/FunctionalGroup"
         },
-        "title": "Functionalgroups",
         "type": "array"
       },
       "highlight": {
@@ -634,12 +554,10 @@
         "items": {
           "$ref": "#/$defs/HybridizationGroup"
         },
-        "title": "Hybridization",
         "type": "array"
       },
       "initialView": {
         "default": "",
-        "title": "Initialview",
         "type": "string"
       },
       "lipinski": {
@@ -655,12 +573,10 @@
       },
       "message": {
         "default": "",
-        "title": "Message",
         "type": "string"
       },
       "name": {
         "default": "",
-        "title": "Name",
         "type": "string"
       },
       "newman": {
@@ -676,7 +592,6 @@
       },
       "projectionNote": {
         "default": "",
-        "title": "Projectionnote",
         "type": "string"
       },
       "properties": {
@@ -684,7 +599,6 @@
           "type": "string"
         },
         "default": {},
-        "title": "Properties",
         "type": "object"
       },
       "protein": {
@@ -700,7 +614,6 @@
       },
       "stereoNote": {
         "default": "",
-        "title": "Stereonote",
         "type": "string"
       },
       "stereoWarnings": {
@@ -708,22 +621,18 @@
         "items": {
           "$ref": "#/$defs/StereoWarning"
         },
-        "title": "Stereowarnings",
         "type": "array"
       },
       "subtitle": {
         "default": "",
-        "title": "Subtitle",
         "type": "string"
       },
       "svg": {
         "default": "",
-        "title": "Svg",
         "type": "string"
       },
       "type": {
         "default": "molecule",
-        "title": "Type",
         "type": "string"
       },
       "viewAtoms": {
@@ -731,18 +640,15 @@
         "items": {
           "$ref": "#/$defs/AtomData"
         },
-        "title": "Viewatoms",
         "type": "array"
       },
       "viewRequest": {
         "additionalProperties": true,
         "default": {},
-        "title": "Viewrequest",
         "type": "object"
       },
       "viewSvg": {
         "default": "",
-        "title": "Viewsvg",
         "type": "string"
       },
       "views": {
@@ -750,7 +656,6 @@
         "items": {
           "type": "string"
         },
-        "title": "Views",
         "type": "array"
       }
     },

@@ -9,11 +9,9 @@
   "inputSchema": {
     "properties": {
       "filename": {
-        "title": "Filename",
         "type": "string"
       },
       "png_base64": {
-        "title": "Png Base64",
         "type": "string"
       }
     },
@@ -21,21 +19,18 @@
       "png_base64",
       "filename"
     ],
-    "title": "save_pngArguments",
     "type": "object"
   },
   "name": "save_png",
   "outputSchema": {
     "properties": {
       "result": {
-        "title": "Result",
         "type": "string"
       }
     },
     "required": [
       "result"
     ],
-    "title": "save_pngOutput",
     "type": "object"
   },
   "title": "Save panel image"

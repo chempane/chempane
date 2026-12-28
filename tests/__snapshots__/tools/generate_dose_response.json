@@ -17,8 +17,7 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Antagonist Concentration"
+        "default": null
       },
       "antagonist_kb": {
         "anyOf": [
@@ -29,38 +28,31 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Antagonist Kb"
+        "default": null
       },
       "drug": {
         "default": "",
-        "title": "Drug",
         "type": "string"
       },
       "ec50": {
-        "title": "Ec50",
         "type": "number"
       },
       "emax": {
         "default": 100.0,
-        "title": "Emax",
         "type": "number"
       },
       "hill": {
         "default": 1.0,
-        "title": "Hill",
         "type": "number"
       },
       "unit": {
         "default": "nM",
-        "title": "Unit",
         "type": "string"
       }
     },
     "required": [
       "ec50"
     ],
-    "title": "generate_dose_responseArguments",
     "type": "object"
   },
   "name": "generate_dose_response",
@@ -72,11 +64,9 @@
           "type": "string"
         },
         "default": {},
-        "title": "Files",
         "type": "object"
       },
       "name": {
-        "title": "Name",
         "type": "string"
       },
       "notes": {
@@ -84,22 +74,18 @@
         "items": {
           "type": "string"
         },
-        "title": "Notes",
         "type": "array"
       },
       "subtitle": {
         "default": "",
-        "title": "Subtitle",
         "type": "string"
       },
       "svg": {
         "default": "",
-        "title": "Svg",
         "type": "string"
       },
       "type": {
         "default": "plot",
-        "title": "Type",
         "type": "string"
       }
     },

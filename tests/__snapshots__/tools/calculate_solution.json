@@ -18,42 +18,34 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Coefficients"
+        "default": null
       },
       "concentration": {
         "default": 0.0,
-        "title": "Concentration",
         "type": "number"
       },
       "final_concentration": {
         "default": 0.0,
-        "title": "Final Concentration",
         "type": "number"
       },
       "final_volume_ml": {
         "default": 0.0,
-        "title": "Final Volume Ml",
         "type": "number"
       },
       "high": {
         "default": 0.0,
-        "title": "High",
         "type": "number"
       },
       "low": {
         "default": 0.0,
-        "title": "Low",
         "type": "number"
       },
       "mass_g": {
         "default": 0.0,
-        "title": "Mass G",
         "type": "number"
       },
       "molar_mass_g": {
         "default": 0.0,
-        "title": "Molar Mass G",
         "type": "number"
       },
       "reactant_masses_g": {
@@ -68,8 +60,7 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Reactant Masses G"
+        "default": null
       },
       "reactants": {
         "anyOf": [
@@ -83,27 +74,22 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Reactants"
+        "default": null
       },
       "stock_concentration": {
         "default": 0.0,
-        "title": "Stock Concentration",
         "type": "number"
       },
       "stock_volume_ml": {
         "default": 0.0,
-        "title": "Stock Volume Ml",
         "type": "number"
       },
       "substance": {
         "default": "",
-        "title": "Substance",
         "type": "string"
       },
       "target": {
         "default": 0.0,
-        "title": "Target",
         "type": "number"
       },
       "topic": {
@@ -115,38 +101,32 @@
           "molar_mass",
           "yield"
         ],
-        "title": "Topic",
         "type": "string"
       },
       "total": {
         "default": 0.0,
-        "title": "Total",
         "type": "number"
       },
       "volume_ml": {
         "default": 0.0,
-        "title": "Volume Ml",
         "type": "number"
       }
     },
     "required": [
       "topic"
     ],
-    "title": "calculate_solutionArguments",
     "type": "object"
   },
   "name": "calculate_solution",
   "outputSchema": {
     "properties": {
       "result": {
-        "title": "Result",
         "type": "string"
       }
     },
     "required": [
       "result"
     ],
-    "title": "calculate_solutionOutput",
     "type": "object"
   },
   "title": "Calculate a solution"

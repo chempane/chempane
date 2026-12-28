@@ -17,43 +17,35 @@
       "properties": {
         "abbreviate_groups": {
           "default": false,
-          "title": "Abbreviate Groups",
           "type": "boolean"
         },
         "annotate_stereo": {
           "default": false,
-          "title": "Annotate Stereo",
           "type": "boolean"
         },
         "label": {
           "default": "",
-          "title": "Label",
           "type": "string"
         },
         "name_or_smiles": {
-          "title": "Name Or Smiles",
           "type": "string"
         },
         "render_style": {
           "default": "",
-          "title": "Render Style",
           "type": "string"
         },
         "stereo_variants": {
           "default": false,
-          "title": "Stereo Variants",
           "type": "boolean"
         },
         "view": {
           "default": "",
-          "title": "View",
           "type": "string"
         }
       },
       "required": [
         "name_or_smiles"
       ],
-      "title": "remote_generate_moleculeArguments",
       "type": "object"
     },
     "name": "generate_molecule",
@@ -63,28 +55,22 @@
           "properties": {
             "charge": {
               "default": 0,
-              "title": "Charge",
               "type": "integer"
             },
             "el": {
-              "title": "El",
               "type": "string"
             },
             "hCount": {
               "default": 0,
-              "title": "Hcount",
               "type": "integer"
             },
             "idx": {
-              "title": "Idx",
               "type": "integer"
             },
             "x": {
-              "title": "X",
               "type": "number"
             },
             "y": {
-              "title": "Y",
               "type": "number"
             }
           },
@@ -104,21 +90,17 @@
               "items": {
                 "type": "integer"
               },
-              "title": "Atomindices",
               "type": "array"
             },
             "color": {
               "default": "#999999",
-              "title": "Color",
               "type": "string"
             },
             "count": {
               "default": 1,
-              "title": "Count",
               "type": "integer"
             },
             "name": {
-              "title": "Name",
               "type": "string"
             }
           },
@@ -132,21 +114,17 @@
           "description": "One structure a family name (\"xylene\", \"Glucose\") can mean.",
           "properties": {
             "label": {
-              "title": "Label",
               "type": "string"
             },
             "name": {
               "default": "",
-              "title": "Name",
               "type": "string"
             },
             "smiles": {
-              "title": "Smiles",
               "type": "string"
             },
             "svg": {
               "default": "",
-              "title": "Svg",
               "type": "string"
             }
           },
@@ -168,8 +146,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Hba"
+              "default": null
             },
             "hbd": {
               "anyOf": [
@@ -180,8 +157,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Hbd"
+              "default": null
             },
             "logP": {
               "anyOf": [
@@ -192,8 +168,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Logp"
+              "default": null
             },
             "mw": {
               "anyOf": [
@@ -204,17 +179,14 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Mw"
+              "default": null
             },
             "passes": {
               "default": false,
-              "title": "Passes",
               "type": "boolean"
             },
             "violations": {
               "default": 0,
-              "title": "Violations",
               "type": "integer"
             }
           },
@@ -230,22 +202,18 @@
                 "additionalProperties": true,
                 "type": "object"
               },
-              "title": "Chains",
               "type": "array"
             },
             "citation": {
               "default": "",
-              "title": "Citation",
               "type": "string"
             },
             "colorBy": {
               "default": "ss",
-              "title": "Colorby",
               "type": "string"
             },
             "identifier": {
               "default": "",
-              "title": "Identifier",
               "type": "string"
             },
             "ligands": {
@@ -254,7 +222,6 @@
                 "additionalProperties": true,
                 "type": "object"
               },
-              "title": "Ligands",
               "type": "array"
             },
             "plddtMean": {
@@ -266,8 +233,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Plddtmean"
+              "default": null
             },
             "scheme": {
               "anyOf": [
@@ -281,27 +247,22 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Scheme"
+              "default": null
             },
             "source": {
               "default": "",
-              "title": "Source",
               "type": "string"
             },
             "ssSource": {
               "default": "deposited",
-              "title": "Sssource",
               "type": "string"
             },
             "subtitle": {
               "default": "",
-              "title": "Subtitle",
               "type": "string"
             },
             "title": {
               "default": "",
-              "title": "Title",
               "type": "string"
             }
           },
@@ -316,16 +277,13 @@
               "items": {
                 "type": "integer"
               },
-              "title": "Atoms",
               "type": "array"
             },
             "kind": {
-              "title": "Kind",
               "type": "string"
             },
             "label": {
               "default": "",
-              "title": "Label",
               "type": "string"
             }
           },
@@ -343,7 +301,6 @@
           "items": {
             "$ref": "#/$defs/AtomData"
           },
-          "title": "Atoms",
           "type": "array"
         },
         "candidates": {
@@ -351,12 +308,10 @@
           "items": {
             "$ref": "#/$defs/IsomerCandidate"
           },
-          "title": "Candidates",
           "type": "array"
         },
         "cdxml_path": {
           "default": "",
-          "title": "Cdxml Path",
           "type": "string"
         },
         "files": {
@@ -364,12 +319,10 @@
             "type": "string"
           },
           "default": {},
-          "title": "Files",
           "type": "object"
         },
         "foundAs": {
           "default": "",
-          "title": "Foundas",
           "type": "string"
         },
         "functionalGroups": {
@@ -377,12 +330,10 @@
           "items": {
             "$ref": "#/$defs/FunctionalGroup"
           },
-          "title": "Functionalgroups",
           "type": "array"
         },
         "initialView": {
           "default": "",
-          "title": "Initialview",
           "type": "string"
         },
         "lipinski": {
@@ -398,17 +349,14 @@
         },
         "message": {
           "default": "",
-          "title": "Message",
           "type": "string"
         },
         "name": {
           "default": "",
-          "title": "Name",
           "type": "string"
         },
         "projectionNote": {
           "default": "",
-          "title": "Projectionnote",
           "type": "string"
         },
         "properties": {
@@ -416,7 +364,6 @@
             "type": "string"
           },
           "default": {},
-          "title": "Properties",
           "type": "object"
         },
         "protein": {
@@ -432,7 +379,6 @@
         },
         "remote": {
           "default": true,
-          "title": "Remote",
           "type": "boolean"
         },
         "remoteTools": {
@@ -440,12 +386,10 @@
           "items": {
             "type": "string"
           },
-          "title": "Remotetools",
           "type": "array"
         },
         "stereoNote": {
           "default": "",
-          "title": "Stereonote",
           "type": "string"
         },
         "stereoWarnings": {
@@ -453,22 +397,18 @@
           "items": {
             "$ref": "#/$defs/StereoWarning"
           },
-          "title": "Stereowarnings",
           "type": "array"
         },
         "subtitle": {
           "default": "",
-          "title": "Subtitle",
           "type": "string"
         },
         "svg": {
           "default": "",
-          "title": "Svg",
           "type": "string"
         },
         "type": {
           "default": "molecule",
-          "title": "Type",
           "type": "string"
         },
         "viewAtoms": {
@@ -476,18 +416,15 @@
           "items": {
             "$ref": "#/$defs/AtomData"
           },
-          "title": "Viewatoms",
           "type": "array"
         },
         "viewRequest": {
           "additionalProperties": true,
           "default": {},
-          "title": "Viewrequest",
           "type": "object"
         },
         "viewSvg": {
           "default": "",
-          "title": "Viewsvg",
           "type": "string"
         },
         "views": {
@@ -495,7 +432,6 @@
           "items": {
             "type": "string"
           },
-          "title": "Views",
           "type": "array"
         }
       },
@@ -522,7 +458,6 @@
       "properties": {
         "abbreviate_groups": {
           "default": false,
-          "title": "Abbreviate Groups",
           "type": "boolean"
         },
         "arrow": {
@@ -532,7 +467,6 @@
             "equilibrium",
             "retro"
           ],
-          "title": "Arrow",
           "type": "string"
         },
         "coefficients": {
@@ -547,41 +481,34 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Coefficients"
+          "default": null
         },
         "conditions": {
           "default": "",
-          "title": "Conditions",
           "type": "string"
         },
         "conditions_below": {
           "default": "",
-          "title": "Conditions Below",
           "type": "string"
         },
         "name": {
           "default": "",
-          "title": "Name",
           "type": "string"
         },
         "products": {
           "items": {
             "type": "string"
           },
-          "title": "Products",
           "type": "array"
         },
         "reactants": {
           "items": {
             "type": "string"
           },
-          "title": "Reactants",
           "type": "array"
         },
         "render_style": {
           "default": "",
-          "title": "Render Style",
           "type": "string"
         }
       },
@@ -589,7 +516,6 @@
         "reactants",
         "products"
       ],
-      "title": "remote_generate_reactionArguments",
       "type": "object"
     },
     "name": "generate_reaction",
@@ -599,17 +525,14 @@
           "properties": {
             "coefficient": {
               "default": 1,
-              "title": "Coefficient",
               "type": "integer"
             },
             "name": {
               "default": "",
-              "title": "Name",
               "type": "string"
             },
             "svg": {
               "default": "",
-              "title": "Svg",
               "type": "string"
             }
           },
@@ -628,21 +551,17 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Atomeconomy"
+              "default": null
             },
             "atomEconomyNote": {
               "default": "",
-              "title": "Atomeconomynote",
               "type": "string"
             },
             "balanced": {
-              "title": "Balanced",
               "type": "boolean"
             },
             "chargeDifference": {
               "default": 0,
-              "title": "Chargedifference",
               "type": "integer"
             },
             "difference": {
@@ -650,7 +569,6 @@
                 "type": "integer"
               },
               "default": {},
-              "title": "Difference",
               "type": "object"
             },
             "formulas": {
@@ -658,12 +576,10 @@
               "items": {
                 "type": "string"
               },
-              "title": "Formulas",
               "type": "array"
             },
             "note": {
               "default": "",
-              "title": "Note",
               "type": "string"
             },
             "suggestedCoefficients": {
@@ -678,17 +594,14 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Suggestedcoefficients"
+              "default": null
             },
             "suggestedEquation": {
               "default": "",
-              "title": "Suggestedequation",
               "type": "string"
             },
             "summary": {
               "default": "",
-              "title": "Summary",
               "type": "string"
             }
           },
@@ -703,7 +616,6 @@
       "properties": {
         "arrow": {
           "default": "forward",
-          "title": "Arrow",
           "type": "string"
         },
         "balance": {
@@ -719,7 +631,6 @@
         },
         "cdxml_path": {
           "default": "",
-          "title": "Cdxml Path",
           "type": "string"
         },
         "coefficients": {
@@ -727,17 +638,14 @@
           "items": {
             "type": "integer"
           },
-          "title": "Coefficients",
           "type": "array"
         },
         "conditions": {
           "default": "",
-          "title": "Conditions",
           "type": "string"
         },
         "conditions_below": {
           "default": "",
-          "title": "Conditions Below",
           "type": "string"
         },
         "files": {
@@ -745,12 +653,10 @@
             "type": "string"
           },
           "default": {},
-          "title": "Files",
           "type": "object"
         },
         "name": {
           "default": "",
-          "title": "Name",
           "type": "string"
         },
         "products": {
@@ -758,7 +664,6 @@
           "items": {
             "$ref": "#/$defs/MolEntry"
           },
-          "title": "Products",
           "type": "array"
         },
         "reactants": {
@@ -766,12 +671,10 @@
           "items": {
             "$ref": "#/$defs/MolEntry"
           },
-          "title": "Reactants",
           "type": "array"
         },
         "remote": {
           "default": true,
-          "title": "Remote",
           "type": "boolean"
         },
         "remoteTools": {
@@ -779,18 +682,15 @@
           "items": {
             "type": "string"
           },
-          "title": "Remotetools",
           "type": "array"
         },
         "request": {
           "additionalProperties": true,
           "default": {},
-          "title": "Request",
           "type": "object"
         },
         "type": {
           "default": "reaction",
-          "title": "Type",
           "type": "string"
         }
       },
@@ -827,8 +727,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Catalyzed Energies"
+          "default": null
         },
         "energies": {
           "anyOf": [
@@ -842,8 +741,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Energies"
+          "default": null
         },
         "labels": {
           "anyOf": [
@@ -857,8 +755,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Labels"
+          "default": null
         },
         "quantity": {
           "default": "E",
@@ -867,7 +764,6 @@
             "H",
             "G"
           ],
-          "title": "Quantity",
           "type": "string"
         },
         "template": {
@@ -886,21 +782,17 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Template"
+          "default": null
         },
         "title": {
           "default": "",
-          "title": "Title",
           "type": "string"
         },
         "unit": {
           "default": "kJ/mol",
-          "title": "Unit",
           "type": "string"
         }
       },
-      "title": "remote_generate_energy_profileArguments",
       "type": "object"
     },
     "name": "generate_energy_profile",
@@ -912,11 +804,9 @@
             "type": "string"
           },
           "default": {},
-          "title": "Files",
           "type": "object"
         },
         "name": {
-          "title": "Name",
           "type": "string"
         },
         "notes": {
@@ -924,12 +814,10 @@
           "items": {
             "type": "string"
           },
-          "title": "Notes",
           "type": "array"
         },
         "remote": {
           "default": true,
-          "title": "Remote",
           "type": "boolean"
         },
         "remoteTools": {
@@ -937,22 +825,18 @@
           "items": {
             "type": "string"
           },
-          "title": "Remotetools",
           "type": "array"
         },
         "subtitle": {
           "default": "",
-          "title": "Subtitle",
           "type": "string"
         },
         "svg": {
           "default": "",
-          "title": "Svg",
           "type": "string"
         },
         "type": {
           "default": "plot",
-          "title": "Type",
           "type": "string"
         }
       },
@@ -981,11 +865,9 @@
     "inputSchema": {
       "properties": {
         "c_acid": {
-          "title": "C Acid",
           "type": "number"
         },
         "c_titrant": {
-          "title": "C Titrant",
           "type": "number"
         },
         "indicator": {
@@ -998,22 +880,18 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Indicator"
+          "default": null
         },
         "pka_values": {
           "items": {
             "type": "number"
           },
-          "title": "Pka Values",
           "type": "array"
         },
         "substance": {
-          "title": "Substance",
           "type": "string"
         },
         "v_acid_ml": {
-          "title": "V Acid Ml",
           "type": "number"
         }
       },
@@ -1024,7 +902,6 @@
         "v_acid_ml",
         "c_titrant"
       ],
-      "title": "remote_generate_titration_curveArguments",
       "type": "object"
     },
     "name": "generate_titration_curve",
@@ -1036,11 +913,9 @@
             "type": "string"
           },
           "default": {},
-          "title": "Files",
           "type": "object"
         },
         "name": {
-          "title": "Name",
           "type": "string"
         },
         "notes": {
@@ -1048,12 +923,10 @@
           "items": {
             "type": "string"
           },
-          "title": "Notes",
           "type": "array"
         },
         "remote": {
           "default": true,
-          "title": "Remote",
           "type": "boolean"
         },
         "remoteTools": {
@@ -1061,22 +934,18 @@
           "items": {
             "type": "string"
           },
-          "title": "Remotetools",
           "type": "array"
         },
         "subtitle": {
           "default": "",
-          "title": "Subtitle",
           "type": "string"
         },
         "svg": {
           "default": "",
-          "title": "Svg",
           "type": "string"
         },
         "type": {
           "default": "plot",
-          "title": "Type",
           "type": "string"
         }
       },
@@ -1116,18 +985,15 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Labels"
+          "default": null
         },
         "pka_values": {
           "items": {
             "type": "number"
           },
-          "title": "Pka Values",
           "type": "array"
         },
         "substance": {
-          "title": "Substance",
           "type": "string"
         }
       },
@@ -1135,7 +1001,6 @@
         "substance",
         "pka_values"
       ],
-      "title": "remote_generate_species_distributionArguments",
       "type": "object"
     },
     "name": "generate_species_distribution",
@@ -1147,11 +1012,9 @@
             "type": "string"
           },
           "default": {},
-          "title": "Files",
           "type": "object"
         },
         "name": {
-          "title": "Name",
           "type": "string"
         },
         "notes": {
@@ -1159,12 +1022,10 @@
           "items": {
             "type": "string"
           },
-          "title": "Notes",
           "type": "array"
         },
         "remote": {
           "default": true,
-          "title": "Remote",
           "type": "boolean"
         },
         "remoteTools": {
@@ -1172,22 +1033,18 @@
           "items": {
             "type": "string"
           },
-          "title": "Remotetools",
           "type": "array"
         },
         "subtitle": {
           "default": "",
-          "title": "Subtitle",
           "type": "string"
         },
         "svg": {
           "default": "",
-          "title": "Svg",
           "type": "string"
         },
         "type": {
           "default": "plot",
-          "title": "Type",
           "type": "string"
         }
       },
@@ -1213,7 +1070,6 @@
       "properties": {
         "structure": {
           "default": "",
-          "title": "Structure",
           "type": "string"
         },
         "topic": {
@@ -1222,33 +1078,28 @@
             "assign_wavenumber",
             "nmr_signals"
           ],
-          "title": "Topic",
           "type": "string"
         },
         "wavenumber": {
           "default": 0.0,
-          "title": "Wavenumber",
           "type": "number"
         }
       },
       "required": [
         "topic"
       ],
-      "title": "remote_predict_spectrumArguments",
       "type": "object"
     },
     "name": "predict_spectrum",
     "outputSchema": {
       "properties": {
         "result": {
-          "title": "Result",
           "type": "string"
         }
       },
       "required": [
         "result"
       ],
-      "title": "remote_predict_spectrumOutput",
       "type": "object"
     },
     "title": "Predict IR bands and NMR signals"
@@ -1267,27 +1118,22 @@
       "properties": {
         "acid_concentration": {
           "default": 0.0,
-          "title": "Acid Concentration",
           "type": "number"
         },
         "acid_molar_mass": {
           "default": 0.0,
-          "title": "Acid Molar Mass",
           "type": "number"
         },
         "base_concentration": {
           "default": 0.0,
-          "title": "Base Concentration",
           "type": "number"
         },
         "base_molar_mass": {
           "default": 0.0,
-          "title": "Base Molar Mass",
           "type": "number"
         },
         "concentration": {
           "default": 0.0,
-          "title": "Concentration",
           "type": "number"
         },
         "drug_type": {
@@ -1296,7 +1142,6 @@
             "acid",
             "base"
           ],
-          "title": "Drug Type",
           "type": "string"
         },
         "pka": {
@@ -1308,8 +1153,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Pka"
+          "default": null
         },
         "pka_values": {
           "anyOf": [
@@ -1323,8 +1167,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Pka Values"
+          "default": null
         },
         "pkb": {
           "anyOf": [
@@ -1335,8 +1178,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Pkb"
+          "default": null
         },
         "target_ph": {
           "anyOf": [
@@ -1347,8 +1189,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Target Ph"
+          "default": null
         },
         "topic": {
           "enum": [
@@ -1360,38 +1201,32 @@
             "buffer_recipe",
             "ionisation"
           ],
-          "title": "Topic",
           "type": "string"
         },
         "total_concentration": {
           "default": 0.0,
-          "title": "Total Concentration",
           "type": "number"
         },
         "volume_ml": {
           "default": 0.0,
-          "title": "Volume Ml",
           "type": "number"
         }
       },
       "required": [
         "topic"
       ],
-      "title": "remote_calculate_phArguments",
       "type": "object"
     },
     "name": "calculate_ph",
     "outputSchema": {
       "properties": {
         "result": {
-          "title": "Result",
           "type": "string"
         }
       },
       "required": [
         "result"
       ],
-      "title": "remote_calculate_phOutput",
       "type": "object"
     },
     "title": "Calculate a pH"
@@ -1416,16 +1251,13 @@
           "properties": {
             "intensity": {
               "default": 1.0,
-              "title": "Intensity",
               "type": "number"
             },
             "label": {
               "default": "",
-              "title": "Label",
               "type": "string"
             },
             "position": {
-              "title": "Position",
               "type": "number"
             },
             "width": {
@@ -1437,8 +1269,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Width"
+              "default": null
             }
           },
           "required": [
@@ -1453,16 +1284,13 @@
           "items": {
             "$ref": "#/$defs/SpectrumPeak"
           },
-          "title": "Peaks",
           "type": "array"
         },
         "spectrum_type": {
-          "title": "Spectrum Type",
           "type": "string"
         },
         "title": {
           "default": "",
-          "title": "Title",
           "type": "string"
         }
       },
@@ -1470,7 +1298,6 @@
         "spectrum_type",
         "peaks"
       ],
-      "title": "remote_generate_spectrumArguments",
       "type": "object"
     },
     "name": "generate_spectrum",
@@ -1482,17 +1309,14 @@
             "type": "string"
           },
           "default": {},
-          "title": "Files",
           "type": "object"
         },
         "name": {
           "default": "",
-          "title": "Name",
           "type": "string"
         },
         "remote": {
           "default": true,
-          "title": "Remote",
           "type": "boolean"
         },
         "remoteTools": {
@@ -1500,21 +1324,17 @@
           "items": {
             "type": "string"
           },
-          "title": "Remotetools",
           "type": "array"
         },
         "spectrum_type": {
-          "title": "Spectrum Type",
           "type": "string"
         },
         "svg": {
           "default": "",
-          "title": "Svg",
           "type": "string"
         },
         "type": {
           "default": "spectrum",
-          "title": "Type",
           "type": "string"
         }
       },
@@ -1546,7 +1366,6 @@
           "description": "One application point on the plate, e.g. \"Edukt\" or \"Co-Spot\".",
           "properties": {
             "name": {
-              "title": "Name",
               "type": "string"
             },
             "spots": {
@@ -1554,7 +1373,6 @@
               "items": {
                 "$ref": "#/$defs/TlcSpot"
               },
-              "title": "Spots",
               "type": "array"
             }
           },
@@ -1569,16 +1387,13 @@
           "properties": {
             "intensity": {
               "default": 1.0,
-              "title": "Intensity",
               "type": "number"
             },
             "label": {
               "default": "",
-              "title": "Label",
               "type": "string"
             },
             "rf": {
-              "title": "Rf",
               "type": "number"
             }
           },
@@ -1592,31 +1407,26 @@
       "properties": {
         "detection": {
           "default": "",
-          "title": "Detection",
           "type": "string"
         },
         "lanes": {
           "items": {
             "$ref": "#/$defs/TlcLane"
           },
-          "title": "Lanes",
           "type": "array"
         },
         "solvent": {
           "default": "",
-          "title": "Solvent",
           "type": "string"
         },
         "title": {
           "default": "",
-          "title": "Title",
           "type": "string"
         }
       },
       "required": [
         "lanes"
       ],
-      "title": "remote_generate_tlcArguments",
       "type": "object"
     },
     "name": "generate_tlc",
@@ -1626,7 +1436,6 @@
           "description": "One application point on the plate, e.g. \"Edukt\" or \"Co-Spot\".",
           "properties": {
             "name": {
-              "title": "Name",
               "type": "string"
             },
             "spots": {
@@ -1634,7 +1443,6 @@
               "items": {
                 "$ref": "#/$defs/TlcSpot"
               },
-              "title": "Spots",
               "type": "array"
             }
           },
@@ -1649,16 +1457,13 @@
           "properties": {
             "intensity": {
               "default": 1.0,
-              "title": "Intensity",
               "type": "number"
             },
             "label": {
               "default": "",
-              "title": "Label",
               "type": "string"
             },
             "rf": {
-              "title": "Rf",
               "type": "number"
             }
           },
@@ -1673,7 +1478,6 @@
       "properties": {
         "detection": {
           "default": "",
-          "title": "Detection",
           "type": "string"
         },
         "files": {
@@ -1681,7 +1485,6 @@
             "type": "string"
           },
           "default": {},
-          "title": "Files",
           "type": "object"
         },
         "lanes": {
@@ -1689,17 +1492,14 @@
           "items": {
             "$ref": "#/$defs/TlcLane"
           },
-          "title": "Lanes",
           "type": "array"
         },
         "name": {
           "default": "",
-          "title": "Name",
           "type": "string"
         },
         "remote": {
           "default": true,
-          "title": "Remote",
           "type": "boolean"
         },
         "remoteTools": {
@@ -1707,22 +1507,18 @@
           "items": {
             "type": "string"
           },
-          "title": "Remotetools",
           "type": "array"
         },
         "solvent": {
           "default": "",
-          "title": "Solvent",
           "type": "string"
         },
         "svg": {
           "default": "",
-          "title": "Svg",
           "type": "string"
         },
         "type": {
           "default": "tlc",
-          "title": "Type",
           "type": "string"
         }
       },
@@ -1757,7 +1553,6 @@
                 "type": "number"
               },
               "maxItems": 10,
-              "title": "Dilution Factors",
               "type": "array"
             },
             "is_concentration": {
@@ -1770,8 +1565,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Is Concentration"
+              "default": null
             },
             "is_readings": {
               "anyOf": [
@@ -1787,8 +1581,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Is Readings"
+              "default": null
             },
             "readings": {
               "items": {
@@ -1796,7 +1589,6 @@
               },
               "maxItems": 20,
               "minItems": 1,
-              "title": "Readings",
               "type": "array"
             },
             "reference": {
@@ -1809,8 +1601,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Reference"
+              "default": null
             },
             "sample_mg": {
               "anyOf": [
@@ -1822,8 +1613,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Sample Mg"
+              "default": null
             },
             "spike_added": {
               "anyOf": [
@@ -1835,8 +1625,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Spike Added"
+              "default": null
             },
             "stock_ml": {
               "anyOf": [
@@ -1848,8 +1637,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Stock Ml"
+              "default": null
             },
             "tablets": {
               "anyOf": [
@@ -1862,8 +1650,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Tablets"
+              "default": null
             },
             "unspiked": {
               "anyOf": [
@@ -1875,8 +1662,7 @@
                   "type": "null"
                 }
               ],
-              "default": null,
-              "title": "Unspiked"
+              "default": null
             }
           },
           "required": [
@@ -1906,7 +1692,6 @@
               },
               "maxItems": 20,
               "minItems": 1,
-              "title": "Samples",
               "type": "array"
             },
             "unit": {
@@ -1917,7 +1702,6 @@
                 "mg/mL",
                 "g/L"
               ],
-              "title": "Unit",
               "type": "string"
             }
           },
@@ -1934,7 +1718,6 @@
           "properties": {
             "blank": {
               "default": 0,
-              "title": "Blank",
               "type": "number"
             },
             "concentrations": {
@@ -1942,14 +1725,12 @@
                 "exclusiveMinimum": 0,
                 "type": "number"
               },
-              "title": "Concentrations",
               "type": "array"
             },
             "signals": {
               "items": {
                 "type": "number"
               },
-              "title": "Signals",
               "type": "array"
             }
           },
@@ -1966,13 +1747,11 @@
           "properties": {
             "aliquot_ml": {
               "exclusiveMinimum": 0,
-              "title": "Aliquot Ml",
               "type": "number"
             },
             "dilution_factor": {
               "default": 1,
               "minimum": 1,
-              "title": "Dilution Factor",
               "type": "number"
             },
             "final_ml": {
@@ -1986,8 +1765,7 @@
                   },
                   "type": "array"
                 }
-              ],
-              "title": "Final Ml"
+              ]
             },
             "unit": {
               "enum": [
@@ -2000,7 +1778,6 @@
                 "mmol/L",
                 "µmol/L"
               ],
-              "title": "Unit",
               "type": "string"
             }
           },
@@ -2027,26 +1804,22 @@
         },
         "blank_signal": {
           "default": 0,
-          "title": "Blank Signal",
           "type": "number"
         },
         "concentrations": {
           "items": {
             "type": "number"
           },
-          "title": "Concentrations",
           "type": "array"
         },
         "diagnostics": {
           "default": false,
-          "title": "Diagnostics",
           "type": "boolean"
         },
         "signals": {
           "items": {
             "type": "number"
           },
-          "title": "Signals",
           "type": "array"
         },
         "standard_addition": {
@@ -2062,12 +1835,10 @@
         },
         "substance": {
           "default": "",
-          "title": "Substance",
           "type": "string"
         },
         "through_origin": {
           "default": false,
-          "title": "Through Origin",
           "type": "boolean"
         },
         "unknown_signals": {
@@ -2082,17 +1853,14 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Unknown Signals"
+          "default": null
         },
         "x_label": {
           "default": "Concentration",
-          "title": "X Label",
           "type": "string"
         },
         "y_label": {
           "default": "Signal",
-          "title": "Y Label",
           "type": "string"
         }
       },
@@ -2100,7 +1868,6 @@
         "concentrations",
         "signals"
       ],
-      "title": "remote_generate_calibration_curveArguments",
       "type": "object"
     },
     "name": "generate_calibration_curve",
@@ -2112,11 +1879,9 @@
             "type": "string"
           },
           "default": {},
-          "title": "Files",
           "type": "object"
         },
         "name": {
-          "title": "Name",
           "type": "string"
         },
         "notes": {
@@ -2124,12 +1889,10 @@
           "items": {
             "type": "string"
           },
-          "title": "Notes",
           "type": "array"
         },
         "remote": {
           "default": true,
-          "title": "Remote",
           "type": "boolean"
         },
         "remoteTools": {
@@ -2137,22 +1900,18 @@
           "items": {
             "type": "string"
           },
-          "title": "Remotetools",
           "type": "array"
         },
         "subtitle": {
           "default": "",
-          "title": "Subtitle",
           "type": "string"
         },
         "svg": {
           "default": "",
-          "title": "Svg",
           "type": "string"
         },
         "type": {
           "default": "plot",
-          "title": "Type",
           "type": "string"
         }
       },
@@ -2182,7 +1941,6 @@
       "properties": {
         "bioavailability": {
           "default": 1.0,
-          "title": "Bioavailability",
           "type": "number"
         },
         "clearance_l_per_h": {
@@ -2194,16 +1952,13 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Clearance L Per H"
+          "default": null
         },
         "dose_mg": {
-          "title": "Dose Mg",
           "type": "number"
         },
         "drug": {
           "default": "",
-          "title": "Drug",
           "type": "string"
         },
         "half_life_h": {
@@ -2215,8 +1970,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Half Life H"
+          "default": null
         },
         "ka_per_h": {
           "anyOf": [
@@ -2227,8 +1981,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Ka Per H"
+          "default": null
         },
         "ke_per_h": {
           "anyOf": [
@@ -2239,8 +1992,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Ke Per H"
+          "default": null
         },
         "mec_mg_per_l": {
           "anyOf": [
@@ -2251,8 +2003,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Mec Mg Per L"
+          "default": null
         },
         "mtc_mg_per_l": {
           "anyOf": [
@@ -2263,8 +2014,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Mtc Mg Per L"
+          "default": null
         },
         "tau_h": {
           "anyOf": [
@@ -2275,11 +2025,9 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Tau H"
+          "default": null
         },
         "vd_l": {
-          "title": "Vd L",
           "type": "number"
         }
       },
@@ -2287,7 +2035,6 @@
         "dose_mg",
         "vd_l"
       ],
-      "title": "remote_generate_pk_curveArguments",
       "type": "object"
     },
     "name": "generate_pk_curve",
@@ -2299,11 +2046,9 @@
             "type": "string"
           },
           "default": {},
-          "title": "Files",
           "type": "object"
         },
         "name": {
-          "title": "Name",
           "type": "string"
         },
         "notes": {
@@ -2311,12 +2056,10 @@
           "items": {
             "type": "string"
           },
-          "title": "Notes",
           "type": "array"
         },
         "remote": {
           "default": true,
-          "title": "Remote",
           "type": "boolean"
         },
         "remoteTools": {
@@ -2324,22 +2067,18 @@
           "items": {
             "type": "string"
           },
-          "title": "Remotetools",
           "type": "array"
         },
         "subtitle": {
           "default": "",
-          "title": "Subtitle",
           "type": "string"
         },
         "svg": {
           "default": "",
-          "title": "Svg",
           "type": "string"
         },
         "type": {
           "default": "plot",
-          "title": "Type",
           "type": "string"
         }
       },
@@ -2376,8 +2115,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Antagonist Concentration"
+          "default": null
         },
         "antagonist_kb": {
           "anyOf": [
@@ -2388,38 +2126,31 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Antagonist Kb"
+          "default": null
         },
         "drug": {
           "default": "",
-          "title": "Drug",
           "type": "string"
         },
         "ec50": {
-          "title": "Ec50",
           "type": "number"
         },
         "emax": {
           "default": 100.0,
-          "title": "Emax",
           "type": "number"
         },
         "hill": {
           "default": 1.0,
-          "title": "Hill",
           "type": "number"
         },
         "unit": {
           "default": "nM",
-          "title": "Unit",
           "type": "string"
         }
       },
       "required": [
         "ec50"
       ],
-      "title": "remote_generate_dose_responseArguments",
       "type": "object"
     },
     "name": "generate_dose_response",
@@ -2431,11 +2162,9 @@
             "type": "string"
           },
           "default": {},
-          "title": "Files",
           "type": "object"
         },
         "name": {
-          "title": "Name",
           "type": "string"
         },
         "notes": {
@@ -2443,12 +2172,10 @@
           "items": {
             "type": "string"
           },
-          "title": "Notes",
           "type": "array"
         },
         "remote": {
           "default": true,
-          "title": "Remote",
           "type": "boolean"
         },
         "remoteTools": {
@@ -2456,22 +2183,18 @@
           "items": {
             "type": "string"
           },
-          "title": "Remotetools",
           "type": "array"
         },
         "subtitle": {
           "default": "",
-          "title": "Subtitle",
           "type": "string"
         },
         "svg": {
           "default": "",
-          "title": "Svg",
           "type": "string"
         },
         "type": {
           "default": "plot",
-          "title": "Type",
           "type": "string"
         }
       },
@@ -2507,42 +2230,34 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Coefficients"
+          "default": null
         },
         "concentration": {
           "default": 0.0,
-          "title": "Concentration",
           "type": "number"
         },
         "final_concentration": {
           "default": 0.0,
-          "title": "Final Concentration",
           "type": "number"
         },
         "final_volume_ml": {
           "default": 0.0,
-          "title": "Final Volume Ml",
           "type": "number"
         },
         "high": {
           "default": 0.0,
-          "title": "High",
           "type": "number"
         },
         "low": {
           "default": 0.0,
-          "title": "Low",
           "type": "number"
         },
         "mass_g": {
           "default": 0.0,
-          "title": "Mass G",
           "type": "number"
         },
         "molar_mass_g": {
           "default": 0.0,
-          "title": "Molar Mass G",
           "type": "number"
         },
         "reactant_masses_g": {
@@ -2557,8 +2272,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Reactant Masses G"
+          "default": null
         },
         "reactants": {
           "anyOf": [
@@ -2572,27 +2286,22 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Reactants"
+          "default": null
         },
         "stock_concentration": {
           "default": 0.0,
-          "title": "Stock Concentration",
           "type": "number"
         },
         "stock_volume_ml": {
           "default": 0.0,
-          "title": "Stock Volume Ml",
           "type": "number"
         },
         "substance": {
           "default": "",
-          "title": "Substance",
           "type": "string"
         },
         "target": {
           "default": 0.0,
-          "title": "Target",
           "type": "number"
         },
         "topic": {
@@ -2604,38 +2313,32 @@
             "molar_mass",
             "yield"
           ],
-          "title": "Topic",
           "type": "string"
         },
         "total": {
           "default": 0.0,
-          "title": "Total",
           "type": "number"
         },
         "volume_ml": {
           "default": 0.0,
-          "title": "Volume Ml",
           "type": "number"
         }
       },
       "required": [
         "topic"
       ],
-      "title": "remote_calculate_solutionArguments",
       "type": "object"
     },
     "name": "calculate_solution",
     "outputSchema": {
       "properties": {
         "result": {
-          "title": "Result",
           "type": "string"
         }
       },
       "required": [
         "result"
       ],
-      "title": "remote_calculate_solutionOutput",
       "type": "object"
     },
     "title": "Calculate a solution"
@@ -2654,44 +2357,36 @@
       "properties": {
         "a1_1cm": {
           "default": 0.0,
-          "title": "A1 1Cm",
           "type": "number"
         },
         "blank_ml": {
           "default": 0.0,
-          "title": "Blank Ml",
           "type": "number"
         },
         "declared_content": {
           "default": 100.0,
-          "title": "Declared Content",
           "type": "number"
         },
         "dilution_factor": {
           "default": 1.0,
-          "title": "Dilution Factor",
           "type": "number"
         },
         "factor_mg_per_ml": {
           "default": 0.0,
-          "title": "Factor Mg Per Ml",
           "type": "number"
         },
         "flask_volume_ml": {
           "default": 0.0,
-          "title": "Flask Volume Ml",
           "type": "number"
         },
         "known_acid_value": {
           "default": 0.0,
-          "title": "Known Acid Value",
           "type": "number"
         },
         "measurements": {
           "items": {
             "type": "number"
           },
-          "title": "Measurements",
           "type": "array"
         },
         "method": {
@@ -2703,12 +2398,10 @@
             "iodine_value",
             "water_kf"
           ],
-          "title": "Method",
           "type": "string"
         },
         "path_length_cm": {
           "default": 1.0,
-          "title": "Path Length Cm",
           "type": "number"
         },
         "reference_volumes_ml": {
@@ -2723,8 +2416,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Reference Volumes Ml"
+          "default": null
         },
         "reference_weights_mg": {
           "anyOf": [
@@ -2738,29 +2430,24 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Reference Weights Mg"
+          "default": null
         },
         "titer": {
           "default": 1.0,
-          "title": "Titer",
           "type": "number"
         },
         "titer_mg_per_ml": {
           "default": 0.0,
-          "title": "Titer Mg Per Ml",
           "type": "number"
         },
         "titrant_concentration": {
           "default": 0.0,
-          "title": "Titrant Concentration",
           "type": "number"
         },
         "weights_mg": {
           "items": {
             "type": "number"
           },
-          "title": "Weights Mg",
           "type": "array"
         }
       },
@@ -2769,21 +2456,18 @@
         "weights_mg",
         "measurements"
       ],
-      "title": "remote_calculate_contentArguments",
       "type": "object"
     },
     "name": "calculate_content",
     "outputSchema": {
       "properties": {
         "result": {
-          "title": "Result",
           "type": "string"
         }
       },
       "required": [
         "result"
       ],
-      "title": "remote_calculate_contentOutput",
       "type": "object"
     },
     "title": "Calculate a content"
@@ -2802,7 +2486,6 @@
       "properties": {
         "bioavailability": {
           "default": 1.0,
-          "title": "Bioavailability",
           "type": "number"
         },
         "clearance_l_per_h": {
@@ -2814,8 +2497,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Clearance L Per H"
+          "default": null
         },
         "dose_mg": {
           "anyOf": [
@@ -2826,8 +2508,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Dose Mg"
+          "default": null
         },
         "half_life_h": {
           "anyOf": [
@@ -2838,8 +2519,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Half Life H"
+          "default": null
         },
         "ka_per_h": {
           "anyOf": [
@@ -2850,8 +2530,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Ka Per H"
+          "default": null
         },
         "ke_per_h": {
           "anyOf": [
@@ -2862,8 +2541,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Ke Per H"
+          "default": null
         },
         "target_mg_per_l": {
           "anyOf": [
@@ -2874,8 +2552,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Target Mg Per L"
+          "default": null
         },
         "tau_h": {
           "anyOf": [
@@ -2886,8 +2563,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Tau H"
+          "default": null
         },
         "time_h": {
           "anyOf": [
@@ -2898,8 +2574,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Time H"
+          "default": null
         },
         "topic": {
           "enum": [
@@ -2909,7 +2584,6 @@
             "steady_state",
             "loading_dose"
           ],
-          "title": "Topic",
           "type": "string"
         },
         "vd_l": {
@@ -2921,28 +2595,24 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Vd L"
+          "default": null
         }
       },
       "required": [
         "topic"
       ],
-      "title": "remote_calculate_pharmacokineticsArguments",
       "type": "object"
     },
     "name": "calculate_pharmacokinetics",
     "outputSchema": {
       "properties": {
         "result": {
-          "title": "Result",
           "type": "string"
         }
       },
       "required": [
         "result"
       ],
-      "title": "remote_calculate_pharmacokineticsOutput",
       "type": "object"
     },
     "title": "Calculate pharmacokinetics"
@@ -5982,28 +5652,24 @@
             {
               "$ref": "#/$defs/MassBalancePurity"
             }
-          ],
-          "title": "Analysis"
+          ]
         }
       },
       "required": [
         "analysis"
       ],
-      "title": "remote_calculate_labArguments",
       "type": "object"
     },
     "name": "calculate_lab",
     "outputSchema": {
       "properties": {
         "result": {
-          "title": "Result",
           "type": "string"
         }
       },
       "required": [
         "result"
       ],
-      "title": "remote_calculate_labOutput",
       "type": "object"
     },
     "title": "Analyze quantitative lab measurements"

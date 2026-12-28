@@ -8,27 +8,22 @@
     "properties": {
       "acid_concentration": {
         "default": 0.0,
-        "title": "Acid Concentration",
         "type": "number"
       },
       "acid_molar_mass": {
         "default": 0.0,
-        "title": "Acid Molar Mass",
         "type": "number"
       },
       "base_concentration": {
         "default": 0.0,
-        "title": "Base Concentration",
         "type": "number"
       },
       "base_molar_mass": {
         "default": 0.0,
-        "title": "Base Molar Mass",
         "type": "number"
       },
       "concentration": {
         "default": 0.0,
-        "title": "Concentration",
         "type": "number"
       },
       "drug_type": {
@@ -37,7 +32,6 @@
           "acid",
           "base"
         ],
-        "title": "Drug Type",
         "type": "string"
       },
       "pka": {
@@ -49,8 +43,7 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Pka"
+        "default": null
       },
       "pka_values": {
         "anyOf": [
@@ -64,8 +57,7 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Pka Values"
+        "default": null
       },
       "pkb": {
         "anyOf": [
@@ -76,8 +68,7 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Pkb"
+        "default": null
       },
       "target_ph": {
         "anyOf": [
@@ -88,8 +79,7 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Target Ph"
+        "default": null
       },
       "topic": {
         "enum": [
@@ -101,38 +91,32 @@
           "buffer_recipe",
           "ionisation"
         ],
-        "title": "Topic",
         "type": "string"
       },
       "total_concentration": {
         "default": 0.0,
-        "title": "Total Concentration",
         "type": "number"
       },
       "volume_ml": {
         "default": 0.0,
-        "title": "Volume Ml",
         "type": "number"
       }
     },
     "required": [
       "topic"
     ],
-    "title": "calculate_phArguments",
     "type": "object"
   },
   "name": "calculate_ph",
   "outputSchema": {
     "properties": {
       "result": {
-        "title": "Result",
         "type": "string"
       }
     },
     "required": [
       "result"
     ],
-    "title": "calculate_phOutput",
     "type": "object"
   },
   "title": "Calculate a pH"

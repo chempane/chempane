@@ -12,7 +12,6 @@
         "description": "One application point on the plate, e.g. \"Edukt\" or \"Co-Spot\".",
         "properties": {
           "name": {
-            "title": "Name",
             "type": "string"
           },
           "spots": {
@@ -20,7 +19,6 @@
             "items": {
               "$ref": "#/$defs/TlcSpot"
             },
-            "title": "Spots",
             "type": "array"
           }
         },
@@ -35,16 +33,13 @@
         "properties": {
           "intensity": {
             "default": 1.0,
-            "title": "Intensity",
             "type": "number"
           },
           "label": {
             "default": "",
-            "title": "Label",
             "type": "string"
           },
           "rf": {
-            "title": "Rf",
             "type": "number"
           }
         },
@@ -58,7 +53,6 @@
     "properties": {
       "detection": {
         "default": "",
-        "title": "Detection",
         "type": "string"
       },
       "formats": {
@@ -73,31 +67,26 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Formats"
+        "default": null
       },
       "lanes": {
         "items": {
           "$ref": "#/$defs/TlcLane"
         },
-        "title": "Lanes",
         "type": "array"
       },
       "solvent": {
         "default": "",
-        "title": "Solvent",
         "type": "string"
       },
       "title": {
         "default": "",
-        "title": "Title",
         "type": "string"
       }
     },
     "required": [
       "lanes"
     ],
-    "title": "generate_tlcArguments",
     "type": "object"
   },
   "name": "generate_tlc",
@@ -107,7 +96,6 @@
         "description": "One application point on the plate, e.g. \"Edukt\" or \"Co-Spot\".",
         "properties": {
           "name": {
-            "title": "Name",
             "type": "string"
           },
           "spots": {
@@ -115,7 +103,6 @@
             "items": {
               "$ref": "#/$defs/TlcSpot"
             },
-            "title": "Spots",
             "type": "array"
           }
         },
@@ -130,16 +117,13 @@
         "properties": {
           "intensity": {
             "default": 1.0,
-            "title": "Intensity",
             "type": "number"
           },
           "label": {
             "default": "",
-            "title": "Label",
             "type": "string"
           },
           "rf": {
-            "title": "Rf",
             "type": "number"
           }
         },
@@ -153,7 +137,6 @@
     "properties": {
       "detection": {
         "default": "",
-        "title": "Detection",
         "type": "string"
       },
       "files": {
@@ -161,7 +144,6 @@
           "type": "string"
         },
         "default": {},
-        "title": "Files",
         "type": "object"
       },
       "lanes": {
@@ -169,27 +151,22 @@
         "items": {
           "$ref": "#/$defs/TlcLane"
         },
-        "title": "Lanes",
         "type": "array"
       },
       "name": {
         "default": "",
-        "title": "Name",
         "type": "string"
       },
       "solvent": {
         "default": "",
-        "title": "Solvent",
         "type": "string"
       },
       "svg": {
         "default": "",
-        "title": "Svg",
         "type": "string"
       },
       "type": {
         "default": "tlc",
-        "title": "Type",
         "type": "string"
       }
     },

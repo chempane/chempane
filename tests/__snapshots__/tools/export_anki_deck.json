@@ -14,7 +14,6 @@
           },
           "cloze": {
             "default": false,
-            "title": "Cloze",
             "type": "boolean"
           },
           "front": {
@@ -22,7 +21,6 @@
           },
           "reversed": {
             "default": false,
-            "title": "Reversed",
             "type": "boolean"
           },
           "tags": {
@@ -30,7 +28,6 @@
             "items": {
               "type": "string"
             },
-            "title": "Tags",
             "type": "array"
           }
         },
@@ -68,12 +65,10 @@
           },
           "structure": {
             "default": "",
-            "title": "Structure",
             "type": "string"
           },
           "text": {
             "default": "",
-            "title": "Text",
             "type": "string"
           }
         },
@@ -85,21 +80,18 @@
         "properties": {
           "conditions": {
             "default": "",
-            "title": "Conditions",
             "type": "string"
           },
           "products": {
             "items": {
               "type": "string"
             },
-            "title": "Products",
             "type": "array"
           },
           "reactants": {
             "items": {
               "type": "string"
             },
-            "title": "Reactants",
             "type": "array"
           }
         },
@@ -114,16 +106,13 @@
         "properties": {
           "intensity": {
             "default": 1.0,
-            "title": "Intensity",
             "type": "number"
           },
           "label": {
             "default": "",
-            "title": "Label",
             "type": "string"
           },
           "position": {
-            "title": "Position",
             "type": "number"
           },
           "width": {
@@ -135,8 +124,7 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Width"
+            "default": null
           }
         },
         "required": [
@@ -152,16 +140,13 @@
             "items": {
               "$ref": "#/$defs/SpectrumPeak"
             },
-            "title": "Peaks",
             "type": "array"
           },
           "spectrum_type": {
-            "title": "Spectrum Type",
             "type": "string"
           },
           "title": {
             "default": "",
-            "title": "Title",
             "type": "string"
           }
         },
@@ -186,17 +171,14 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Cards"
+        "default": null
       },
       "curated_deck_id": {
         "default": "",
-        "title": "Curated Deck Id",
         "type": "string"
       },
       "deck_name": {
         "default": "",
-        "title": "Deck Name",
         "type": "string"
       },
       "default_tags": {
@@ -211,16 +193,13 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Default Tags"
+        "default": null
       },
       "deliver": {
         "default": "apkg",
-        "title": "Deliver",
         "type": "string"
       }
     },
-    "title": "export_anki_deckArguments",
     "type": "object"
   },
   "name": "export_anki_deck",
@@ -231,22 +210,18 @@
         "properties": {
           "back": {
             "default": "",
-            "title": "Back",
             "type": "string"
           },
           "back_image": {
             "default": "",
-            "title": "Back Image",
             "type": "string"
           },
           "front": {
             "default": "",
-            "title": "Front",
             "type": "string"
           },
           "front_image": {
             "default": "",
-            "title": "Front Image",
             "type": "string"
           }
         },
@@ -256,17 +231,14 @@
     },
     "properties": {
       "cards": {
-        "title": "Cards",
         "type": "integer"
       },
       "delivery": {
         "default": "apkg",
-        "title": "Delivery",
         "type": "string"
       },
       "file": {
         "default": "",
-        "title": "File",
         "type": "string"
       },
       "fronts": {
@@ -274,15 +246,12 @@
         "items": {
           "type": "string"
         },
-        "title": "Fronts",
         "type": "array"
       },
       "media": {
-        "title": "Media",
         "type": "integer"
       },
       "name": {
-        "title": "Name",
         "type": "string"
       },
       "previews": {
@@ -290,12 +259,10 @@
         "items": {
           "$ref": "#/$defs/AnkiCardPreview"
         },
-        "title": "Previews",
         "type": "array"
       },
       "type": {
         "default": "anki_deck",
-        "title": "Type",
         "type": "string"
       }
     },

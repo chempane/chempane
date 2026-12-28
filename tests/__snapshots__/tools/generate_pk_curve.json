@@ -10,7 +10,6 @@
     "properties": {
       "bioavailability": {
         "default": 1.0,
-        "title": "Bioavailability",
         "type": "number"
       },
       "clearance_l_per_h": {
@@ -22,16 +21,13 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Clearance L Per H"
+        "default": null
       },
       "dose_mg": {
-        "title": "Dose Mg",
         "type": "number"
       },
       "drug": {
         "default": "",
-        "title": "Drug",
         "type": "string"
       },
       "half_life_h": {
@@ -43,8 +39,7 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Half Life H"
+        "default": null
       },
       "ka_per_h": {
         "anyOf": [
@@ -55,8 +50,7 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Ka Per H"
+        "default": null
       },
       "ke_per_h": {
         "anyOf": [
@@ -67,8 +61,7 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Ke Per H"
+        "default": null
       },
       "mec_mg_per_l": {
         "anyOf": [
@@ -79,8 +72,7 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Mec Mg Per L"
+        "default": null
       },
       "mtc_mg_per_l": {
         "anyOf": [
@@ -91,8 +83,7 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Mtc Mg Per L"
+        "default": null
       },
       "tau_h": {
         "anyOf": [
@@ -103,11 +94,9 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Tau H"
+        "default": null
       },
       "vd_l": {
-        "title": "Vd L",
         "type": "number"
       }
     },
@@ -115,7 +104,6 @@
       "dose_mg",
       "vd_l"
     ],
-    "title": "generate_pk_curveArguments",
     "type": "object"
   },
   "name": "generate_pk_curve",
@@ -127,11 +115,9 @@
           "type": "string"
         },
         "default": {},
-        "title": "Files",
         "type": "object"
       },
       "name": {
-        "title": "Name",
         "type": "string"
       },
       "notes": {
@@ -139,22 +125,18 @@
         "items": {
           "type": "string"
         },
-        "title": "Notes",
         "type": "array"
       },
       "subtitle": {
         "default": "",
-        "title": "Subtitle",
         "type": "string"
       },
       "svg": {
         "default": "",
-        "title": "Svg",
         "type": "string"
       },
       "type": {
         "default": "plot",
-        "title": "Type",
         "type": "string"
       }
     },

@@ -10,18 +10,15 @@
     "properties": {
       "label": {
         "default": "",
-        "title": "Label",
         "type": "string"
       },
       "name_or_smiles": {
-        "title": "Name Or Smiles",
         "type": "string"
       }
     },
     "required": [
       "name_or_smiles"
     ],
-    "title": "generate_3dArguments",
     "type": "object"
   },
   "name": "generate_3d",
@@ -36,22 +33,18 @@
               "additionalProperties": true,
               "type": "object"
             },
-            "title": "Chains",
             "type": "array"
           },
           "citation": {
             "default": "",
-            "title": "Citation",
             "type": "string"
           },
           "colorBy": {
             "default": "ss",
-            "title": "Colorby",
             "type": "string"
           },
           "identifier": {
             "default": "",
-            "title": "Identifier",
             "type": "string"
           },
           "ligands": {
@@ -60,7 +53,6 @@
               "additionalProperties": true,
               "type": "object"
             },
-            "title": "Ligands",
             "type": "array"
           },
           "plddtMean": {
@@ -72,8 +64,7 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Plddtmean"
+            "default": null
           },
           "scheme": {
             "anyOf": [
@@ -87,27 +78,22 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Scheme"
+            "default": null
           },
           "source": {
             "default": "",
-            "title": "Source",
             "type": "string"
           },
           "ssSource": {
             "default": "deposited",
-            "title": "Sssource",
             "type": "string"
           },
           "subtitle": {
             "default": "",
-            "title": "Subtitle",
             "type": "string"
           },
           "title": {
             "default": "",
-            "title": "Title",
             "type": "string"
           }
         },
@@ -123,7 +109,6 @@
           "additionalProperties": true,
           "type": "object"
         },
-        "title": "Atoms",
         "type": "array"
       },
       "bonds": {
@@ -132,7 +117,6 @@
           "additionalProperties": true,
           "type": "object"
         },
-        "title": "Bonds",
         "type": "array"
       },
       "files": {
@@ -140,17 +124,14 @@
           "type": "string"
         },
         "default": {},
-        "title": "Files",
         "type": "object"
       },
       "formula": {
         "default": "",
-        "title": "Formula",
         "type": "string"
       },
       "message": {
         "default": "",
-        "title": "Message",
         "type": "string"
       },
       "molar_mass": {
@@ -162,11 +143,9 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Molar Mass"
+        "default": null
       },
       "name": {
-        "title": "Name",
         "type": "string"
       },
       "protein": {
@@ -182,12 +161,10 @@
       },
       "subtitle": {
         "default": "",
-        "title": "Subtitle",
         "type": "string"
       },
       "type": {
         "default": "molecule3d",
-        "title": "Type",
         "type": "string"
       }
     },

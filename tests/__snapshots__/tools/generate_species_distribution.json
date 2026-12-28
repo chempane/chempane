@@ -20,18 +20,15 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Labels"
+        "default": null
       },
       "pka_values": {
         "items": {
           "type": "number"
         },
-        "title": "Pka Values",
         "type": "array"
       },
       "substance": {
-        "title": "Substance",
         "type": "string"
       }
     },
@@ -39,7 +36,6 @@
       "substance",
       "pka_values"
     ],
-    "title": "generate_species_distributionArguments",
     "type": "object"
   },
   "name": "generate_species_distribution",
@@ -51,11 +47,9 @@
           "type": "string"
         },
         "default": {},
-        "title": "Files",
         "type": "object"
       },
       "name": {
-        "title": "Name",
         "type": "string"
       },
       "notes": {
@@ -63,22 +57,18 @@
         "items": {
           "type": "string"
         },
-        "title": "Notes",
         "type": "array"
       },
       "subtitle": {
         "default": "",
-        "title": "Subtitle",
         "type": "string"
       },
       "svg": {
         "default": "",
-        "title": "Svg",
         "type": "string"
       },
       "type": {
         "default": "plot",
-        "title": "Type",
         "type": "string"
       }
     },

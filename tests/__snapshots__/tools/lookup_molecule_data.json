@@ -7,14 +7,12 @@
   "inputSchema": {
     "properties": {
       "name": {
-        "title": "Name",
         "type": "string"
       }
     },
     "required": [
       "name"
     ],
-    "title": "lookup_molecule_dataArguments",
     "type": "object"
   },
   "name": "lookup_molecule_data",
@@ -24,28 +22,22 @@
         "properties": {
           "charge": {
             "default": 0,
-            "title": "Charge",
             "type": "integer"
           },
           "el": {
-            "title": "El",
             "type": "string"
           },
           "hCount": {
             "default": 0,
-            "title": "Hcount",
             "type": "integer"
           },
           "idx": {
-            "title": "Idx",
             "type": "integer"
           },
           "x": {
-            "title": "X",
             "type": "number"
           },
           "y": {
-            "title": "Y",
             "type": "number"
           }
         },
@@ -61,11 +53,9 @@
       "DatabaseRow": {
         "properties": {
           "key": {
-            "title": "Key",
             "type": "string"
           },
           "val": {
-            "title": "Val",
             "type": "string"
           }
         },
@@ -83,12 +73,10 @@
             "items": {
               "$ref": "#/$defs/GhsGroup"
             },
-            "title": "Groups",
             "type": "array"
           },
           "note": {
             "default": "",
-            "title": "Note",
             "type": "string"
           },
           "rows": {
@@ -96,24 +84,19 @@
             "items": {
               "$ref": "#/$defs/DatabaseRow"
             },
-            "title": "Rows",
             "type": "array"
           },
           "source": {
-            "title": "Source",
             "type": "string"
           },
           "status": {
             "default": "",
-            "title": "Status",
             "type": "string"
           },
           "type": {
-            "title": "Type",
             "type": "string"
           },
           "url": {
-            "title": "Url",
             "type": "string"
           }
         },
@@ -132,21 +115,17 @@
             "items": {
               "type": "integer"
             },
-            "title": "Atomindices",
             "type": "array"
           },
           "color": {
             "default": "#999999",
-            "title": "Color",
             "type": "string"
           },
           "count": {
             "default": 1,
-            "title": "Count",
             "type": "integer"
           },
           "name": {
-            "title": "Name",
             "type": "string"
           }
         },
@@ -164,16 +143,13 @@
             "items": {
               "$ref": "#/$defs/GhsHazard"
             },
-            "title": "Hazards",
             "type": "array"
           },
           "id": {
-            "title": "Id",
             "type": "string"
           },
           "lead": {
             "default": false,
-            "title": "Lead",
             "type": "boolean"
           },
           "not_classified": {
@@ -189,7 +165,6 @@
           },
           "note": {
             "default": "",
-            "title": "Note",
             "type": "string"
           },
           "p_codes": {
@@ -197,7 +172,6 @@
             "items": {
               "type": "string"
             },
-            "title": "P Codes",
             "type": "array"
           },
           "pictograms": {
@@ -205,12 +179,10 @@
             "items": {
               "type": "string"
             },
-            "title": "Pictograms",
             "type": "array"
           },
           "record_name": {
             "default": "",
-            "title": "Record Name",
             "type": "string"
           },
           "reports_total": {
@@ -222,21 +194,17 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Reports Total"
+            "default": null
           },
           "signal": {
             "default": "",
-            "title": "Signal",
             "type": "string"
           },
           "source": {
-            "title": "Source",
             "type": "string"
           },
           "url": {
             "default": "",
-            "title": "Url",
             "type": "string"
           }
         },
@@ -250,7 +218,6 @@
       "GhsHazard": {
         "properties": {
           "code": {
-            "title": "Code",
             "type": "string"
           },
           "percent": {
@@ -262,12 +229,10 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Percent"
+            "default": null
           },
           "text": {
             "default": "",
-            "title": "Text",
             "type": "string"
           }
         },
@@ -289,8 +254,7 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Percent"
+            "default": null
           },
           "reports": {
             "anyOf": [
@@ -301,8 +265,7 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Reports"
+            "default": null
           },
           "total": {
             "anyOf": [
@@ -313,8 +276,7 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Total"
+            "default": null
           }
         },
         "title": "GhsNotClassified",
@@ -328,16 +290,13 @@
             "items": {
               "type": "integer"
             },
-            "title": "Atoms",
             "type": "array"
           },
           "kind": {
-            "title": "Kind",
             "type": "string"
           },
           "label": {
             "default": "",
-            "title": "Label",
             "type": "string"
           }
         },
@@ -354,12 +313,10 @@
         "items": {
           "$ref": "#/$defs/AtomData"
         },
-        "title": "Atoms",
         "type": "array"
       },
       "foundAs": {
         "default": "",
-        "title": "Foundas",
         "type": "string"
       },
       "functionalGroups": {
@@ -367,22 +324,18 @@
         "items": {
           "$ref": "#/$defs/FunctionalGroup"
         },
-        "title": "Functionalgroups",
         "type": "array"
       },
       "molecule_svg": {
         "default": "",
-        "title": "Molecule Svg",
         "type": "string"
       },
       "name": {
         "default": "",
-        "title": "Name",
         "type": "string"
       },
       "smiles": {
         "default": "",
-        "title": "Smiles",
         "type": "string"
       },
       "sources": {
@@ -390,12 +343,10 @@
         "items": {
           "$ref": "#/$defs/DatabaseSource"
         },
-        "title": "Sources",
         "type": "array"
       },
       "stereoNote": {
         "default": "",
-        "title": "Stereonote",
         "type": "string"
       },
       "stereoWarnings": {
@@ -403,12 +354,10 @@
         "items": {
           "$ref": "#/$defs/StereoWarning"
         },
-        "title": "Stereowarnings",
         "type": "array"
       },
       "type": {
         "default": "database",
-        "title": "Type",
         "type": "string"
       }
     },

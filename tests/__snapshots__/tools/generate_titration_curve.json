@@ -9,11 +9,9 @@
   "inputSchema": {
     "properties": {
       "c_acid": {
-        "title": "C Acid",
         "type": "number"
       },
       "c_titrant": {
-        "title": "C Titrant",
         "type": "number"
       },
       "indicator": {
@@ -26,22 +24,18 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Indicator"
+        "default": null
       },
       "pka_values": {
         "items": {
           "type": "number"
         },
-        "title": "Pka Values",
         "type": "array"
       },
       "substance": {
-        "title": "Substance",
         "type": "string"
       },
       "v_acid_ml": {
-        "title": "V Acid Ml",
         "type": "number"
       }
     },
@@ -52,7 +46,6 @@
       "v_acid_ml",
       "c_titrant"
     ],
-    "title": "generate_titration_curveArguments",
     "type": "object"
   },
   "name": "generate_titration_curve",
@@ -64,11 +57,9 @@
           "type": "string"
         },
         "default": {},
-        "title": "Files",
         "type": "object"
       },
       "name": {
-        "title": "Name",
         "type": "string"
       },
       "notes": {
@@ -76,22 +67,18 @@
         "items": {
           "type": "string"
         },
-        "title": "Notes",
         "type": "array"
       },
       "subtitle": {
         "default": "",
-        "title": "Subtitle",
         "type": "string"
       },
       "svg": {
         "default": "",
-        "title": "Svg",
         "type": "string"
       },
       "type": {
         "default": "plot",
-        "title": "Type",
         "type": "string"
       }
     },

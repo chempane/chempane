@@ -8,7 +8,6 @@
     "properties": {
       "structure": {
         "default": "",
-        "title": "Structure",
         "type": "string"
       },
       "topic": {
@@ -17,33 +16,28 @@
           "assign_wavenumber",
           "nmr_signals"
         ],
-        "title": "Topic",
         "type": "string"
       },
       "wavenumber": {
         "default": 0.0,
-        "title": "Wavenumber",
         "type": "number"
       }
     },
     "required": [
       "topic"
     ],
-    "title": "predict_spectrumArguments",
     "type": "object"
   },
   "name": "predict_spectrum",
   "outputSchema": {
     "properties": {
       "result": {
-        "title": "Result",
         "type": "string"
       }
     },
     "required": [
       "result"
     ],
-    "title": "predict_spectrumOutput",
     "type": "object"
   },
   "title": "Predict IR bands and NMR signals"

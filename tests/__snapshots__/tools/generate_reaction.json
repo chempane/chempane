@@ -10,7 +10,6 @@
     "properties": {
       "abbreviate_groups": {
         "default": false,
-        "title": "Abbreviate Groups",
         "type": "boolean"
       },
       "arrow": {
@@ -20,7 +19,6 @@
           "equilibrium",
           "retro"
         ],
-        "title": "Arrow",
         "type": "string"
       },
       "coefficients": {
@@ -35,17 +33,14 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Coefficients"
+        "default": null
       },
       "conditions": {
         "default": "",
-        "title": "Conditions",
         "type": "string"
       },
       "conditions_below": {
         "default": "",
-        "title": "Conditions Below",
         "type": "string"
       },
       "formats": {
@@ -60,31 +55,26 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Formats"
+        "default": null
       },
       "name": {
         "default": "",
-        "title": "Name",
         "type": "string"
       },
       "products": {
         "items": {
           "type": "string"
         },
-        "title": "Products",
         "type": "array"
       },
       "reactants": {
         "items": {
           "type": "string"
         },
-        "title": "Reactants",
         "type": "array"
       },
       "render_style": {
         "default": "",
-        "title": "Render Style",
         "type": "string"
       }
     },
@@ -92,7 +82,6 @@
       "reactants",
       "products"
     ],
-    "title": "generate_reactionArguments",
     "type": "object"
   },
   "name": "generate_reaction",
@@ -102,17 +91,14 @@
         "properties": {
           "coefficient": {
             "default": 1,
-            "title": "Coefficient",
             "type": "integer"
           },
           "name": {
             "default": "",
-            "title": "Name",
             "type": "string"
           },
           "svg": {
             "default": "",
-            "title": "Svg",
             "type": "string"
           }
         },
@@ -131,21 +117,17 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Atomeconomy"
+            "default": null
           },
           "atomEconomyNote": {
             "default": "",
-            "title": "Atomeconomynote",
             "type": "string"
           },
           "balanced": {
-            "title": "Balanced",
             "type": "boolean"
           },
           "chargeDifference": {
             "default": 0,
-            "title": "Chargedifference",
             "type": "integer"
           },
           "difference": {
@@ -153,7 +135,6 @@
               "type": "integer"
             },
             "default": {},
-            "title": "Difference",
             "type": "object"
           },
           "formulas": {
@@ -161,12 +142,10 @@
             "items": {
               "type": "string"
             },
-            "title": "Formulas",
             "type": "array"
           },
           "note": {
             "default": "",
-            "title": "Note",
             "type": "string"
           },
           "suggestedCoefficients": {
@@ -181,17 +160,14 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Suggestedcoefficients"
+            "default": null
           },
           "suggestedEquation": {
             "default": "",
-            "title": "Suggestedequation",
             "type": "string"
           },
           "summary": {
             "default": "",
-            "title": "Summary",
             "type": "string"
           }
         },
@@ -205,7 +181,6 @@
     "properties": {
       "arrow": {
         "default": "forward",
-        "title": "Arrow",
         "type": "string"
       },
       "balance": {
@@ -221,7 +196,6 @@
       },
       "cdxml_path": {
         "default": "",
-        "title": "Cdxml Path",
         "type": "string"
       },
       "coefficients": {
@@ -229,17 +203,14 @@
         "items": {
           "type": "integer"
         },
-        "title": "Coefficients",
         "type": "array"
       },
       "conditions": {
         "default": "",
-        "title": "Conditions",
         "type": "string"
       },
       "conditions_below": {
         "default": "",
-        "title": "Conditions Below",
         "type": "string"
       },
       "files": {
@@ -247,12 +218,10 @@
           "type": "string"
         },
         "default": {},
-        "title": "Files",
         "type": "object"
       },
       "name": {
         "default": "",
-        "title": "Name",
         "type": "string"
       },
       "products": {
@@ -260,7 +229,6 @@
         "items": {
           "$ref": "#/$defs/MolEntry"
         },
-        "title": "Products",
         "type": "array"
       },
       "reactants": {
@@ -268,18 +236,15 @@
         "items": {
           "$ref": "#/$defs/MolEntry"
         },
-        "title": "Reactants",
         "type": "array"
       },
       "request": {
         "additionalProperties": true,
         "default": {},
-        "title": "Request",
         "type": "object"
       },
       "type": {
         "default": "reaction",
-        "title": "Type",
         "type": "string"
       }
     },

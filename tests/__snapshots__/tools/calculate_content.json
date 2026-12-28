@@ -8,44 +8,36 @@
     "properties": {
       "a1_1cm": {
         "default": 0.0,
-        "title": "A1 1Cm",
         "type": "number"
       },
       "blank_ml": {
         "default": 0.0,
-        "title": "Blank Ml",
         "type": "number"
       },
       "declared_content": {
         "default": 100.0,
-        "title": "Declared Content",
         "type": "number"
       },
       "dilution_factor": {
         "default": 1.0,
-        "title": "Dilution Factor",
         "type": "number"
       },
       "factor_mg_per_ml": {
         "default": 0.0,
-        "title": "Factor Mg Per Ml",
         "type": "number"
       },
       "flask_volume_ml": {
         "default": 0.0,
-        "title": "Flask Volume Ml",
         "type": "number"
       },
       "known_acid_value": {
         "default": 0.0,
-        "title": "Known Acid Value",
         "type": "number"
       },
       "measurements": {
         "items": {
           "type": "number"
         },
-        "title": "Measurements",
         "type": "array"
       },
       "method": {
@@ -57,12 +49,10 @@
           "iodine_value",
           "water_kf"
         ],
-        "title": "Method",
         "type": "string"
       },
       "path_length_cm": {
         "default": 1.0,
-        "title": "Path Length Cm",
         "type": "number"
       },
       "reference_volumes_ml": {
@@ -77,8 +67,7 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Reference Volumes Ml"
+        "default": null
       },
       "reference_weights_mg": {
         "anyOf": [
@@ -92,29 +81,24 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Reference Weights Mg"
+        "default": null
       },
       "titer": {
         "default": 1.0,
-        "title": "Titer",
         "type": "number"
       },
       "titer_mg_per_ml": {
         "default": 0.0,
-        "title": "Titer Mg Per Ml",
         "type": "number"
       },
       "titrant_concentration": {
         "default": 0.0,
-        "title": "Titrant Concentration",
         "type": "number"
       },
       "weights_mg": {
         "items": {
           "type": "number"
         },
-        "title": "Weights Mg",
         "type": "array"
       }
     },
@@ -123,21 +107,18 @@
       "weights_mg",
       "measurements"
     ],
-    "title": "calculate_contentArguments",
     "type": "object"
   },
   "name": "calculate_content",
   "outputSchema": {
     "properties": {
       "result": {
-        "title": "Result",
         "type": "string"
       }
     },
     "required": [
       "result"
     ],
-    "title": "calculate_contentOutput",
     "type": "object"
   },
   "title": "Calculate a content determination"

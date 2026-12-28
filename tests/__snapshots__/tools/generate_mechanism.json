@@ -8,7 +8,6 @@
     "properties": {
       "current_step": {
         "default": 0,
-        "title": "Current Step",
         "type": "integer"
       },
       "reaction_type": {
@@ -21,14 +20,12 @@
           "fischer_ester",
           "ester_hydrolysis_base"
         ],
-        "title": "Reaction Type",
         "type": "string"
       },
       "substrates": {
         "items": {
           "type": "string"
         },
-        "title": "Substrates",
         "type": "array"
       }
     },
@@ -36,7 +33,6 @@
       "reaction_type",
       "substrates"
     ],
-    "title": "generate_mechanismArguments",
     "type": "object"
   },
   "name": "generate_mechanism",
@@ -46,15 +42,12 @@
         "properties": {
           "is_transition_state": {
             "default": false,
-            "title": "Is Transition State",
             "type": "boolean"
           },
           "label": {
-            "title": "Label",
             "type": "string"
           },
           "svg": {
-            "title": "Svg",
             "type": "string"
           }
         },
@@ -69,16 +62,13 @@
     "properties": {
       "current_step": {
         "default": 0,
-        "title": "Current Step",
         "type": "integer"
       },
       "fallback_reason": {
         "default": "",
-        "title": "Fallback Reason",
         "type": "string"
       },
       "name": {
-        "title": "Name",
         "type": "string"
       },
       "notes": {
@@ -86,33 +76,27 @@
         "items": {
           "type": "string"
         },
-        "title": "Notes",
         "type": "array"
       },
       "reaction_type": {
-        "title": "Reaction Type",
         "type": "string"
       },
       "reversible": {
         "default": false,
-        "title": "Reversible",
         "type": "boolean"
       },
       "steps": {
         "items": {
           "$ref": "#/$defs/MechanismStepPayload"
         },
-        "title": "Steps",
         "type": "array"
       },
       "substrates_drawn": {
         "default": false,
-        "title": "Substrates Drawn",
         "type": "boolean"
       },
       "type": {
         "default": "mechanism",
-        "title": "Type",
         "type": "string"
       }
     },

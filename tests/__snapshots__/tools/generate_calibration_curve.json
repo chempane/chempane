@@ -18,7 +18,6 @@
               "type": "number"
             },
             "maxItems": 10,
-            "title": "Dilution Factors",
             "type": "array"
           },
           "is_concentration": {
@@ -31,8 +30,7 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Is Concentration"
+            "default": null
           },
           "is_readings": {
             "anyOf": [
@@ -48,8 +46,7 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Is Readings"
+            "default": null
           },
           "readings": {
             "items": {
@@ -57,7 +54,6 @@
             },
             "maxItems": 20,
             "minItems": 1,
-            "title": "Readings",
             "type": "array"
           },
           "reference": {
@@ -70,8 +66,7 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Reference"
+            "default": null
           },
           "sample_mg": {
             "anyOf": [
@@ -83,8 +78,7 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Sample Mg"
+            "default": null
           },
           "spike_added": {
             "anyOf": [
@@ -96,8 +90,7 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Spike Added"
+            "default": null
           },
           "stock_ml": {
             "anyOf": [
@@ -109,8 +102,7 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Stock Ml"
+            "default": null
           },
           "tablets": {
             "anyOf": [
@@ -123,8 +115,7 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Tablets"
+            "default": null
           },
           "unspiked": {
             "anyOf": [
@@ -136,8 +127,7 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Unspiked"
+            "default": null
           }
         },
         "required": [
@@ -167,7 +157,6 @@
             },
             "maxItems": 20,
             "minItems": 1,
-            "title": "Samples",
             "type": "array"
           },
           "unit": {
@@ -178,7 +167,6 @@
               "mg/mL",
               "g/L"
             ],
-            "title": "Unit",
             "type": "string"
           }
         },
@@ -195,7 +183,6 @@
         "properties": {
           "blank": {
             "default": 0,
-            "title": "Blank",
             "type": "number"
           },
           "concentrations": {
@@ -203,14 +190,12 @@
               "exclusiveMinimum": 0,
               "type": "number"
             },
-            "title": "Concentrations",
             "type": "array"
           },
           "signals": {
             "items": {
               "type": "number"
             },
-            "title": "Signals",
             "type": "array"
           }
         },
@@ -227,13 +212,11 @@
         "properties": {
           "aliquot_ml": {
             "exclusiveMinimum": 0,
-            "title": "Aliquot Ml",
             "type": "number"
           },
           "dilution_factor": {
             "default": 1,
             "minimum": 1,
-            "title": "Dilution Factor",
             "type": "number"
           },
           "final_ml": {
@@ -247,8 +230,7 @@
                 },
                 "type": "array"
               }
-            ],
-            "title": "Final Ml"
+            ]
           },
           "unit": {
             "enum": [
@@ -261,7 +243,6 @@
               "mmol/L",
               "µmol/L"
             ],
-            "title": "Unit",
             "type": "string"
           }
         },
@@ -288,26 +269,22 @@
       },
       "blank_signal": {
         "default": 0,
-        "title": "Blank Signal",
         "type": "number"
       },
       "concentrations": {
         "items": {
           "type": "number"
         },
-        "title": "Concentrations",
         "type": "array"
       },
       "diagnostics": {
         "default": false,
-        "title": "Diagnostics",
         "type": "boolean"
       },
       "signals": {
         "items": {
           "type": "number"
         },
-        "title": "Signals",
         "type": "array"
       },
       "standard_addition": {
@@ -323,12 +300,10 @@
       },
       "substance": {
         "default": "",
-        "title": "Substance",
         "type": "string"
       },
       "through_origin": {
         "default": false,
-        "title": "Through Origin",
         "type": "boolean"
       },
       "unknown_signals": {
@@ -343,17 +318,14 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Unknown Signals"
+        "default": null
       },
       "x_label": {
         "default": "Concentration",
-        "title": "X Label",
         "type": "string"
       },
       "y_label": {
         "default": "Signal",
-        "title": "Y Label",
         "type": "string"
       }
     },
@@ -361,7 +333,6 @@
       "concentrations",
       "signals"
     ],
-    "title": "generate_calibration_curveArguments",
     "type": "object"
   },
   "name": "generate_calibration_curve",
@@ -373,11 +344,9 @@
           "type": "string"
         },
         "default": {},
-        "title": "Files",
         "type": "object"
       },
       "name": {
-        "title": "Name",
         "type": "string"
       },
       "notes": {
@@ -385,22 +354,18 @@
         "items": {
           "type": "string"
         },
-        "title": "Notes",
         "type": "array"
       },
       "subtitle": {
         "default": "",
-        "title": "Subtitle",
         "type": "string"
       },
       "svg": {
         "default": "",
-        "title": "Svg",
         "type": "string"
       },
       "type": {
         "default": "plot",
-        "title": "Type",
         "type": "string"
       }
     },

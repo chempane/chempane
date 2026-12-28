@@ -3029,28 +3029,24 @@
           {
             "$ref": "#/$defs/MassBalancePurity"
           }
-        ],
-        "title": "Analysis"
+        ]
       }
     },
     "required": [
       "analysis"
     ],
-    "title": "calculate_labArguments",
     "type": "object"
   },
   "name": "calculate_lab",
   "outputSchema": {
     "properties": {
       "result": {
-        "title": "Result",
         "type": "string"
       }
     },
     "required": [
       "result"
     ],
-    "title": "calculate_labOutput",
     "type": "object"
   },
   "title": "Analyze quantitative lab measurements"

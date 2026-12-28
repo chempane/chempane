@@ -20,26 +20,22 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Labels"
+        "default": null
       },
       "structures": {
         "items": {
           "type": "string"
         },
-        "title": "Structures",
         "type": "array"
       },
       "title": {
         "default": "",
-        "title": "Title",
         "type": "string"
       }
     },
     "required": [
       "structures"
     ],
-    "title": "compare_moleculesArguments",
     "type": "object"
   },
   "name": "compare_molecules",
@@ -51,11 +47,9 @@
           "type": "string"
         },
         "default": {},
-        "title": "Files",
         "type": "object"
       },
       "name": {
-        "title": "Name",
         "type": "string"
       },
       "notes": {
@@ -63,22 +57,18 @@
         "items": {
           "type": "string"
         },
-        "title": "Notes",
         "type": "array"
       },
       "subtitle": {
         "default": "",
-        "title": "Subtitle",
         "type": "string"
       },
       "svg": {
         "default": "",
-        "title": "Svg",
         "type": "string"
       },
       "type": {
         "default": "plot",
-        "title": "Type",
         "type": "string"
       }
     },

@@ -8,7 +8,6 @@
     "properties": {
       "bioavailability": {
         "default": 1.0,
-        "title": "Bioavailability",
         "type": "number"
       },
       "clearance_l_per_h": {
@@ -20,8 +19,7 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Clearance L Per H"
+        "default": null
       },
       "dose_mg": {
         "anyOf": [
@@ -32,8 +30,7 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Dose Mg"
+        "default": null
       },
       "half_life_h": {
         "anyOf": [
@@ -44,8 +41,7 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Half Life H"
+        "default": null
       },
       "ka_per_h": {
         "anyOf": [
@@ -56,8 +52,7 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Ka Per H"
+        "default": null
       },
       "ke_per_h": {
         "anyOf": [
@@ -68,8 +63,7 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Ke Per H"
+        "default": null
       },
       "target_mg_per_l": {
         "anyOf": [
@@ -80,8 +74,7 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Target Mg Per L"
+        "default": null
       },
       "tau_h": {
         "anyOf": [
@@ -92,8 +85,7 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Tau H"
+        "default": null
       },
       "time_h": {
         "anyOf": [
@@ -104,8 +96,7 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Time H"
+        "default": null
       },
       "topic": {
         "enum": [
@@ -115,7 +106,6 @@
           "steady_state",
           "loading_dose"
         ],
-        "title": "Topic",
         "type": "string"
       },
       "vd_l": {
@@ -127,28 +117,24 @@
             "type": "null"
           }
         ],
-        "default": null,
-        "title": "Vd L"
+        "default": null
       }
     },
     "required": [
       "topic"
     ],
-    "title": "calculate_pharmacokineticsArguments",
     "type": "object"
   },
   "name": "calculate_pharmacokinetics",
   "outputSchema": {
     "properties": {
       "result": {
-        "title": "Result",
         "type": "string"
       }
     },
     "required": [
       "result"
     ],
-    "title": "calculate_pharmacokineticsOutput",
     "type": "object"
   },
   "title": "Calculate pharmacokinetics"
