@@ -32,14 +32,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from xml.sax.saxutils import escape
 
-from chempane.plot_svg import compact_plot_svg
-
 DESC_ID = "chempane-points"
 VERSION = 1
-# Der gehostete Server lehnt ein Ergebnis über 110.000 Zeichen ab, statt zu kürzen (remote.py). Ein
-# Diagramm, das bisher darunter lag, darf der Block nicht darüber heben: Dann entfällt er, und das
-# Panel verhält sich wie ohne ihn. Der Abstand trägt Titel, Notizen und Werkzeugliste.
-MAX_WIRE = 104_000
 _KEY = "_chempane_points"
 
 
@@ -120,11 +114,9 @@ def embed(svg: str, fig) -> str:
     if svg.startswith("<desc", end):
         end = svg.index("</desc>", end) + len("</desc>")
     text = escape(json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")))
-    named = f'{svg[:end]}<desc id="{DESC_ID}">{text}</desc>{svg[end:]}'
-    return named if _wire(named) <= MAX_WIRE else svg
+    return f'{svg[:end]}<desc id="{DESC_ID}">{text}</desc>{svg[end:]}'
 
 
-def _wire(svg: str) -> int:
-    """Länge des gekürzten SVG im Ergebnis: einmal strukturiert, einmal als JSON im Textblock, ASCII-maskiert."""
-    short = compact_plot_svg(svg)
-    return len(json.dumps(short)) + len(json.dumps(json.dumps(short, ensure_ascii=False)))
+def strip(svg: str) -> str:
+    """Das SVG ohne Block: Der gehostete Server lässt ihn weg, bevor er ein zu großes Ergebnis ablehnt."""
+    return re.sub(rf'<desc id="{DESC_ID}">[^<]*</desc>', "", svg, count=1)

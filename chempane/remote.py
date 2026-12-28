@@ -49,7 +49,7 @@ from starlette.requests import ClientDisconnect, Request
 from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
 
-from chempane import remote_budget
+from chempane import plot_points, remote_budget
 from chempane.arg_errors import BoundedErrorServer
 from chempane.calculator.lab import LabRequest
 from chempane.generator import generate_2d
@@ -2084,12 +2084,21 @@ def _panel_result(fn, tools: tuple[str, ...], cls=None, max_chars: int | None = 
             payload = cls(**payload.model_dump())
         payload.remoteTools = list(tools)
         data = payload.model_dump(mode="json", by_alias=True)
-        result = CallToolResult(
-            content=[TextContent(type="text", text=_compact_json(data))],
-            structured_content=data,
-        )
+
+        def packed() -> CallToolResult:
+            return CallToolResult(
+                content=[TextContent(type="text", text=_compact_json(data))],
+                structured_content=data,
+            )
+
+        result = packed()
         if max_chars is not None:
             size = result_size(result)
+            if size > max_chars and plot_points.DESC_ID in (data.get("svg") or ""):
+                # Die benannten Punkte sind eine Zugabe: lieber das Diagramm ohne Knöpfe als keines.
+                data["svg"] = plot_points.strip(data["svg"])
+                result = packed()
+                size = result_size(result)
             if size > max_chars:
                 raise ToolError(
                     f"This drawing is too large to show here ({size:,} characters; the limit is "

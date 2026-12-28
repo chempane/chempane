@@ -131,14 +131,17 @@ def _shown(text: str) -> float:
 def _name_points(fig, regression: dict, unknowns: Sequence[dict], x_label: str, y_label: str) -> None:
     """Standards, Proben und der Achsenabschnitt der Standardaddition als benannte Punkte."""
     unit = standard_unit(x_label)
+    # Mit innerem Standard tragen beide Achsen Verhältnisse zu ihm, keine Konzentration und kein Rohsignal.
+    ratio = x_label.startswith("Concentration ratio")
+    signal_name = "signal ratio" if ratio else "signal"
 
     def amount(text: str) -> str:
-        return f"{text} {unit}".rstrip()
+        return f"ratio {text}" if ratio else f"{text} {unit}".rstrip()
 
     def signal(value: float) -> tuple[str, float]:
         # Ohne den Achsennamen des Nutzers: Er steht einmal im Block, nicht an bis zu 40 Punkten.
         text = format_number(value)
-        return f"signal {text}", _shown(text)
+        return f"{signal_name} {text}", _shown(text)
 
     scatter = has_residual_scatter(regression)
     addition = regression.get("addition_intercept")
@@ -171,7 +174,8 @@ def _name_points(fig, regression: dict, unknowns: Sequence[dict], x_label: str, 
         x_name = x_name.removesuffix(f"({unit})").strip()
     plot_points.attach(
         fig, "calibration", named, x={"name": x_name, "unit": unit}, y=plot_points.axis(y_label),
-        delta=[{"of": "x", "symbol": "Δ concentration"}, {"of": "y", "symbol": "Δ signal"}],
+        delta=[{"of": "x", "symbol": "Δ concentration ratio" if ratio else "Δ concentration"},
+               {"of": "y", "symbol": f"Δ {signal_name}"}],
     )
 
 

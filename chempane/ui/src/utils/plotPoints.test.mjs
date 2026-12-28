@@ -126,3 +126,11 @@ test("Satz je Diagrammtyp: Punkte, Werte, Differenz und die passende Frage", () 
   assert.equal(two.label, "Compare these two signals");
   assert.equal(plotFollowUps({ name: "" }, { block: t, chosen: pick(t, "ep1"), note: "" }).length, 1, "auch ohne Namen des Diagramms");
 });
+
+test("Energie: Produkte stehen am Ende, auch hinter dem katalysierten Weg", () => {
+  const base = energy(), cat = [P("cat2", "ts", "Cat. TS1", "55 kJ/mol", [150, 170], { y: 55, group: "catalyzed" })];
+  const b = block({ ...base, points: [...base.points, ...cat] });
+  assert.equal(pointsStatus(b, pick(b, "p3", "cat2")), "Cat. TS1 → Products · ΔE −95 kJ/mol");
+  assert.equal(pointsStatus(b, pick(b, "cat2", "p1")), "Reactants → Cat. TS1 · ΔE 55 kJ/mol");
+  assert.equal(pointsStatus(b, pick(b, "cat2", "p2")), "TS1 → Cat. TS1 · ΔE −30 kJ/mol", "zwei Wege: erst ohne, dann mit Katalysator");
+});

@@ -64,9 +64,10 @@ export function general(value, sig) {
   return minus(value < 0 ? `-${text}` : text);
 }
 
-/** Zwei Punkte in der Reihenfolge des Diagramms: nach x, ohne x-Wert (Energieprofil) nach dem Verlauf. */
+/** Punkte in der Reihenfolge des Diagramms: nach x, ohne x-Wert (Energieprofil) nach dem Verlauf. Der katalysierte
+ *  Weg steht im Block hinter dem ersten; die Produkte teilen sich beide und kommen deshalb zuletzt. */
 export function inOrder(block, chosen) {
-  const at = (p) => block.points.indexOf(p);
+  const at = (p) => block.points.indexOf(p) + (p.kind === "products" ? block.points.length : 0);
   return [...chosen].sort((a, b) => (finite(a.x) && finite(b.x) ? a.x - b.x : 0) || at(a) - at(b));
 }
 

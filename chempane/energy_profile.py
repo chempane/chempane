@@ -353,7 +353,10 @@ def _name_points(fig, energies, labels, catalyzed, quantity, unit, schematic) ->
                                  y=None if schematic else float(value), group=group)
 
     own = "uncatalyzed" if catalyzed else ""
-    named = [point("p", i, len(energies), i, e, labels[i], own) for i, e in enumerate(energies)]
+    # Eine leere Beschriftung bleibt im Bild leer; der Knopf braucht trotzdem einen Namen.
+    spare = default_labels(len(energies))
+    named = [point("p", i, len(energies), i, e, labels[i] if labels[i].strip() else spare[i], own)
+             for i, e in enumerate(energies)]
     if catalyzed:
         n = len(catalyzed)
         names = default_labels(n)

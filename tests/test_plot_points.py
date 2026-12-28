@@ -418,3 +418,39 @@ def test_the_block_never_makes_the_hosted_server_refuse_a_drawing(char):
             assert result_size(result) < MAX_RESULT_CHARS
             if char == "W":
                 assert points_of(result.structured_content["svg"]), "mit gewöhnlichem Text ist der Block immer da"
+
+
+def test_block_gives_way_when_the_notes_fill_the_result():
+    """Die Grenze gilt dem ganzen Ergebnis: Lange Notizen zählen mit, nicht nur das SVG (Fremdprüfung 29.12.2026)."""
+    import asyncio
+
+    from chempane.remote import MAX_RESULT_CHARS, create_remote_server, result_size
+
+    args = _assay(True) | {"substance": "漢" * 120}
+    args["assay"]["unit"] = "µg/mL"
+    for sample in args["assay"]["samples"]:
+        sample["dilution_factors"] = [10.1234] * 10
+    result = asyncio.run(create_remote_server(("all",)).call_tool("generate_calibration_curve", args))
+    assert not result.is_error, result.content[0].text[:120]
+    assert result_size(result) < MAX_RESULT_CHARS
+    assert points_of(result.structured_content["svg"]) is None
+    assert json.loads(result.content[0].text) == result.structured_content
+
+
+def test_internal_standard_names_ratios_not_concentrations():
+    from chempane.server import _calibration_figure
+
+    a = _assay(True)
+    payload, _ = _calibration_figure(a["concentrations"], a["signals"], None, "", "Concentration", "Signal", False, assay=a["assay"])
+    data = points_of(payload.svg)
+    assert [d["symbol"] for d in data["delta"]] == ["Δ concentration ratio", "Δ signal ratio"]
+    assert data["x"] == {"name": "Concentration ratio (analyte / IS)", "unit": ""}
+    for p in data["points"]:
+        assert p["text"].startswith("ratio ") and "· signal ratio " in p["text"], p["text"]
+        assert "mg/L" not in p["text"]
+
+
+def test_station_without_a_label_gets_the_default_name_in_the_block_only():
+    svg = energy((0, 50, -20), labels=["Reactants", " ", "Products"])
+    assert [p["label"] for p in points_of(svg)["points"]] == ["Reactants", "TS", "Products"]
+    assert svg.count("TS") == 1
