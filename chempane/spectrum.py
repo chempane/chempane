@@ -27,6 +27,7 @@ matplotlib.use("Agg")
 from matplotlib import rc_context  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 
+from chempane import plot_points  # noqa: E402
 from chempane import plot_style as style  # noqa: E402
 from chempane.ph_plots import safe_text  # noqa: E402
 from chempane.plot_lock import serial  # noqa: E402
@@ -435,7 +436,34 @@ def _build_figure(
         prev_x, prev_above = lx, above
 
     _spread_overlapping_labels(fig, ax, placed)
+    _name_points(fig, cfg, spectrum_type, parsed)
     return fig
+
+
+def _name_points(fig: Figure, cfg: SpectrumConfig, spectrum_type: str, peaks: list[_Peak]) -> None:
+    """Jeder Peak als benannter Punkt, auch ohne Beschriftung, auf der gezeichneten Kurve.
+
+    Ohne y-Wert: Die Intensitäten sind schematisch, eine Differenz daraus wäre erfunden. Bei ORD
+    zählt die angegebene Position (Nulldurchgang der Bande), nicht das Extremum daneben.
+    """
+    axis = plot_points.axis(cfg.x_label)
+    named = []
+    for i, p in enumerate(peaks, start=1):
+        if cfg.kind == "bars":
+            height = 100.0 * p.intensity
+        elif cfg.kind == "transmission":
+            height = _transmission(cfg, peaks, p.position)
+        else:
+            height = _sum_value(cfg, peaks, p.position)
+        number = f"{p.position:.10g}".replace("-", "−")
+        text = f"{number} {axis['unit']}" if axis["unit"] else f"{axis['name']} {number}"
+        named.append(plot_points.Point(
+            f"peak{i}", "peak", p.label.strip() or text, text, (p.position, height), float(f"{p.position:.10g}"),
+        ))
+    plot_points.attach(
+        fig, f"spectrum_{spectrum_type}", named, x=axis, y=plot_points.axis(cfg.y_label),
+        delta=[{"of": "x", "symbol": "Δ" if axis["unit"] else f"Δ{axis['name']}"}],
+    )
 
 
 LABEL_GAP_PX = 12

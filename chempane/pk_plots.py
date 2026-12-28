@@ -15,7 +15,7 @@ matplotlib.use("Agg")
 
 from matplotlib.figure import Figure  # noqa: E402
 
-from chempane import pk  # noqa: E402
+from chempane import pk, plot_points  # noqa: E402
 from chempane import plot_style as style  # noqa: E402
 from chempane.ph_plots import (  # noqa: E402
     CURVE_POINTS,
@@ -96,6 +96,7 @@ def build_pk_figure(
         zeiten, gesamt = zip(*punkte)
     ax.plot(zeiten, gesamt, color=farbe, linewidth=2.2, label=f"{weg}, every {tau:g} h" if n > 1 else weg)
 
+    named: list[plot_points.Point] = []
     if tau:
         cl = ke * vd
         avg = pk.css_avg(dose, f if ka else 1.0, cl, tau)
@@ -106,6 +107,9 @@ def build_pk_figure(
         tm, cm = pk.tmax(ka, ke), pk.cmax(dose, f, vd, ke, ka)
         ax.plot([tm], [cm], marker="o", color=farbe)
         ax.annotate(f"Cmax {_g3(cm)} mg/L\nat {_g3(tm)} h", (tm, cm), textcoords="offset points", xytext=(10, 4), fontsize=style.NOTE)
+        named.append(plot_points.Point(
+            "cmax", "cmax", "Cmax", f"{_g3(cm)} mg/L at {_g3(tm)} h", (tm, cm), float(_g3(tm)), float(_g3(cm)),
+        ))
 
     # Die Grenzen tragen ihren Namen an der Linie; Grün gegen Zinnober bleibt auch bei
     # Rot-Grün-Schwäche ein Paar, und die Wörter MEC und MTC entscheiden ohnehin.
@@ -128,6 +132,8 @@ def build_pk_figure(
     _legend(ax)
     ax.grid(True, axis="y")
     fig.tight_layout()
+    plot_points.attach(fig, "pk", named, x=plot_points.axis("Time t [h]"),
+                       y=plot_points.axis("Plasma concentration C [mg/L]"))
     return fig
 
 
@@ -141,6 +147,7 @@ def build_dose_response_figure(
     kb: float | None = None,
     drug: str = "",
 ) -> Figure:
+    raw_unit = unit
     drug, unit = safe_text(drug), safe_text(unit)
     r = pk.dose_ratio(antagonist, kb) if antagonist is not None and kb is not None else 1.0
     lo = math.log10(ec50) - 3
@@ -152,6 +159,9 @@ def build_dose_response_figure(
     ax = fig.add_subplot()
     ax.plot(conc, [pk.response(c, ec50, emax, hill) for c in conc], color=ORAL, linewidth=2.0, label=f"agonist, EC50 = {ec50:g} {unit}")
     ax.axvline(ec50, color=ORAL, linewidth=0.8, linestyle=":")
+    named = [plot_points.Point(
+        "ec50", "ec50", "EC50", f"{ec50:g} {raw_unit}".rstrip(), (ec50, emax / 2), float(f"{ec50:g}"), emax / 2,
+    )]
     if r > 1.0:
         ec_shift = ec50 * r
         ax.plot(
@@ -162,6 +172,10 @@ def build_dose_response_figure(
             label=f"+ competitive antagonist {antagonist:g} {unit} (r = {_g3(r)})",
         )
         ax.axvline(ec_shift, color=style.VERMILLION, linewidth=0.9, linestyle=":")
+        named.append(plot_points.Point(
+            "ec50-shifted", "ec50", "EC50 with antagonist", f"{_g3(ec_shift)} {raw_unit}".rstrip(),
+            (ec_shift, emax / 2), float(_g3(ec_shift)), emax / 2,
+        ))
     ax.axhline(emax / 2, color=style.GUIDE, linewidth=0.9, linestyle="--")
     style.label_hline(ax, emax / 2, "50 %" if emax == 100 else "Emax / 2", style.META)
 
@@ -176,6 +190,12 @@ def build_dose_response_figure(
     # SVG um ein Drittel größer, ohne dass man an ihnen etwas abliest.
     ax.grid(True, which="major")
     fig.tight_layout()
+    plot_points.attach(
+        fig, "dose_response", named, x={"name": "Agonist concentration", "unit": raw_unit},
+        y=plot_points.axis("Response [% of Emax]" if emax == 100 else "Response"),
+        # r aus derselben Zahl wie die Legende, nicht aus den gerundeten EC50-Werten
+        delta=[{"symbol": "Dose ratio r", "text": _g3(r)}] if r > 1.0 else (),
+    )
     return fig
 
 

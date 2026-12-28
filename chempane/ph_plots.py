@@ -25,7 +25,7 @@ matplotlib.use("Agg")
 from matplotlib import rc_context  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 
-from chempane import plot_readout  # noqa: E402
+from chempane import plot_points, plot_readout  # noqa: E402
 from chempane import plot_style as style  # noqa: E402
 from chempane.ph_core import alpha_fractions, exact_ph  # noqa: E402,F401
 from chempane.plot_lock import serial  # noqa: E402
@@ -134,6 +134,8 @@ def build_titration_figure(
     fig = Figure(figsize=FIGSIZE, dpi=100)
     ax = fig.add_subplot()
     ax.plot(curve.volumes_ml, curve.ph, color=style.INK)
+    named: list[plot_points.Point] = []
+    ph_at = dict(zip(curve.volumes_ml, curve.ph))
 
     # Äquivalenzpunkte je Protolysestufe
     for i, v_eq in enumerate(curve.eq_volumes_ml, start=1):
@@ -152,6 +154,12 @@ def build_titration_figure(
             color=style.META,
             bbox=style.label_box(),
         )
+        volume, ph = f"{v_eq:.4g}", f"{ph_at[v_eq]:.2f}"
+        named.append(plot_points.Point(
+            f"ep{i}", "equivalence", f"EP{suffix}",
+            f"{volume} mL · pH {ph}" + ("" if visible else " · no visible jump in water"),
+            (v_eq, ph_at[v_eq]), float(volume), float(ph),
+        ))
 
     # Halbäquivalenz (Pufferpunkte): der Marker trägt den exakten pH, nicht pKa.
     # Bei sehr starker/schwacher Stufe weicht er ab (Phosphorsäure pKa3 12.35 →
@@ -166,11 +174,8 @@ def build_titration_figure(
                 c_na=c_titrant * v_half / total,
             )
             index = k + 1 if len(pka_values) > 1 else ""
-            label = (
-                f"pH = pKa{index} = {pka:g}"
-                if abs(ph - pka) < BUFFER_LABEL_TOLERANCE
-                else f"pH {ph:.2f} (pKa{index} = {pka:g})"
-            )
+            textbook = abs(ph - pka) < BUFFER_LABEL_TOLERANCE
+            label = f"pH = pKa{index} = {pka:g}" if textbook else f"pH {ph:.2f} (pKa{index} = {pka:g})"
             # Blau statt Rot: ein Pufferpunkt ist ein Messpunkt der Kurve, kein Alarm.
             ax.plot([v_half], [ph], marker="o", markersize=6, color=style.BLUE, zorder=3)
             ax.annotate(
@@ -183,6 +188,12 @@ def build_titration_figure(
                 color=style.BLUE,
                 bbox=style.label_box(),
             )
+            volume = f"{v_half:.4g}"
+            named.append(plot_points.Point(
+                f"buffer{k + 1}", "buffer", f"Buffer point {index}".rstrip(), f"{volume} mL · {label}",
+                # y wie angezeigt: Steht „pH = pKa“ im Bild, rechnet auch die Differenz damit.
+                (v_half, ph), float(volume), float(f"{pka:g}" if textbook else f"{ph:.2f}"),
+            ))
 
     if indicator:
         lo, hi = indicator["ph_range"]
@@ -204,6 +215,11 @@ def build_titration_figure(
     ax.set_title(f"Titration curve: {title}" if title else "Titration curve")
     ax.set_yticks(range(0, 15, 2))
     fig.tight_layout()
+    plot_points.attach(
+        fig, "titration", sorted(named, key=lambda p: p.pos[0]),
+        x=plot_points.axis("Titrant volume [mL]"), y=plot_points.axis("pH"),
+        delta=[{"of": "x", "symbol": "ΔV"}, {"of": "y", "symbol": "ΔpH", "digits": 2}],
+    )
     return fig
 
 
@@ -272,6 +288,19 @@ def build_species_figure(
     ax.set_ylabel("Species fraction α")
     ax.set_title(f"Species distribution: {title}" if title else "Species distribution")
     fig.tight_layout()
+    named = []
+    for k, pka in enumerate(pka_values):
+        # Bei pH = pKa sind die beiden Nachbarn gleich häufig. Liegt ein weiterer pKa nahe, teilen sie
+        # sich weniger als 1: Der Schnittpunkt liegt dann unter α = 0,5.
+        alpha = alpha_fractions(pka_values, pka)[k]
+        named.append(plot_points.Point(
+            f"pka{k + 1}", "pka", f"pKa{k + 1}" if n > 1 else "pKa",
+            f"pH {pka:g} · α {alpha:.2f} each", (pka, alpha), float(f"{pka:g}"), float(f"{alpha:.2f}"),
+        ))
+    plot_points.attach(
+        fig, "species", named, x=plot_points.axis("pH"), y=plot_points.axis("Species fraction α"),
+        delta=[{"of": "x", "symbol": "ΔpKa"}],
+    )
     return fig
 
 

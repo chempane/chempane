@@ -25,6 +25,8 @@ from xml.sax.saxutils import escape
 
 from matplotlib.colors import to_hex
 
+from chempane import plot_points
+
 DESC_ID = "chempane-readout"
 MIN_POINTS = 20          # darunter ist es eine Hilfslinie oder ein Marker, keine Kurve
 TOLERANCE = 0.0005       # Anteil der Achsenlänge: 0,007 pH auf einer Achse von 0 bis 14
@@ -155,7 +157,12 @@ def readout(fig) -> dict | None:
 
 
 def embed(svg: str, fig) -> str:
-    """Hängt die Stützpunkte als `<desc>` hinter das öffnende `<svg>`-Tag; ohne Kurven unverändert."""
+    """Kurvenwerte und benannte Punkte (plot_points) als zwei `<desc>` hinter das öffnende `<svg>`-Tag."""
+    return plot_points.embed(_embed_readout(svg, fig), fig)
+
+
+def _embed_readout(svg: str, fig) -> str:
+    """Hängt die Stützpunkte hinter das öffnende `<svg>`-Tag; ohne Kurven unverändert."""
     data = readout(fig)
     start = svg.find("<svg")
     end = svg.find(">", start)

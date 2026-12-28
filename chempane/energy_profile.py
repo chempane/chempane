@@ -46,6 +46,7 @@ matplotlib.use("Agg")
 
 from matplotlib.figure import Figure  # noqa: E402
 
+from chempane import plot_points  # noqa: E402
 from chempane import plot_style as style  # noqa: E402
 from chempane.ph_plots import FIGSIZE, _fig_png, _fig_svg, safe_text  # noqa: E402
 from chempane.plot_lock import serial  # noqa: E402
@@ -218,6 +219,7 @@ def build_figure(
     schematic: bool = False,
 ) -> Figure:
     axis_name, symbol, barrier_tex, _, delta_tex, _ = QUANTITIES[quantity]
+    raw_labels, raw_unit = labels, unit
     unit = safe_text(unit)
     labels = [safe_text(label) for label in labels]
     n = len(energies)
@@ -326,7 +328,43 @@ def build_figure(
     ax.spines[["top", "right"]].set_visible(False)
     fig.tight_layout()
     _place_labels(fig, ax, pending)
+    _name_points(fig, energies, raw_labels, catalyzed, quantity, raw_unit, schematic)
     return fig
+
+
+def _name_points(fig, energies, labels, catalyzed, quantity, unit, schematic) -> None:
+    """Stationäre Punkte als benannte Punkte, der katalysierte Weg als eigene Gruppe.
+
+    Eine Vorlage hat keine Energiewerte: Ihre Zahlen formen nur die Kurve und stehen deshalb auch
+    hier nirgends. Die Werte des Nutzers bleiben ungerundet, damit die Differenz im Panel dieselbe
+    Zahl ergibt wie die Barriere im Bild (beide aus den vollen Werten, dann vier Stellen).
+    """
+    axis_name, symbol, *_, delta = QUANTITIES[quantity]
+    last = len(energies) - 1
+
+    def kind(i: int, n: int) -> str:
+        return "reactants" if i == 0 else "products" if i == n - 1 else "ts" if _is_ts(i) else "intermediate"
+
+    def text(value: float) -> str:
+        return "schematic" if schematic else f"{value:.12g} {unit}".rstrip().replace("-", "−", value < 0)
+
+    def point(prefix, i, n, x, value, label, group):
+        return plot_points.Point(f"{prefix}{i + 1}", kind(i, n), label, text(value), (x, value),
+                                 y=None if schematic else float(value), group=group)
+
+    own = "uncatalyzed" if catalyzed else ""
+    named = [point("p", i, len(energies), i, e, labels[i], own) for i, e in enumerate(energies)]
+    if catalyzed:
+        n = len(catalyzed)
+        names = default_labels(n)
+        # Edukte und Produkte sind dieselben Punkte wie auf dem unkatalysierten Weg
+        named += [point("cat", i, n, i * last / (n - 1), e, f"Cat. {names[i]}", "catalyzed")
+                  for i, e in enumerate(catalyzed) if 0 < i < n - 1]
+    plot_points.attach(
+        fig, "energy", named, x={"name": "Reaction coordinate", "unit": ""},
+        y={"name": f"{axis_name} {symbol}", "unit": "" if schematic else unit},
+        delta=() if schematic else [{"of": "y", "symbol": delta, "sig": 4}], schematic=schematic,
+    )
 
 
 # Kandidaten für eine Barriere-Beschriftung: Seite des Pfeils und Höhe als Anteil

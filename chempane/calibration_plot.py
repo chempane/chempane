@@ -11,8 +11,9 @@ from collections.abc import Sequence
 
 from matplotlib.figure import Figure
 
+from chempane import plot_points  # noqa: E402
 from chempane import plot_style as style  # noqa: E402
-from chempane.calibration import format_number, has_residual_scatter
+from chempane.calibration import format_number, has_residual_scatter, standard_unit
 from chempane.ph_plots import DPI, FIGSIZE, _fig_png, _fig_svg, safe_text  # noqa: F401
 from chempane.plot_lock import serial  # noqa: E402
 
@@ -30,6 +31,7 @@ def build_figure(
     y_label: str = "Signal",
     diagnostics: bool = False,
 ) -> Figure:
+    raw_x_label, raw_y_label = x_label, y_label
     title, x_label, y_label = safe_text(title), safe_text(x_label), safe_text(y_label)
     if diagnostics:
         fig = Figure(figsize=(FIGSIZE[0], FIGSIZE[1] + 2), dpi=100)
@@ -112,7 +114,64 @@ def build_figure(
     ax.legend(frameon=False, loc="best")
     fig.tight_layout()
     _place_sample_labels(fig, ax, regression, x, y, line_x, labels)
+    _name_points(fig, regression, unknowns, raw_x_label, raw_y_label)
     return fig
+
+
+def _reading(u: dict) -> str:
+    """Abgelesene Konzentration einer Probe, wie sie im Bild steht."""
+    return u.get("display", format_number(u["concentration"], ".4g"))
+
+
+def _shown(text: str) -> float:
+    """„6.96 mg/L“ → 6.96: die Zahl so, wie sie angezeigt wird."""
+    return float(text.split()[0].replace("−", "-"))
+
+
+def _name_points(fig, regression: dict, unknowns: Sequence[dict], x_label: str, y_label: str) -> None:
+    """Standards, Proben und der Achsenabschnitt der Standardaddition als benannte Punkte."""
+    unit = standard_unit(x_label)
+
+    def amount(text: str) -> str:
+        return f"{text} {unit}".rstrip()
+
+    def signal(value: float) -> tuple[str, float]:
+        # Ohne den Achsennamen des Nutzers: Er steht einmal im Block, nicht an bis zu 40 Punkten.
+        text = format_number(value)
+        return f"signal {text}", _shown(text)
+
+    scatter = has_residual_scatter(regression)
+    addition = regression.get("addition_intercept")
+    name = "Standard" if addition is None else "Addition"
+    named = []
+    for i, (cx, cy, rest) in enumerate(zip(regression["x"], regression["y"], regression["residuals"]), start=1):
+        shown, (level, sy) = format_number(cx), signal(cy)
+        named.append(plot_points.Point(
+            f"std{i}", "standard", f"{name} {i}",
+            f"{amount(shown)} · {level} · residual {format_number(rest if scatter else 0.0, '.3g')}",
+            (cx, cy), _shown(shown), sy, "Standards" if addition is None else "Additions",
+        ))
+    for i, u in enumerate(unknowns, start=1):
+        level, sy = signal(u["signal"])
+        text = _reading(u)
+        named.append(plot_points.Point(
+            f"sample{i}", "sample", f"Sample {u.get('sample_index', i)}",
+            f"{text if 'display' in u else amount(text)} · {level}" + (" · extrapolated" if u.get("extrapolated") else ""),
+            (u["concentration"], u["signal"]), _shown(text), sy, "Samples",
+        ))
+    if addition is not None:
+        shown = format_number(addition)
+        named.append(plot_points.Point(
+            "x-intercept", "intercept", "x-intercept", amount(shown), (addition, 0.0), _shown(shown), 0.0,
+        ))
+    # Einheit in eckigen oder runden Klammern am Ende gehört nicht in den Namen
+    x_name = plot_points.axis(x_label)["name"]
+    if unit:
+        x_name = x_name.removesuffix(f"({unit})").strip()
+    plot_points.attach(
+        fig, "calibration", named, x={"name": x_name, "unit": unit}, y=plot_points.axis(y_label),
+        delta=[{"of": "x", "symbol": "Δ concentration"}, {"of": "y", "symbol": "Δ signal"}],
+    )
 
 
 def _corners(conc: float, line_x: list, rising: bool) -> list[tuple[int, int]]:
@@ -166,7 +225,7 @@ def _place_sample_labels(fig, ax, regression, x, y, line_x, labels) -> None:
         )
 
     for u, conc, sig in labels:
-        text = u.get("display", format_number(conc, ".4g")) + (
+        text = _reading(u) + (
             " (extrapolated)" if u.get("extrapolated") else ""
         )
         if "sample_index" in u:
