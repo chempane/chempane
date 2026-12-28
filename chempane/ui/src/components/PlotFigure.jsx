@@ -21,8 +21,12 @@ export function svgSource(svg) {
  *  (utils/plotReadout.js), zeichnet die Bühne beim Überfahren ein Lot, je Kurve einen Punkt und
  *  die Werte dazu — in das eingesetzte SVG selbst, also in dessen Koordinaten und ohne dass sich
  *  die Höhe des Panels ändert. Die Zeichnung in `data.svg` bleibt unberührt (Export, Datei). */
-function useReadout(ref, svg, onMark) {
+function useReadout(ref, svg, onMark, note) {
   const app = useAppBridge();
+  const noted = useRef(note);
+  const redraw = useRef(null);
+  noted.current = note;
+  useEffect(() => { redraw.current?.(); }, [note]);
   useEffect(() => {
     const stage = ref.current;
     const svgEl = stage?.querySelector("svg");
@@ -37,10 +41,11 @@ function useReadout(ref, svg, onMark) {
     stage.setAttribute("role", "group");
     stage.setAttribute("aria-label", hint);
     const pin = (point) => {
-      const text = drawPoint(svgEl, readout, point);
+      const text = drawPoint(svgEl, readout, point, noted.current);
+      redraw.current = point ? () => drawPoint(svgEl, readout, point, noted.current) : null;
       pinned = point?.guide ?? null;
       stage.setAttribute("aria-label", text ? text + ". " + hint : hint);
-      onMark?.(text);
+      onMark?.(text, () => pin(null));
       return text;
     };
     const release = offerPlot(app, (x) => {
@@ -71,6 +76,7 @@ function useReadout(ref, svg, onMark) {
     for (const [type, fn] of Object.entries(listeners)) stage.addEventListener(type, fn);
     return () => {
       release?.();
+      redraw.current = null;
       for (const [type, fn] of Object.entries(listeners)) stage.removeEventListener(type, fn);
       for (const name of ["tabindex", "title", "role", "aria-label"]) stage.removeAttribute(name);
       stage.removeAttribute("data-readout");
@@ -78,9 +84,16 @@ function useReadout(ref, svg, onMark) {
   }, [ref, svg, app, onMark]);
 }
 
-export default function PlotFigure({ svg, kind = "", onMark }) {
+// onMark(text, release): festgehaltene Ablesung und wie man sie löst · note: eigene Beschriftung am Punkt ·
+// decorate(svgEl): zeichnet eine Auswahl ins eingesetzte SVG · onPick({x, y}): Klick in SVG-Koordinaten (W22)
+export default function PlotFigure({ svg, kind = "", onMark, note = "", decorate, onPick }) {
   const ref = useRef(null);
-  useReadout(ref, svg, onMark);
+  useReadout(ref, svg, onMark, note);
+  useEffect(() => { decorate?.(ref.current?.querySelector("svg")); }, [svg, decorate]);
+  const pick = onPick && ((e) => {
+    const t = getSvgTransform(ref);
+    if (t) onPick(clientToViewBox(t, e.clientX, e.clientY));
+  });
   // Seitenverhältnis der Figur (Höhe/Breite): in Fill passt sich die Bühne einer hochformatigen
   // DC-Platte an, statt unter ihr leer zu bleiben (Etappe 5, b-graphics.css).
   const w = naturalWidth(svg), h = naturalHeight(svg);
@@ -92,6 +105,8 @@ export default function PlotFigure({ svg, kind = "", onMark }) {
       data-svg-source={svgSource(svg)}
       data-plot-kind={kind || "plot"}
       style={w && h ? { "--plot-aspect": (h / w).toFixed(4) } : undefined}
+      data-pickable={onPick ? "" : undefined}
+      onClick={pick}
       dangerouslySetInnerHTML={{ __html: svg }}
     />
   );

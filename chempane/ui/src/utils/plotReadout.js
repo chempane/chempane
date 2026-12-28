@@ -193,7 +193,8 @@ export function drawReadout(svgEl, readout, viewX, cssScale) {
   return drawPoint(svgEl, readout, readoutPoint(readout, { viewX, cssScale }));
 }
 
-export function drawPoint(svgEl, readout, point) {
+// `note` = eigene Beschriftung des Nutzers am festgehaltenen Punkt (W22)
+export function drawPoint(svgEl, readout, point, note = "") {
   const doc = svgEl.ownerDocument;
   let layer = svgEl.querySelector(`#${LAYER_ID}`);
   if (!layer) {
@@ -211,7 +212,8 @@ export function drawPoint(svgEl, readout, point) {
     if (content) el.textContent = content;
     layer.appendChild(el);
   };
-  const [, y0, x1, y1] = readout.box;
+  const [x0, y0, x1, y1] = readout.box;
+  let spot = null;
   add("line", { x1: guide, x2: guide, y1: y0, y2: y1, stroke: "#555555", "stroke-width": 0.8, "stroke-dasharray": "3 3" });
   for (const [i, series] of readout.series.entries()) {
     const y = values[i];
@@ -219,6 +221,13 @@ export function drawPoint(svgEl, readout, point) {
     const p = viewPoint(readout, x, y);
     if (p.y < y0 - 0.5 || p.y > y1 + 0.5) continue;
     add("circle", { cx: p.x.toFixed(2), cy: p.y.toFixed(2), r: 4, fill: series.color, stroke: "#ffffff", "stroke-width": 1.5 });
+    spot ??= p;
+  }
+  if (note && spot) {
+    // Zur Mitte hin, damit der Text in der Achsenfläche bleibt
+    const left = spot.x > (x0 + x1) / 2;
+    add("text", { x: (spot.x + (left ? -8 : 8)).toFixed(2), y: Math.max(y0 + 12, spot.y - 8).toFixed(2), "text-anchor": left ? "end" : "start",
+      "font-size": 11, "font-weight": 600, "font-family": "'DejaVu Sans', Arial, Helvetica, sans-serif", class: "plot-note-label" }, note);
   }
   // Rechts über der Achse: Titel und Legendenzeile stehen links, dort ist Platz.
   add("text", { x: x1, y: y0 - 7, "text-anchor": "end", "font-size": 11, "font-family": "'DejaVu Sans', Arial, Helvetica, sans-serif", class: "plot-readout" }, text);
