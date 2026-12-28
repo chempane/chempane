@@ -38,6 +38,11 @@
 @media (max-width: 619px) { .plot-panel:has(.plot-reading.is-active) .plot-readout { display: none; } }
 /* Diagramme (W23): Namen des Nutzers sind bis zu 40 Zeichen lang; ein Knopf bleibt trotzdem einzeilig */
 .plot-select .select-chip { max-width: 100%; }
+/* Gewählt bleibt gleich breit, sonst bricht die Reihe um und das Panel springt: kein Punkt (alle hätten dieselbe
+   Farbe), und die kräftigere Schrift kommt aus dem Strich statt aus dem Schnitt. */
+.plot-select .select-chip > .chip-dot { display: none; }
+.plot-select .select-chip[aria-pressed="true"] { font-weight: var(--weight-regular); }
+.plot-select .select-chip[aria-pressed="true"] > span:not(.select-detail) { -webkit-text-stroke: 0.5px currentColor; }
 .plot-select .select-chip > span:not(.chip-dot) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plot-select .select-chip > .select-detail { flex: 0 0 auto; }
 .plot-select .selection-text { overflow-wrap: anywhere; }
