@@ -722,16 +722,29 @@ def _short_wait(slot, message):
 
 
 @contextmanager
-def _tool_slot(slot, message, seconds=3.0):
+def _heavy_call(message):
     if not _HEAVY_CALLS.acquire(blocking=False):
         raise ToolError(message)
+    try:
+        yield
+    finally:
+        _HEAVY_CALLS.release()
+
+
+@contextmanager
+def _slot_wait(slot, message, seconds=3.0):
     token = _SLOT_DEADLINE.set(time.monotonic() + seconds)
     try:
         with _short_wait(slot, message):
             yield
     finally:
         _SLOT_DEADLINE.reset(token)
-        _HEAVY_CALLS.release()
+
+
+@contextmanager
+def _tool_slot(slot, message, seconds=3.0):
+    with _heavy_call(message), _slot_wait(slot, message, seconds):
+        yield
 
 
 # Derselbe Schlüssel wie beim HTTP-Limit, nur als prozesslokaler Hash.
@@ -913,7 +926,8 @@ def remote_compare_molecules(
         labels: Optional pair of display labels, up to 40 characters each.
         title: Optional heading, up to 120 characters.
     """
-    with _tool_slot(_COMPARE_SLOT, "Structure comparison is busy. Please retry shortly."):
+    busy = "Structure comparison is busy. Please retry shortly."
+    with _heavy_call(busy):
         if labels is not None and len(labels) != 2:
             raise ValueError("Provide one label per structure.")
         pair = _pair_inputs(structures)
@@ -921,7 +935,8 @@ def remote_compare_molecules(
         title = _check_text(title, "Title")
         resolve_one = _limited_resolver(_MAX_COMPARE, bound_graph=True)
         resolved = {name: resolve_one(name) for name in dict.fromkeys(pair)}
-        with _EMBED_BUDGET.charge():
+        # Erst nachschlagen, dann den Platz belegen: eine langsame Quelle hält sonst andere Vergleiche auf.
+        with _slot_wait(_COMPARE_SLOT, busy), _EMBED_BUDGET.charge():
             payload, *_ = _comparison_figure(
                 pair, labels, title, resolve_fn=resolved.__getitem__, mcs_timeout=1,
             )

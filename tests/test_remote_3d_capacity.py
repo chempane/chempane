@@ -1,5 +1,6 @@
 """Ein einzelner langsamer 3D-Aufruf darf die anderen Werkzeuge nicht aufhalten."""
 
+import threading
 from concurrent.futures import ThreadPoolExecutor, wait
 from functools import wraps
 from threading import Event
@@ -224,11 +225,32 @@ def test_comparison_lookup_leaves_cpu_slot_free(monkeypatch):
         try:
             assert entered.wait(2)
             assert remote.remote_generate_3d("CCO").formula == "C2H6O"
+            # Eine langsame Namenssuche belegt den Vergleichsplatz nicht (Science-Probe 28.12.2026: zweimal „busy“).
+            assert remote.remote_compare_molecules(["C", "N"]).svg
+        finally:
+            finish.set()
+        assert future.result().svg
+
+
+def test_slow_lookups_stay_bounded(monkeypatch):
+    finish, entered = Event(), threading.Semaphore(0)
+
+    def slow(name):
+        entered.release()
+        assert finish.wait(5)
+        raise ValueError("done")
+
+    monkeypatch.setattr(remote, "resolve", slow)
+    with ThreadPoolExecutor(3) as pool:
+        futures = [pool.submit(remote.remote_compare_molecules, ["CCN", "CCC"]) for _ in range(3)]
+        try:
+            for _ in futures:
+                assert entered.acquire(timeout=2)
             with pytest.raises(ToolError, match="busy"):
                 remote.remote_compare_molecules(["C", "N"])
         finally:
             finish.set()
-        assert future.result().svg
+        assert all(isinstance(f.exception(), ValueError) for f in futures)
 
 
 @pytest.mark.parametrize("slot,invoke", [
