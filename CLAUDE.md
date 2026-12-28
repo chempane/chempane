@@ -345,6 +345,14 @@ list. Strand and helix numbers are counted along the chain by the panel and need
 Claude says how they are counted.
 `ui/src/host/selection.e2e.mjs` runs all four panels at the end of `test:host`.
 
+**Named points in diagrams (W23, 29.12.2026).** `plot_points.py` writes them into the SVG as `<desc id="chempane-points">`
+(format in its docstring; `v`, `id`, `label`, `text`, `at` are a promise to files, models and old chats). Renderers name only
+what they already compute and draw, from the same variable as the label in the picture; schematic templates carry no numbers.
+`plot_points.embed` drops the block when it would push a drawing over the hosted size limit. In the panel `PlotSelection.jsx`
+holds one slot for either a free reading or named points (also when Claude calls `mark_plot_value`); differences are computed
+from the displayed numbers (`utils/plotPoints.js`). A chosen button keeps its width, otherwise the row wraps and the panel
+jumps — measure this with the Mac system font, a Linux run does not show it.
+
 **Tool titles, annotations and prompts live next to the registration.** `_TOOL_LABELS` in `server.py` gives
 every tool a human `title` and honest `ToolAnnotations` (a tool that writes under the output folder is not
 read-only; `export_anki_deck` is destructive because it updates notes in Anki); a new tool needs an entry, and

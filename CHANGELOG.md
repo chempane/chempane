@@ -14,6 +14,8 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 - The panel lets the user pick parts of a result and ask about them. Protein: strands and helices as buttons per chain, coloured and named in the model, with residue count and, for two sections, the Cα distance. Spectrum: the pinned point. TLC plate: spots, with ΔRf for two. Molecule: a single atom or a stereocentre. A status line states what is selected, an optional own label appears in the picture, and "Continue in chat" sends a sentence that spells the selection out. Escape clears it. In study mode the selection names neither compound nor group. In the hosted protein view the stage in the chat is 440 px high instead of 520, so model and buttons fit together.
 
+- Curves, spectra and energy profiles carry named points the user can pick: equivalence and buffer points, pKa crossings, bands and mass peaks, Cmax, EC50, standards and samples of a calibration line, and the levels of an energy profile. A button or a click near the point rings it in the picture; two points give the difference (ΔV and ΔpH, Δ in cm⁻¹, nm, ppm or m/z, ΔE), and "Continue in chat" asks about exactly these points. Schematic energy templates carry no numbers and say so. The points travel as a `<desc id="chempane-points">` block in the SVG; the drawing itself does not change.
+
 - The hosted connector adds `compare_molecules` for two structures and `generate_mechanism` for reaction steps with curved arrows. Two starter prompts compare alcohols and show an SN2 mechanism.
 
 - The public hosted connector now offers `generate_3d`: a rotatable 3D model for structures of up to 80 heavy atoms. The server builds one model at a time; other 3D requests that arrive while it is busy get a message to retry shortly.
@@ -30,6 +32,7 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Spectra: closely spaced bands no longer run off the top of the plot when they add up (UV/Vis bands at 260 and 275 nm, for example); the axis grows with the curve and the labels sit on it. In CD and ORD spectra with overlapping bands the labels now sit on the drawn curve instead of floating beside it.
 - Local and hosted two-molecule comparisons align drawings on the common scaffold where possible and highlight changes in bond order between shared atoms.
 - Hosted 3D calculations now use separate CPU credit per network (IPv4 address or IPv6 /64). A large calculation can delay the next one from the same network. A separate server-wide limit protects other tools during sustained load.
 - IR bands: several ranges now follow measured spectra. The aromatic ring band reaches 1615 cm⁻¹; diaryl ketones without an ortho or para donor start at 1660 and six-membered cyclic enones at 1655; N-aroyl and N-acetyl derivatives of pyrrole and indole get their own C=O bands (1670–1700 and 1700–1730); free fenamic acids show 1650–1665 unless an ortho hydroxyl group is present, and 2-hydroxybenzoic acids show 1650–1675; a benzofuran-3-one shows 1705–1715. 2-Arylpropionic acids keep the usual acid range with a note that a solid can show two bands outside it.
