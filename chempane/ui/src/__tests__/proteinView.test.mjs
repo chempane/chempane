@@ -487,3 +487,16 @@ test("gehostetes Protein: fällt der WebGL-Kontext aus, steht die Spur mit Hinwe
     viewerDeps.createRibbon = original;
   }
 });
+
+test("gehostetes Protein aus einzelnen Resten bleibt bei der Spur, ohne WebGL-Hinweis", async () => {
+  const one = { ...PROTEIN, remote: true, files: {}, protein: { ...PROTEIN.protein,
+    chains: [{ ...PROTEIN.protein.chains[0], segments: [{ start: 1, c: "0 0 0", ss: "C" }] }] } };
+  const { container, unmount } = render(React.createElement(ProteinView, { data: one }));
+  try {
+    await flush();
+    assert.equal(container.querySelector("[data-protein-viewer]").getAttribute("data-protein-viewer"), "trace");
+    assert.ok(!textOf(container).includes("unavailable"));
+  } finally {
+    unmount();
+  }
+});

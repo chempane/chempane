@@ -170,6 +170,10 @@ export default function ProteinView({ data }) {
         ctl.current = made;
         setEngine("ready");
       } catch (err) {
+        if (/no ribbon/.test(err?.message || "")) {
+          if (alive) setEngine("trace"); // nur einzelne Reste: kein Ausfall, die Spur zeigt sie
+          return;
+        }
         if (alive) setEngine("failed");
         if (typeof console !== "undefined") console.warn("protein cartoon unavailable, showing the backbone trace:", err?.message || err);
       }
@@ -302,7 +306,7 @@ export default function ProteinView({ data }) {
           ))}
         </div>
         {engine === "failed" && !onScheme && (
-          <Hint tone="warn">3D cartoon unavailable here. Showing the backbone trace.</Hint>
+          <Hint tone="warn">3D cartoon unavailable here (no WebGL) — showing the backbone trace.</Hint>
         )}
         {noteText && <Hint className="protein-note" data-scheme-caption={scheme?.caption ? "" : undefined} title={noteText}>{noteText}</Hint>}
       </div>
