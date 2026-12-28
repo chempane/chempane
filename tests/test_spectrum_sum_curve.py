@@ -70,3 +70,31 @@ def test_what_fits_keeps_the_old_axis(kind, peaks):
     assert ax.get_ylim() == (0, 1.18)
     for text, peak in zip([t for t in ax.texts if t.get_text()], [p for p in peaks if p.get("label")]):
         assert text.xy == (peak["position"], peak.get("intensity", 1.0))
+
+
+# CD und ORD: überlappende Banden mit Vorzeichen. „192“ stand bei Δε 1,1, die Kurve lag dort bei 0,1.
+HELIX = [
+    {"position": 192, "intensity": 90, "label": "192"},
+    {"position": 208, "intensity": -80, "label": "208"},
+    {"position": 222, "intensity": -75, "label": "222"},
+]
+
+
+@pytest.mark.parametrize("kind", ["cd", "ord"])
+def test_signed_labels_point_at_the_drawn_curve(kind):
+    ax = _figure(kind, HELIX).axes[0]
+    line = _curve(ax)
+    height = dict(zip(line.get_xdata(), line.get_ydata()))
+    labels = [t for t in ax.texts if t.get_text()]
+    assert len(labels) == 3
+    for text in labels:
+        x, y = text.xy
+        assert y == pytest.approx(height[x], abs=1e-9)
+
+
+@pytest.mark.parametrize("kind", ["cd", "ord"])
+def test_separate_signed_bands_keep_their_labels(kind):
+    peaks = [{"position": 250, "label": "A"}, {"position": 450, "intensity": -0.6, "label": "B"}]
+    ax = _figure(kind, peaks).axes[0]
+    width = spectrum.SPECTRUM_TYPES[kind].default_width if kind == "ord" else 0
+    assert [t.xy for t in ax.texts if t.get_text()] == [(250 + width, 1.0), (450 + width, -0.6)]

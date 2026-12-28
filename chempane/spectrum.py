@@ -333,7 +333,9 @@ def _apex(
     `on_sum`: auf der gezeichneten Summenkurve statt auf der Einzelbande.
     """
     if on_sum:
-        return p.position, _sum_value(cfg, peaks, p.position), True
+        x = p.position + p.width if cfg.kind == "cotton" else p.position
+        # Die Seite bleibt die der Bande: Eine positive wird oben benannt, auch wo Nachbarn sie drücken.
+        return x, _sum_value(cfg, peaks, x), cfg.kind == "absorption" or p.intensity > 0
     if cfg.kind == "transmission":
         # Auf der Kurve, nicht auf der Einzelbande — Nachbarn vertiefen sie.
         return p.position, _transmission(cfg, peaks, p.position), False
@@ -342,6 +344,17 @@ def _apex(
     if cfg.kind == "cotton":
         return p.position + p.width, p.intensity, p.intensity > 0
     return p.position, p.intensity, p.intensity > 0
+
+
+def _labels_on_sum(cfg: SpectrumConfig, peaks: list[_Peak], y: Sequence[float]) -> bool:
+    """Gehört die Beschriftung an die Summenkurve, weil die Einzelbanden sichtbar daneben liegen?"""
+    if cfg.kind not in ("signed", "cotton"):
+        return _overflows(cfg, y)
+    # Mit Vorzeichen heben sich Nachbarn auch auf. Ab 2 % der Kurvenhöhe schwebt die Schrift sichtbar.
+    slack = 0.02 * max(abs(v) for v in y)
+    return any(
+        abs(_apex(cfg, p, peaks, True)[1] - _apex(cfg, p, peaks)[1]) > slack for p in peaks if p.label
+    )
 
 
 @serial
@@ -400,8 +413,9 @@ def _build_figure(
     y_lo = ax.get_ylim()[0]
     y_span = ax.get_ylim()[1] - y_lo
     px_per_pt = fig.dpi / 72.0
+    on_sum = _labels_on_sum(cfg, parsed, y)
     labeled = sorted(
-        ((_apex(cfg, p, parsed, _overflows(cfg, y)), p) for p in parsed if p.label),
+        ((_apex(cfg, p, parsed, on_sum), p) for p in parsed if p.label),
         key=lambda item: item[0][0],
     )
     placed: list = []
