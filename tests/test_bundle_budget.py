@@ -8,6 +8,10 @@ hinter der großen Engine verstecken — deshalb zwei Grenzen.
 
 Rot heißt nicht „Grenze anheben“: erst nachsehen, was dazugekommen ist. Angehoben
 wird nur bewusst, mit dem Grund im selben Commit.
+
+29.12.2026, 650.000 → 670.000 (W23): Die benannten Punkte in sieben Diagrammtypen (lesen, treffen,
+Differenz, Zeichnen, Sätze) kosten 12.566 B, der Start-Teil wuchs von 637.499 auf 650.065 B. Rund
+74.000 B davon sind durchgehend der Kommentar mit den Lizenztexten, kein Code.
 """
 
 import re
@@ -16,7 +20,7 @@ from pathlib import Path
 DIST = Path(__file__).resolve().parents[1] / "chempane" / "ui" / "dist" / "index.html"
 ENGINE = re.compile(rb'<script type="text/plain" id="chem-cartoon-engine">(.*?)</script>', re.S)
 
-START_BUDGET = 650_000      # jedes Panel parst das beim Start
+START_BUDGET = 670_000      # jedes Panel parst das beim Start
 ENGINE_BUDGET = 2_700_000   # nur bei Proteinen ausgeführt
 
 
