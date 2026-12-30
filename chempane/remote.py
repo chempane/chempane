@@ -54,6 +54,7 @@ from chempane.arg_errors import BoundedErrorServer
 from chempane.calculator.lab import LabRequest
 from chempane.generator import generate_2d, stereo_fixed_by_cage
 from chempane.payloads import (
+    CalculationPayload,
     CalibrationAssay,
     FunctionalGroup,
     MechanismPayload,
@@ -79,6 +80,7 @@ from chempane.resolver import (
     resolve,
     structure_notation,
 )
+from chempane.result_budget import calculation_result
 from chempane.server import (
     _RESOURCE_URI,
     _UI_META,
@@ -1201,7 +1203,7 @@ def remote_calculate_ph(
     acid_molar_mass: float = 0.0,
     base_molar_mass: float = 0.0,
     drug_type: Literal["acid", "base"] = "acid",
-) -> str:
+) -> CalculationPayload:
     """Calculate pH, buffer composition and buffer recipes, with the working.
 
     Solves the exact charge balance on the server and puts the textbook
@@ -2052,7 +2054,7 @@ _EXTRA_TOOLS = {
         True,
     ),
     "predict_spectrum": (remote_predict_spectrum, "Predict IR bands and NMR signals", True, False),
-    "calculate_ph": (remote_calculate_ph, "Calculate a pH", False, False),
+    "calculate_ph": (remote_calculate_ph, "Calculate a pH", False, True),
     "generate_spectrum": (remote_generate_spectrum, "Draw a spectrum", False, True),
     "generate_tlc": (remote_generate_tlc, "Draw a TLC plate", False, True),
     "generate_calibration_curve": (remote_generate_calibration_curve, "Plot a calibration curve", False, True),
@@ -2096,6 +2098,8 @@ def _panel_result(fn, tools: tuple[str, ...], cls=None, max_chars: int | None = 
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
         payload = fn(*args, **kwargs)
+        if isinstance(payload, CalculationPayload):
+            return calculation_result(payload)  # höchstens rund ein Viertel der Grenze (tests/test_remote_tools.py)
         if cls is not None:
             payload = cls(**payload.model_dump())
         payload.remoteTools = list(tools)

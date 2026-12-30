@@ -18,6 +18,7 @@ import "./styles/frame.css";
 import "./styles/b-graphics.css";
 import "./styles/c-protein-3d-anki.css";
 import "./styles/d-selection.css";
+import "./styles/e-calculation.css";
 
 function Root() {
   const [data, setData] = useState(null);

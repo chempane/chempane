@@ -12,6 +12,7 @@ import Molecule3DView from "./Molecule3DView";
 import ProteinView from "./ProteinView";
 import AmbiguousView from "./AmbiguousView";
 import BatchView from "./BatchView";
+import CalculationView from "./CalculationView";
 
 export default function App({ data }) {
   switch (data.type) {
@@ -47,6 +48,8 @@ export default function App({ data }) {
       return <AnkiDeckView data={data} />;
     case "plot":
       return <PlotView data={data} />;
+    case "calculation":
+      return <CalculationView data={data} />;
     case "molecule3d":
       return <Molecule3DView data={data} />;
     case "protein":

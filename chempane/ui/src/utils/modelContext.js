@@ -331,6 +331,9 @@ export function genericContext(type, data) {
     case "plot":
       body = `Diagram${name}${data.subtitle ? ` — ${data.subtitle}` : ""}`;
       break;
+    case "calculation":
+      body = `Calculation${name}${data.headline ? ` — ${data.headline}` : ""}`;
+      break;
     case "protein":
       body = `Protein structure${name}${data.subtitle ? ` — ${data.subtitle}` : ""}`;
       break;

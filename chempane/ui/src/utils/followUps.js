@@ -12,6 +12,7 @@ import { describeAtom, elementName } from "./atomInfo.js";
 import { describeStereo } from "./modelContext.js";
 import { fmtRf } from "./tlcSpots.js";
 import { noteSentence } from "./selection.js";
+import { quote } from "./calculation.js";
 import { differences, inOrder, pointText } from "./plotPoints.js";
 import { spanText } from "../protein/residues.js";
 import { between, joined, namedParts } from "../protein/selection.js";
@@ -451,6 +452,26 @@ export function tlcFollowUps(data, spots = [], note = "") {
   const which = lanes.length ? ` with the lanes ${lanes.join(", ")}` : "";
   return [{ id: "explain", label: "Explain this TLC plate",
     text: `Explain this TLC plate${which}: what do the Rf values say about the compounds?` }];
+}
+
+/** Rechnung (W26): Der Satz trägt Formel und Zahlen, damit Claude denselben Schritt meint. */
+export function calculationFollowUps(data, chosen = null) {
+  if (!data.name) return [];
+  const where = `"${data.name}"`;
+  if (!chosen) {
+    return [{ id: "explain", label: "Explain the result",
+      text: `What does the result of ${where}${data.headline ? ` (${data.headline})` : ""} mean, and which assumptions does it rest on?` }];
+  }
+  if (chosen.band) {
+    return [{ id: "band", label: "Explain this band",
+      text: `Explain this entry of ${where}: ${quote(chosen)}. Which vibration causes it, and how do I recognise it in the spectrum?` }];
+  }
+  const ask = [{ id: "step", label: "Explain this step", text: `Explain this step of ${where}: ${quote(chosen)}. Why is it calculated this way?` }];
+  if (chosen.formula && chosen.substituted) {
+    ask.push({ id: "change", label: "What if a value doubles?",
+      text: `In ${where}, take this step: ${quote(chosen)}. Which input matters most, and what is the result if it doubles?` });
+  }
+  return ask;
 }
 
 export function plotFollowUps(data, selection = undefined) {

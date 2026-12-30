@@ -3126,25 +3126,33 @@ def _calculation(w) -> CalculationPayload:
     return CalculationPayload(**w.data())
 
 
-def _format_calculation(title: str, result_line: str, steps, notes) -> str:
-    """Rechenweg als Markdown — Schritt für Schritt zum Abschreiben.
+def _format_calculation(title: str, steps, notes, results=(), extra=(), headline: str = "") -> CalculationPayload:
+    """Rechenweg Schritt für Schritt zum Abschreiben, als Daten und als Text.
 
-    Bewusst als Liste statt als Tabelle: Formel, eingesetzte Zahlen und
+    Der Text ist bewusst eine Liste statt einer Tabelle: Formel, eingesetzte Zahlen und
     Ergebnis stehen so untereinander wie im Protokollheft, und lange Terme
     brechen nicht in einer Zelle um.
+    `results` nennt die Überschriften der Schritte, die im Panel oben stehen; `extra` sind Ergebnisse,
+    die nur im Ergebnissatz (`headline`) vorkommen.
     """
-    lines = [f"# {title}", "", f"**{result_line}**", "", "## Calculation"]
-    for i, step in enumerate(steps, 1):
-        lines.append(f"\n**{i}. {step['label']}**")
-        lines.append(f"- Formula: `{step['formula']}`")
-        lines.append(f"- Substituted: `{step['substitution']}`")
-        lines.append(f"- Result: **{step['result']}**")
-        if step.get("explanation"):
-            lines.append(f"- {step['explanation']}")
+    from chempane.calculator.working import Step, Working
+
+    w = Working(title)
+    w.headline = headline
+    w.keep(*extra)
+    w.results += extra
+    w.raw("", f"**{headline}**", "", "## Calculation")
+    for i, found in enumerate(steps, 1):
+        step = Step(title=found["label"], formula=found["formula"], put=found["substitution"], value=found["value"],
+                    unit=found["unit"], shown=found["result"], note=found["explanation"])
+        w.raw(f"\n**{i}. {step.title}**")
+        w.add("- Formula: `{s.formula}`\n- Substituted: `{s.put}`\n- Result: **{s.shown}**" + ("\n- {s.note}" if step.note else ""),
+              s=step, results=("s",) if step.title in results else ())
     if notes:
-        lines.append("\n## Check before you weigh")
-        lines.extend(f"- {n}" for n in notes)
-    return "\n".join(lines)
+        w.raw("\n## Check before you weigh")
+        for note in notes:
+            w.say(note, bullet=True)
+    return _calculation(w)
 
 
 def _require(value, name: str, topic: str):
@@ -3157,7 +3165,7 @@ def _require(value, name: str, topic: str):
     return value
 
 
-@_tool()
+@_tool(structured_output=True, meta=_UI_META)
 def calculate_solution(
     topic: SolutionTopic,
     substance: str = "",
@@ -3176,7 +3184,7 @@ def calculate_solution(
     reactants: list[str] | None = None,
     reactant_masses_g: list[float] | None = None,
     coefficients: list[int] | None = None,
-) -> str:
+) -> CalculationPayload:
     """Do the bench maths before an experiment, with the full working shown.
 
     Returns every step — formula, substituted numbers, result — because the
@@ -3216,6 +3224,7 @@ def calculate_solution(
         coefficients: Reactants in order, then the product ("yield").
     """
     from chempane import solution as sol
+    from chempane.calculator.working import Step, Table, Working
 
     if topic == "yield":
         r = sol.reaction_yield(
@@ -3229,24 +3238,20 @@ def calculate_solution(
         headline = f"Theoretical yield {theory} of {r['product']}; limiting reactant: {r['limiting']}"
         if r["percent"] is not None:
             headline += f"; yield {r['percent']:.1f} %"
-        return _format_calculation("Reaction yield", headline + ".", r["steps"], r["notes"])
+        return _format_calculation("Reaction yield", r["steps"], r["notes"], headline=headline + ".",
+                                   results=("Limiting reactant", "Theoretical yield", "Percent yield"))
 
     if topic == "molar_mass":
         data = sol.molar_mass(_require(substance, "a substance formula", topic))
-        lines = [
-            f"# Molar mass of {data['formula']}",
-            "",
-            f"**M = {data['mass']:.4f} g/mol**",
-            "",
-            "| Element | Count | Mass share | Fraction |",
-            "|---|---|---|---|",
-        ]
-        for part in data["composition"]:
-            lines.append(
-                f"| {part['symbol']} | {part['count']} | "
-                f"{part['mass']:.4f} g/mol | {part['fraction'] * 100:.2f} % |"
-            )
-        return "\n".join(lines)
+        w = Working(f"Molar mass of {data['formula']}")
+        mass = Step("M", value=data["mass"], fmt="{:.4f} g/mol")
+        w.head("{M.symbol} = {M.shown}", M=mass)
+        w.keep(mass)
+        w.table(Table(["Element", "Count", "Mass share", "Fraction"], [
+            [part["symbol"], str(part["count"]), f"{part['mass']:.4f} g/mol", f"{part['fraction'] * 100:.2f} %"]
+            for part in data["composition"]
+        ]))
+        return _calculation(w)
 
     if topic == "weigh_in":
         if not substance and not molar_mass_g:
@@ -3267,9 +3272,10 @@ def calculate_solution(
         return _format_calculation(
             f"Weighing for {r['volume_ml']:.4g} mL of {r['concentration']:.4g} mol/L "
             f"{substance or 'solution'}",
-            headline,
             r["steps"],
             r["notes"],
+            results=("Weighed portion",),
+            headline=headline,
         )
 
     if topic == "concentration":
@@ -3289,9 +3295,10 @@ def calculate_solution(
             headline += f" ({sol.signed_percent(r['deviation_percent'])} % off the target)"
         return _format_calculation(
             f"Concentration of the {substance or ''} solution".strip(),
-            headline,
             r["steps"],
             r["notes"],
+            results=("Concentration", "Deviation from target"),
+            headline=headline,
         )
 
     if topic == "dilution":
@@ -3305,7 +3312,11 @@ def calculate_solution(
             f"Take {r['v1_ml']:.4g} mL of the {r['c1']:.4g} mol/L stock and make up "
             f"to {r['v2_ml']:.4g} mL — that is {r['c2']:.4g} mol/L."
         )
-        return _format_calculation("Dilution", headline, r["steps"], r["notes"])
+        # Der Schritt „Dilution law“ zeigt die Gleichung mit allen vier Größen; das Ergebnis ist die gesuchte
+        titles = {"c1": "Stock concentration", "v1_ml": "Stock volume", "c2": "Final concentration", "v2_ml": "Final volume"}
+        wanted = r["solved_for"]
+        found = Step(value=r[wanted], fmt="{:.4g} mL" if wanted.endswith("_ml") else "{:.4g} mol/L", title=titles[wanted])
+        return _format_calculation("Dilution", r["steps"], r["notes"], ("Solvent to add",), [found], headline)
 
     if topic == "mixing":
         r = sol.mixing_cross(
@@ -3319,12 +3330,15 @@ def calculate_solution(
                 f"Mix {r['amount_high']:.4g} of the {r['high']:.4g} component with "
                 f"{r['amount_low']:.4g} of the {r['low']:.4g} component."
             )
+            extra = [Step(value=r["amount_high"], fmt="{:.4g}", title=f"{r['high']:.4g} component"),
+                     Step(value=r["amount_low"], fmt="{:.4g}", title=f"{r['low']:.4g} component")]
         else:
             headline = (
                 f"Ratio {r['parts_high']:.4g} : {r['parts_low']:.4g} "
                 f"({r['high']:.4g} : {r['low']:.4g} component)"
             )
-        return _format_calculation("Mixing cross", headline, r["steps"], r["notes"])
+            extra = []
+        return _format_calculation("Mixing cross", r["steps"], r["notes"], () if extra else ("Ratio",), extra, headline)
 
     raise ValueError(
         f"Unknown topic '{topic}' — pick one of: weigh_in, concentration, "
@@ -3429,7 +3443,7 @@ def calculate_lab(analysis: LabRequest) -> str:
     return evaluate(analysis)
 
 
-@_tool()
+@_tool(structured_output=True, meta=_UI_META)
 def calculate_content(
     method: ContentMethod,
     weights_mg: list[float],
@@ -3447,7 +3461,7 @@ def calculate_content(
     titrant_concentration: float = 0.0,
     titer_mg_per_ml: float = 0.0,
     known_acid_value: float = 0.0,
-) -> str:
+) -> CalculationPayload:
     """Work out a content determination the way a lab report wants it.
 
     Shows content per measurement, Grubbs check, mean, spread and
@@ -3503,6 +3517,7 @@ def calculate_content(
         calculate_gehalt_titration,
         calculate_titer,
     )
+    from chempane.calculator.working import Caution, Step, Working
 
     if method not in _CONTENT_UNITS:
         raise ValueError(
@@ -3518,7 +3533,8 @@ def calculate_content(
     if not weights_mg:
         raise ValueError("weights_mg and measurements must not be empty.")
 
-    sections: list[str] = []
+    w = Working(method.replace("_", " ").capitalize())
+    w.raw("")
     used_titer = titer
 
     if method == "titration":
@@ -3534,13 +3550,12 @@ def calculate_content(
                 blank_ml,
                 factor_mg_per_ml,
             )
-            sections.append(
-                "## Titer\n\n"
-                f"- Formula: `t = declared content / mean(content of reference at t = 1)`\n"
-                f"- From {len(reference_weights_mg)} reference titrations\n"
-                f"- Result: **t = {used_titer:.4f}**\n"
-                "- Every sample reading below is corrected with this titer."
-            )
+            w.group = "Titer"
+            w.raw("## Titer\n")
+            w.add("- Formula: `{t.formula}`\n- From {t.put}\n- Result: **{t.symbol} = {t.shown}**\n- {t.note}\n", t=Step(
+                "t", "t = declared content / mean(content of reference at t = 1)",
+                f"{len(reference_weights_mg)} reference titrations", used_titer, "{:.4f}",
+                note="Every sample reading below is corrected with this titer."))
         rows = calculate_gehalt_titration(
             weights_mg, measurements, blank_ml, factor_mg_per_ml, used_titer
         )
@@ -3577,72 +3592,63 @@ def calculate_content(
     # Iodzahl gegen "100 %" zu testen waere Unsinn mit Nachkommastellen.
     has_target = method in ("titration", "photometry")
 
-    lines = [
-        f"# {method.replace('_', ' ').capitalize()}",
-        "",
-        "## Individual measurements",
-    ]
+    w.group = "Individual measurements"
+    w.raw("## Individual measurements")
     for i, row in enumerate(rows, 1):
-        lines.append(f"\n**Measurement {i}**")
-        lines.append(f"- Formula: `{row['formula']}`")
-        lines.append(f"- Substituted: `{row['substitution']}`")
-        lines.append(f"- Result: **{row['result']}**")
-        if row.get("explanation"):
-            lines.append(f"- {row['explanation']}")
-
-    if sections:
-        lines.insert(2, "\n".join(sections) + "\n")
+        step = Step(title=f"Measurement {i}", formula=row["formula"], put=row["substitution"], value=row["gehalt"],
+                    shown=row["result"], unit=unit, note=row.get("explanation") or "")
+        w.add("\n**{s.title}**\n- Formula: `{s.formula}`\n- Substituted: `{s.put}`\n- Result: **{s.shown}**"
+              + ("\n- {s.note}" if step.note else ""), s=step, results=("s",) if len(rows) == 1 else ())
 
     if method == "saponification_value" and known_acid_value:
         from chempane.calculator.fat_values import ester_value
 
         ev = ester_value(sum(contents) / len(contents), known_acid_value)
-        lines.append("\n## Ester value")
-        lines.append(f"- Formula: `{ev['formula']}`")
-        lines.append(f"- Substituted: `{ev['substitution']}`")
-        lines.append(f"- Result: **{ev['result']}**")
-        lines.append(f"- {ev['explanation']}")
+        w.group = "Ester value"
+        w.raw("\n## Ester value")
+        w.add("- Formula: `{s.formula}`\n- Substituted: `{s.put}`\n- Result: **{s.shown}**\n- {s.note}", results=("s",),
+              s=Step(title="Ester value", formula=ev["formula"], put=ev["substitution"], value=ev["value"], unit=unit,
+                     shown=ev["result"], note=ev["explanation"]))
 
     if len(contents) == 1:
-        lines.append(
-            "\n## Spread\n\nOnly one measurement — no standard deviation, no "
+        w.raw("\n## Spread\n")
+        w.say(Caution(
+            "Only one measurement — no standard deviation, no "
             "outlier test and no t-test. A single value cannot show whether it "
             "is reproducible; the pharmacopoeia asks for a series."
-        )
-        return "\n".join(lines)
+        ))
+        return _calculation(w)
 
     # Grubbs ist erst ab drei Werten definiert. Bei zweien gibt es keinen
     # "am weitesten entfernten" Wert im statistischen Sinn — das zu sagen ist
     # ehrlicher, als den Schritt stillschweigend zu überspringen.
     grubbs = grubbs_test(contents) if len(contents) >= 3 else None
-    lines.append("\n## Outlier check (Grubbs)")
+    w.group = "Outlier check (Grubbs)"
+    w.raw("\n## Outlier check (Grubbs)")
     if grubbs is None:
-        lines.append(
-            f"- Not applicable with {len(contents)} measurements — the Grubbs "
+        w.say(Caution(
+            f"Not applicable with {len(contents)} measurements — the Grubbs "
             "test needs at least three. Two values that disagree give no way to "
             "tell which one is wrong."
-        )
+        ), bullet=True)
     else:
-        lines.append(f"- Formula: `{grubbs['formula']}`")
-        lines.append(f"- Substituted: `{grubbs['substitution']}`")
-        lines.append(
-            f"- Result: **G = {grubbs['g_value']:.6g}**, "
-            f"G_crit = {grubbs['g_critical']:.6g} (n = {grubbs['n']})"
-        )
-        lines.append(f"- {grubbs['explanation']}")
+        w.add("- Formula: `{g.formula}`\n- Substituted: `{g.put}`\n- Result: **{g.symbol} = {g.shown}**, "
+              "{c.symbol} = {c.shown}\n- {g.note}",
+              g=Step("G", grubbs["formula"], grubbs["substitution"], grubbs["g_value"], "{:.6g}", note=grubbs["explanation"],
+                     warn=grubbs["is_outlier"]),
+              c=Step("G_crit", value=grubbs["g_critical"], shown=f"{grubbs['g_critical']:.6g} (n = {grubbs['n']})"))
 
     stats = descriptive_stats(
         contents, true_value=declared_content if has_target else None
     )
-    lines.append("\n## Mean and spread")
-    lines.append(f"- Mean: **{stats['mean']:.2f} {unit}**")
-    lines.append(f"- Standard deviation s: {stats['std_abs']:.3f} {unit}")
-    lines.append(f"- RSD: {stats['std_rel']:.2f} %")
+    w.group = "Mean and spread"
+    w.raw("\n## Mean and spread")
+    w.add("- {s.title}: **{s.shown}**", s=Step(value=stats["mean"], fmt=f"{{:.2f}} {unit}", title="Mean"), results=("s",))
+    w.add("- {s.title} {s.symbol}: {s.shown}", s=Step("s", value=stats["std_abs"], fmt=f"{{:.3f}} {unit}", title="Standard deviation"))
+    w.add("- {s.symbol}: {s.shown}", s=Step("RSD", value=stats["std_rel"], fmt="{:.2f} %"), results=("s",))
     if "recovery" in stats:
-        lines.append(
-            f"- Recovery against the declared {declared_content:.4g} %: "
-            f"{stats['recovery']:.2f} %"
-        )
+        w.add("- {s.title}: {s.shown}", s=Step(value=stats["recovery"], fmt="{:.2f} %",
+                                               title=f"Recovery against the declared {declared_content:.4g} %"))
 
     if has_target:
         t = one_sample_t_test(contents, declared_content)
@@ -3651,35 +3657,33 @@ def calculate_content(
             if t["passed"]
             else "significantly different from the declared content"
         )
-        lines.append(f"\n## t-test against {declared_content:.4g} %")
-        lines.append("- Formula: `t = |x̄ − µ| / (s / √n)`")
+        w.group = f"t-test against {declared_content:.4g} %"
+        w.raw(f"\n## {w.group}")
+        formula = "t = |x̄ − µ| / (s / √n)"
         if t.get("defined", True):
-            lines.append(
-                f"- Result: **t = {t['t_value']:.3f}**, t_crit = {t['t_critical']:.3f} "
-                f"(df = {t['df']}, α = 0.05)"
-            )
-            lines.append(f"- Verdict: {verdict}.")
+            w.add("- Formula: `{t.formula}`\n- Result: **{t.symbol} = {t.shown}**, {c.symbol} = {c.shown}",
+                  t=Step("t", formula, value=t["t_value"], fmt="{:.3f}"),
+                  c=Step("t_crit", value=t["t_critical"], shown=f"{t['t_critical']:.3f} (df = {t['df']}, α = 0.05)"))
+            w.add("- {v.title}: {v.shown}.", v=Step(value=verdict, title="Verdict"), results=("v",))
         else:
             # s = 0: früher stand hier "t = 0.000, t_crit = 0.000" über einem Urteil (19.12.2026).
-            lines.append(
-                "- Result: not defined — all measurements are identical (s = 0), so the test "
-                "statistic would divide by zero."
-            )
-            lines.append(
-                f"- The mean differs from the declared content by "
+            w.add("- Formula: `{t.formula}`\n- Result: {t.shown}", t=Step(
+                "t", formula, value="not defined — all measurements are identical (s = 0), so the test "
+                "statistic would divide by zero.", warn=True))
+            w.say(Caution(
+                f"The mean differs from the declared content by "
                 f"{stats['mean'] - declared_content:+.2f} percentage points; with no spread, a "
                 "significance test cannot weigh that difference. Identical replicates usually mean "
                 "the readings were rounded too coarsely."
-            )
+            ), bullet=True)
 
     if grubbs is not None and grubbs["is_outlier"]:
-        lines.append(
-            "\n> The mean, spread and t-test above still include the flagged "
+        w.say(Caution(
+            "The mean, spread and t-test above still include the flagged "
             "value. Decide whether to exclude it, then run this again with the "
             "remaining measurements — and document both runs."
-        )
-
-    return "\n".join(lines)
+        ), before="\n> ")
+    return _calculation(w)
 
 
 @_tool(structured_output=True, meta=_UI_META)
@@ -3876,7 +3880,7 @@ def calculate_ph(
     )
 
 
-@_tool()
+@_tool(structured_output=True, meta=_UI_META)
 def calculate_pharmacokinetics(
     topic: PkTopic,
     dose_mg: float | None = None,
@@ -3889,7 +3893,7 @@ def calculate_pharmacokinetics(
     tau_h: float | None = None,
     time_h: float | None = None,
     target_mg_per_l: float | None = None,
-) -> str:
+) -> CalculationPayload:
     """Calculate pharmacokinetics in a one-compartment model, with the working.
 
     Half-life, concentration over time, AUC, peak after an oral dose,
@@ -3930,6 +3934,7 @@ def calculate_pharmacokinetics(
         target_mg_per_l: Target plasma concentration in mg/L ("loading_dose").
     """
     from chempane import pk
+    from chempane.calculator.working import Caution, Step, Working
 
     g = _g3
 
@@ -3943,119 +3948,128 @@ def calculate_pharmacokinetics(
     _check_bioavailability(bioavailability)
     f = bioavailability
 
-    lines = [
-        "## Parameters",
-        f"- Vd = {g(vd)} L · ke = {g(ke)} /h · t½ = ln 2 / ke = {g(t_half)} h · CL = ke × Vd = {g(cl)} L/h",
-    ]
+    def val(symbol: str, value: float, unit: str, formula: str = "", put: str = "", title: str = "") -> Step:
+        return Step(symbol, formula, put, value, title=title, unit=unit, shown=f"{g(value)} {unit}".strip())
+
+    full = "- {s.symbol} = {s.formula} = {s.put} = {s.shown}"
+    short = "- {s.symbol} = {s.shown}"
+    rule = "- {s.symbol} = {s.formula}"  # nur die Formel, ohne Zahl
+    w = Working(f"Pharmacokinetics — {topic.replace('_', ' ')}")
     notes: list[str] = []
+    half = val("t½", t_half, "h", "ln 2 / ke")
+
+    def parameters() -> None:
+        w.group = "Parameters"
+        w.raw("## Parameters")
+        w.add("- {v.symbol} = {v.shown} · {k.symbol} = {k.shown} · {t.symbol} = {t.formula} = {t.shown} · "
+              "{c.symbol} = {c.formula} = {c.shown}",
+              v=val("Vd", vd, "L"), k=val("ke", ke, "/h"), t=half, c=val("CL", cl, "L/h", "ke × Vd"))
+
+    def working(heading: str = "Working") -> None:
+        w.group = heading
+        w.raw(f"## {heading}")
 
     if topic == "half_life":
-        head = f"t½ = {g(t_half)} h"
-        lines.append(f"- After 5 half-lives ({g(5 * t_half)} h) about 97 % of the drug is eliminated.")
+        w.head("{t.symbol} = {t.shown}", t=half)
+        parameters()
+        w.say(f"After 5 half-lives ({g(5 * t_half)} h) about 97 % of the drug is eliminated.", bullet=True)
     elif topic == "iv_bolus":
         dose = need("dose_mg", dose_mg)
-        c0 = pk.c_iv(dose, vd, ke, 0)
-        head = f"C₀ = {g(c0)} mg/L"
-        lines += [
-            "## Working",
-            f"- C₀ = D / Vd = {g(dose)} / {g(vd)} = {g(c0)} mg/L",
-            "- C(t) = C₀ · e^(−ke·t)",
-            f"- AUC = D / CL = {g(dose)} / {g(cl)} = {g(pk.auc_inf(dose, 1.0, cl))} mg·h/L",
-        ]
+        c0 = val("C₀", pk.c_iv(dose, vd, ke, 0), "mg/L", "D / Vd", f"{g(dose)} / {g(vd)}")
+        w.head("{c.symbol} = {c.shown}", c=c0)
+        parameters()
+        working()
+        w.add(full, s=c0)
+        w.add(rule, s=Step("C(t)", "C₀ · e^(−ke·t)"))
+        w.add(full, s=val("AUC", pk.auc_inf(dose, 1.0, cl), "mg·h/L", "D / CL", f"{g(dose)} / {g(cl)}"))
         if time_h is not None:
-            lines.append(f"- C({g(time_h)} h) = {g(pk.c_iv(dose, vd, ke, time_h))} mg/L")
+            w.add(short, s=val(f"C({g(time_h)} h)", pk.c_iv(dose, vd, ke, time_h), "mg/L"))
     elif topic == "oral" and tau_h is None:
         dose = need("dose_mg", dose_mg)
         ka = need("ka_per_h", ka_per_h)
-        tm = pk.tmax(ka, ke)
-        cm = pk.cmax(dose, f, vd, ke, ka)
-        head = f"Cmax = {g(cm)} mg/L at tmax = {g(tm)} h"
-        lines += [
-            "## Working",
-            f"- tmax = ln(ka/ke) / (ka − ke) = ln({g(ka)}/{g(ke)}) / ({g(ka)} − {g(ke)}) = {g(tm)} h",
-            "- C(t) = F·D·ka / (Vd·(ka − ke)) · (e^(−ke·t) − e^(−ka·t))",
-            f"- Cmax = C(tmax) = {g(cm)} mg/L",
-            f"- AUC = F·D / CL = {g(f)}·{g(dose)} / {g(cl)} = {g(pk.auc_inf(dose, f, cl))} mg·h/L",
-        ]
+        tm = val("tmax", pk.tmax(ka, ke), "h", "ln(ka/ke) / (ka − ke)", f"ln({g(ka)}/{g(ke)}) / ({g(ka)} − {g(ke)})")
+        cm = val("Cmax", pk.cmax(dose, f, vd, ke, ka), "mg/L", "C(tmax)")
+        w.head("{c.symbol} = {c.shown} at {t.symbol} = {t.shown}", c=cm, t=tm)
+        parameters()
+        working()
+        w.add(full, s=tm)
+        w.add(rule, s=Step("C(t)", "F·D·ka / (Vd·(ka − ke)) · (e^(−ke·t) − e^(−ka·t))"))
+        w.add("- {s.symbol} = {s.formula} = {s.shown}", s=cm)
+        w.add(full, s=val("AUC", pk.auc_inf(dose, f, cl), "mg·h/L", "F·D / CL", f"{g(f)}·{g(dose)} / {g(cl)}"))
         if time_h is not None:
-            lines.append(f"- C({g(time_h)} h) = {g(pk.c_oral(dose, f, vd, ke, ka, time_h))} mg/L")
+            w.add(short, s=val(f"C({g(time_h)} h)", pk.c_oral(dose, f, vd, ke, ka, time_h), "mg/L"))
         if ka <= ke * 1.0000001:
-            notes.append("ka ≤ ke is the flip-flop case: the slow step is absorption, so the terminal slope shows ka, not ke.")
+            notes.append(Caution(
+                "ka ≤ ke is the flip-flop case: the slow step is absorption, so the terminal slope shows ka, not ke."))
     elif topic in ("oral", "steady_state"):
         dose = need("dose_mg", dose_mg)
         tau = need("tau_h", tau_h)
-        rr = pk.accumulation(ke, tau)
-        avg = pk.css_avg(dose, f, cl, tau)
-        t90 = pk.time_to_fraction_ss(ke, 0.9)
-        head = f"Css,av = {g(avg)} mg/L · accumulation R = {g(rr)}"
-        lines += [
-            "## Working",
-            f"- R = 1 / (1 − e^(−ke·τ)) = 1 / (1 − e^(−{g(ke)}·{g(tau)})) = {g(rr)}",
-            f"- Css,av = F·D / (CL·τ) = {g(f)}·{g(dose)} / ({g(cl)}·{g(tau)}) = {g(avg)} mg/L",
-            f"- 90 % of steady state after −ln(0.1) / ke = {g(t90)} h (≈ 3.3 half-lives)",
-        ]
+        rr = val("R", pk.accumulation(ke, tau), "", "1 / (1 − e^(−ke·τ))", f"1 / (1 − e^(−{g(ke)}·{g(tau)}))", "Accumulation")
+        avg = val("Css,av", pk.css_avg(dose, f, cl, tau), "mg/L", "F·D / (CL·τ)", f"{g(f)}·{g(dose)} / ({g(cl)}·{g(tau)})")
+        w.head("{a.symbol} = {a.shown} · accumulation {r.symbol} = {r.shown}", a=avg, r=rr)
+        parameters()
+        working()
+        w.add(full, s=rr)
+        w.add(full, s=avg)
+        w.add("- {s.title} after {s.formula} = {s.shown} ({s.note})",
+              s=Step(formula="−ln(0.1) / ke", value=pk.time_to_fraction_ss(ke, 0.9), unit="h",
+                     shown=f"{g(pk.time_to_fraction_ss(ke, 0.9))} h", title="90 % of steady state", note="≈ 3.3 half-lives"))
         if topic == "oral" or ka_per_h is not None:
             ka = need("ka_per_h", ka_per_h)
-            single, steady = _oral_pk_notes(dose, f, vd, ke, cl, ka, tau)
-            lines += [
-                "## Single dose",
-                f"- F = {g(f)} · D = {g(dose)} mg · ka = {g(ka)} /h",
-                f"- {single}",
-                "- AUC = F·D / CL",
-            ]
-            if ka == ke:
-                lines += ["- tmax = 1/ke", "- Cmax = F·D·ka·tmax·e^(−ke·tmax) / Vd"]
-            else:
-                lines += [
-                    "- tmax = ln(ka/ke) / (ka − ke)",
-                    "- Cmax = F·D·ka / (Vd·(ka − ke)) · (e^(−ke·tmax) − e^(−ka·tmax))",
-                ]
+            tm, peak, trough = pk.oral_steady_state(dose, f, vd, ke, ka, tau)
+            same = ka == ke
+            working("Single dose")
+            w.add("- {f.symbol} = {f.shown} · {d.symbol} = {d.shown} · {k.symbol} = {k.shown}",
+                  f=val("F", f, ""), d=val("D", dose, "mg"), k=val("ka", ka, "/h"))
+            # Die Zahlen stehen im Text vor den Formeln; im Panel gehört beides zu einem Schritt.
+            single = {
+                "c": val("Single dose Cmax", pk.cmax(dose, f, vd, ke, ka), "mg/L", "F·D·ka·tmax·e^(−ke·tmax) / Vd" if same
+                         else "F·D·ka / (Vd·(ka − ke)) · (e^(−ke·tmax) − e^(−ka·tmax))"),
+                "t": val("tmax", pk.tmax(ka, ke), "h", "1/ke" if same else "ln(ka/ke) / (ka − ke)"),
+                "a": val("Single dose AUC", pk.auc_inf(dose, f, cl), "mg·h/L", "F·D / CL"),
+            }
+            w.add("- {c.symbol} = {c.shown} at {t.symbol} = {t.shown} · {a.symbol} = {a.shown}", **single)
+            w.add("- AUC = {a.formula}\n- {t.symbol} = {t.formula}\n- Cmax = {c.formula}", **single)
             if time_h is not None and topic == "oral":
-                lines.append(f"- C({g(time_h)} h) = {g(pk.c_oral(dose, f, vd, ke, ka, time_h))} mg/L")
-            lines += [
-                f"## Oral steady state every {g(tau)} h",
-                f"- {steady}",
-                "- Re = 1 / (1 − e^(−ke·τ)), Ra = 1 / (1 − e^(−ka·τ))",
-            ]
-            if ka == ke:
-                lines += [
-                    "- tmax,ss = 1/ke − τ·Re·e^(−ke·τ)",
-                    "- Cmin,ss = F·D·ke·τ·Re²·e^(−ke·τ) / Vd",
-                ]
-            else:
-                lines += [
-                    "- tmax,ss = ln(ka·Ra / (ke·Re)) / (ka − ke)",
-                    "- Cmin,ss = F·D·ka·(Re − Ra) / (Vd·(ka − ke))",
-                ]
-            lines.append("- Cmax,ss = F·D·Re·e^(−ke·tmax,ss) / Vd")
+                w.add(short, s=val(f"C({g(time_h)} h)", pk.c_oral(dose, f, vd, ke, ka, time_h), "mg/L"))
+            working(f"Oral steady state every {g(tau)} h")
+            steady = {
+                "p": val("Cmax,ss", peak, "mg/L", "F·D·Re·e^(−ke·tmax,ss) / Vd"),
+                "t": val("tmax,ss", tm, "h", "1/ke − τ·Re·e^(−ke·τ)" if same else "ln(ka·Ra / (ke·Re)) / (ka − ke)"),
+                "m": val("Cmin,ss", trough, "mg/L", "F·D·ke·τ·Re²·e^(−ke·τ) / Vd" if same
+                         else "F·D·ka·(Re − Ra) / (Vd·(ka − ke))"),
+            }
+            w.add("- {p.symbol} = {p.shown} at {t.symbol} = {t.shown} · {m.symbol} = {m.shown}", **steady)
+            w.add("- {e.symbol} = {e.formula}, {a.symbol} = {a.formula}",
+                  e=Step("Re", "1 / (1 − e^(−ke·τ))"), a=Step("Ra", "1 / (1 − e^(−ka·τ))"))
+            w.add("- {t.symbol} = {t.formula}\n- {m.symbol} = {m.formula}\n- {p.symbol} = {p.formula}", **steady)
         elif f == 1.0:
-            lines.append(
-                f"- i.v. bolus every τ: peak {g(pk.css_max_iv(dose, vd, ke, tau))} mg/L, "
-                f"trough {g(pk.css_min_iv(dose, vd, ke, tau))} mg/L"
-            )
+            w.add("- i.v. bolus every τ: peak {p.shown}, trough {t.shown}",
+                  p=val("", pk.css_max_iv(dose, vd, ke, tau), "mg/L", title="i.v. bolus every τ: peak"),
+                  t=val("", pk.css_min_iv(dose, vd, ke, tau), "mg/L", title="i.v. bolus every τ: trough"))
     else:  # loading_dose
         target = need("target_mg_per_l", target_mg_per_l)
-        ld = pk.loading_dose(target, vd, f)
-        rate = pk.maintenance_rate(target, cl, f)
-        head = f"Loading dose = {g(ld)} mg · maintenance {g(rate)} mg/h"
-        lines += [
-            "## Working",
-            f"- Loading dose = Css · Vd / F = {g(target)} · {g(vd)} / {g(f)} = {g(ld)} mg",
-            f"- Maintenance rate = Css · CL / F = {g(target)} · {g(cl)} / {g(f)} = {g(rate)} mg/h",
-        ]
+        ld = val("", pk.loading_dose(target, vd, f), "mg", "Css · Vd / F", f"{g(target)} · {g(vd)} / {g(f)}", "Loading dose")
+        rate = val("", pk.maintenance_rate(target, cl, f), "mg/h", "Css · CL / F", f"{g(target)} · {g(cl)} / {g(f)}", "Maintenance rate")
+        w.head("{a.title} = {a.shown} · maintenance {b.shown}", a=ld, b=rate)
+        parameters()
+        working()
+        for step in (ld, rate):
+            w.add("- {s.title} = {s.formula} = {s.put} = {s.shown}", s=step)
 
-    out = [f"# Pharmacokinetics — {topic.replace('_', ' ')}", "", f"**{head}**", ""] + lines
     if notes:
-        out += ["", "## Worth knowing"] + [f"- {n}" for n in notes]
-    return "\n".join(out)
+        w.raw("", "## Worth knowing")
+        for note in notes:
+            w.say(note, bullet=True)
+    return _calculation(w)
 
 
-@_tool()
+@_tool(structured_output=True, meta=_UI_META)
 def predict_spectrum(
     topic: SpectroTopic,
     structure: str = "",
     wavenumber: float = 0.0,
-) -> str:
+) -> CalculationPayload:
     """Say what a spectrum of this structure should show — or read a band.
 
     Three questions, all of them exam material:
@@ -4090,9 +4104,15 @@ def predict_spectrum(
     return _spectrum_prediction(topic, structure, wavenumber)
 
 
-def _spectrum_prediction(topic, structure="", wavenumber=0.0, resolve_fn=None) -> str:
+def _spectrum_prediction(topic, structure="", wavenumber=0.0, resolve_fn=None) -> CalculationPayload:
     """Antwort von predict_spectrum (geteilt mit chempane.remote; `None` = `resolve`)."""
     from chempane import spectro
+    from chempane.calculator.working import Step, Table, Working
+
+    def done(w: Working, shown: str = "") -> CalculationPayload:
+        """Der Text setzt SMILES in Rückwärtsstriche; im Panel stünden die Zeichen da."""
+        w.title = w.title.replace(shown, shown.replace("`", "")) if shown else w.title
+        return _calculation(w)
 
     def _structure(needed_by: str) -> tuple[str, str]:
         """Name oder SMILES → (SMILES, Anzeige). Befund 30.10.2026: Namen
@@ -4113,29 +4133,27 @@ def _spectrum_prediction(topic, structure="", wavenumber=0.0, resolve_fn=None) -
         smiles, shown = _structure("ir_bands")
         bands, note = spectro.ir_prediction(smiles)
         if not bands:
-            return (
-                f"# Expected IR bands\n\nNo characteristic bands found for "
+            w = Working("Expected IR bands")
+            w.raw("")
+            w.say(
+                f"No characteristic bands found for "
                 f"{shown} — the table covers the common functional "
                 "groups, so an exotic structure can come back empty."
             )
-        lines = [
-            f"# Expected IR bands for {shown}",
-            "",
-            "| Wavenumber [cm⁻¹] | Group | Intensity | Shape |",
-            "|---|---|---|---|",
-        ]
-        for b in bands:
-            lines.append(
-                f"| {b['high']}–{b['low']} | {b['group']} | "
-                f"{b['intensity']} | {b['shape']} |"
-            )
+            return done(w)
+        w = Working(f"Expected IR bands for {shown}")
+        w.raw("")
+        w.table(Table(
+            ["Wavenumber [cm⁻¹]", "Group", "Intensity", "Shape"],
+            [[f"{b['high']}–{b['low']}", b["group"], b["intensity"], b["shape"]] for b in bands],
+            pick=True, notes=[b["hint"] for b in bands],
+        ))
         if note:
-            lines.append(f"\n{note}")
-        hints = [b for b in bands if b["hint"]]
-        if hints:
-            lines.append("\n## What to look at first")
-            lines.extend(f"- **{b['group']}** — {b['hint']}" for b in hints)
-        return "\n".join(lines)
+            w.say(note, before="\n")
+        if hints := [b for b in bands if b["hint"]]:
+            # Die Sätze stehen im Payload an ihrer Zeile (Table.notes)
+            w.raw("\n## What to look at first", *(f"- **{b['group']}** — {b['hint']}" for b in hints))
+        return done(w, shown)
 
     if topic == "assign_wavenumber":
         if not wavenumber:
@@ -4144,50 +4162,44 @@ def _spectrum_prediction(topic, structure="", wavenumber=0.0, resolve_fn=None) -
             )
         hits = spectro.assign_wavenumber(wavenumber)
         if not hits:
-            return (
-                f"# {wavenumber:g} cm⁻¹\n\nNothing in the table absorbs there. "
+            w = Working(f"{wavenumber:g} cm⁻¹")
+            w.raw("")
+            w.say(
+                f"Nothing in the table absorbs there. "
                 f"IR spectra run from {spectro.IR_MIN} to {spectro.IR_MAX} cm⁻¹; "
                 "below about 1500 lies the fingerprint region, which is "
                 "matched against a reference spectrum rather than assigned "
                 "band by band."
             )
-        lines = [
-            f"# Bands at {wavenumber:g} cm⁻¹",
-            "",
-            "General groups first, then specific ring systems. Within each set, "
-            "matches closer to the centre of their range come first.",
-            "",
-            "| Group | Range [cm⁻¹] | Intensity | Shape |",
-            "|---|---|---|---|",
-        ]
-        for h in hits:
-            lines.append(
-                f"| **{h['group']}** | {h['high']}–{h['low']} | "
-                f"{h['intensity']} | {h['shape']} |"
-            )
-        distinguishing = [h for h in hits if h["hint"]]
-        if distinguishing:
-            lines.append("\n## How to tell them apart")
-            lines.extend(f"- **{h['group']}** — {h['hint']}" for h in distinguishing)
-        return "\n".join(lines)
+            return done(w)
+        w = Working(f"Bands at {wavenumber:g} cm⁻¹")
+        w.raw("")
+        w.say("General groups first, then specific ring systems. Within each set, "
+              "matches closer to the centre of their range come first.")
+        w.raw("")
+        w.table(Table(
+            ["Group", "Range [cm⁻¹]", "Intensity", "Shape"],
+            [[h["group"], f"{h['high']}–{h['low']}", h["intensity"], h["shape"]] for h in hits],
+            pick=True, notes=[h["hint"] for h in hits],
+        ), bold_first=True)
+        if distinguishing := [h for h in hits if h["hint"]]:
+            w.raw("\n## How to tell them apart", *(f"- **{h['group']}** — {h['hint']}" for h in distinguishing))
+        return done(w)
 
     if topic == "nmr_signals":
         smiles, shown = _structure("nmr_signals")
         r = spectro.proton_signals(smiles)
-        lines = [
-            f"# ¹H signals for {shown}",
-            "",
-            f"**{r['count']} signal(s), {r['total_hydrogens']} hydrogens**",
-            "",
-            f"- Integral ratio: {':'.join(str(i) for i in r['integrals']) or '—'}",
-            f"- {r['explanation']}",
-            "",
-            "## Limitation",
-            f"- {r['limitation']}",
-            "- No chemical shifts: predicting ppm values takes a model, and a "
-            "guessed shift is worse than none.",
-        ]
-        return "\n".join(lines)
+        w = Working(f"¹H signals for {shown}")
+        w.head("{n.shown}, {h.shown}", n=Step(value=r["count"], fmt="{} signal(s)", title="Signals"),
+               h=Step(value=r["total_hydrogens"], fmt="{} hydrogens", title="Hydrogens"))
+        w.add("- {s.title}: {s.shown}\n- {s.note}",
+              s=Step(value=":".join(str(i) for i in r["integrals"]) or "—", title="Integral ratio", note=r["explanation"]))
+        w.raw("", "## Limitation")
+        w.say(r["limitation"], bullet=True)
+        w.say("No chemical shifts: predicting ppm values takes a model, and a "
+              "guessed shift is worse than none.", bullet=True)
+        w.keep(*w.results)
+        return done(w, shown)
 
     raise ValueError(
         f"Unknown topic '{topic}' — pick one of: ir_bands, assign_wavenumber, "

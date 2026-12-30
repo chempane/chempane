@@ -111,10 +111,10 @@ class Working:
         if bold:
             self.results.append(step)
 
-    def say(self, text: str, *, bullet: bool = False, warn: bool | None = None) -> None:
+    def say(self, text: str, *, bullet: bool = False, before: str = "") -> None:
         """Ein Satz zur Rechnung: Annahme, Hinweis oder (`Caution`) Warnung."""
-        self._lines.append(f"- {text}" if bullet else str(text))
-        self.notes.append(Note(str(text), isinstance(text, Caution) if warn is None else warn))
+        self._lines.append(("- " if bullet else before) + text)
+        self.notes.append(Note(str(text), isinstance(text, Caution)))
 
     def table(self, table: Table, bold_first: bool = False) -> None:
         self._lines += [f"| {' | '.join(table.columns)} |", "|" + "---|" * len(table.columns)]

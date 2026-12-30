@@ -9,11 +9,15 @@ export function extractToolData(params) {
   }
   for (const block of params.content ?? []) {
     if (block?.type !== "text" || typeof block.text !== "string") continue;
-    try {
-      const parsed = JSON.parse(block.text);
-      if (parsed && typeof parsed === "object") return parsed;
-    } catch {
-      // kein JSON — nächster Block
+    // Rechnungen (W26): erst der Text fürs Modell, dann die Daten. Fügt ein Host beide Blöcke zusammen,
+    // beginnen die Daten beim letzten Typ; im Text davor kann die Zeichenfolge höchstens früher stehen.
+    for (const text of [block.text, block.text.slice(Math.max(0, block.text.lastIndexOf('{"type":"calculation"')))]) {
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed && typeof parsed === "object") return parsed;
+      } catch {
+        // kein JSON — nächster Versuch, dann nächster Block
+      }
     }
   }
   return null;

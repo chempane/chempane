@@ -20,6 +20,8 @@ import re
 
 from molmass import Formula
 
+from chempane.calculator.working import Caution
+
 # Unter dieser Einwaage wird die Analysenwaage zur dominierenden Fehlerquelle
 # (Ablesegenauigkeit 0,1 mg, dazu Wägefehler) — dann ist Verdünnen einer
 # grösseren Einwaage der richtige Weg, nicht genaueres Wiegen.
@@ -30,8 +32,12 @@ MIN_PRACTICAL_WEIGHT_G = 0.01
 _HYDRATE_SEPARATORS = ("·", "•", "*", "×", "x·", " . ", " · ")
 
 
-def _step(label: str, formula: str, substitution: str, result: str, explanation: str = "") -> dict:
+def _step(label: str, formula: str, substitution: str, result: str, explanation: str = "",
+          value: float | None = None, unit: str = "") -> dict:
+    """`value` und `unit` sind die Zahl hinter `result`, ungerundet (Panel, W26)."""
     return {
+        "value": value,
+        "unit": unit,
         "label": label,
         "formula": formula,
         "substitution": substitution,
@@ -100,6 +106,7 @@ def _resolve_molar_mass(substance: str, molar_mass_g: float | None) -> tuple[flo
                 f"M = {molar_mass_g:.4g} g/mol",
                 f"{molar_mass_g:.4g} g/mol",
                 "Taken from the input, not from a formula.",
+                molar_mass_g, "g/mol",
             )
         ]
 
@@ -114,6 +121,7 @@ def _resolve_molar_mass(substance: str, molar_mass_g: float | None) -> tuple[flo
             parts,
             f"{data['mass']:.4f} g/mol",
             f"From the formula {data['formula']}.",
+            data["mass"], "g/mol",
         )
     ]
 
@@ -147,6 +155,7 @@ def mass_for_solution(
             f"n = {concentration:.4g} mol/L · {volume_l:.4g} L",
             f"{amount_mol:.6g} mol",
             f"{volume_ml:.4g} mL = {volume_l:.4g} L.",
+            amount_mol, "mol",
         )
     )
     steps.append(
@@ -155,15 +164,16 @@ def mass_for_solution(
             "m = n · M",
             f"m = {amount_mol:.6g} mol · {m_molar:.4f} g/mol",
             weighing_text(mass_g),
+            value=mass_g, unit="g",
         )
     )
 
     notes = []
     if mass_g < MIN_PRACTICAL_WEIGHT_G:
-        notes.append(
+        notes.append(Caution(
             f"{mass_g * 1000:.2f} mg is at or below what an analytical balance "
             "resolves reliably. Weigh a larger portion and dilute instead."
-        )
+        ))
 
     return {
         "substance": substance,
@@ -204,6 +214,7 @@ def concentration_from_mass(
             "n = m / M",
             f"n = {mass_g:.4g} g / {m_molar:.4f} g/mol",
             f"{amount_mol:.6g} mol",
+            value=amount_mol, unit="mol",
         )
     )
     steps.append(
@@ -213,6 +224,7 @@ def concentration_from_mass(
             f"c = {amount_mol:.6g} mol / {volume_l:.4g} L",
             f"{concentration:.6g} mol/L",
             f"{volume_ml:.4g} mL = {volume_l:.4g} L.",
+            concentration, "mol/L",
         )
     )
 
@@ -240,6 +252,7 @@ def concentration_from_mass(
                 f"Δ = ({concentration:.6g} − {target:.6g}) / {target:.6g} · 100 %",
                 f"{signed_percent(deviation)} %",
                 "Report the actual concentration, do not round it to the target.",
+                deviation, "%",
             )
         )
 
@@ -316,12 +329,14 @@ def dilution(
             f"V_solvent = {v2_ml:.4g} mL − {v1_ml:.4g} mL",
             f"{solvent_ml:.4g} mL",
             "Make up to the mark, do not add this volume to a full flask.",
+            solvent_ml, "mL",
         ),
         _step(
             "Dilution factor",
             "f = c₁ / c₂",
             f"f = {c1:.4g} / {c2:.4g}",
             f"1 : {factor:.4g}",
+            value=factor,
         ),
     ]
 
@@ -367,12 +382,14 @@ def mixing_cross(high: float, low: float, target: float, total: float | None = N
             "parts_high = target − low",
             f"parts_high = {target:.4g} − {low:.4g}",
             f"{parts_high:.4g} parts",
+            value=parts_high, unit="parts",
         ),
         _step(
             "Parts of the weak component",
             "parts_low = high − target",
             f"parts_low = {high:.4g} − {target:.4g}",
             f"{parts_low:.4g} parts",
+            value=parts_low, unit="parts",
         ),
         _step(
             "Ratio",
@@ -459,6 +476,7 @@ def reaction_yield(
                 f"{amount * 1000:.4g} mmol",
                 f"Per formula turnover: n / ν = {amount * 1000:.4g} mmol / {nu} = "
                 f"{amount / nu * 1000:.4g} mmol.",
+                amount * 1000, "mmol",
             )
         )
     lowest = min(range(len(reactants)), key=lambda i: extents[i])
@@ -483,6 +501,7 @@ def reaction_yield(
             "m = (n / ν)_min · ν_product · M_product",
             f"m = {extent * 1000:.4g} mmol · {nu_p} · {m_product:.2f} g/mol",
             f"{theoretical:.3g} g" if theoretical < 10 else f"{theoretical:.4g} g",
+            value=theoretical, unit="g",
         )
     )
     percent = None
@@ -495,13 +514,14 @@ def reaction_yield(
                 "yield = m_obtained / m_theoretical · 100 %",
                 f"yield = {actual_g:.4g} g / {theoretical:.4g} g · 100 %",
                 f"{percent:.1f} %",
+                value=percent, unit="%",
             )
         )
         if percent > 100:
-            notes.append(
+            notes.append(Caution(
                 "A yield above 100 % means the product is not pure or not dry "
                 "(solvent, by-product), or a mass or formula is wrong."
-            )
+            ))
     return {
         "limiting": limiting,
         "theoretical_g": theoretical,
