@@ -22,6 +22,7 @@ from rdkit import Chem
 from rdkit.Chem.Draw import rdMolDraw2D
 from rdkit.Geometry import Point2D
 
+from chempane import mechanism_arrows
 from chempane.mechanism import CurvedArrow, MechanismStep
 
 STEP_WIDTH = 450
@@ -742,7 +743,7 @@ def render_step(
     data = json.dumps(geo, separators=(",", ":"))
     overlay_group = f"<g class='mechanism-overlay' data-geometry='{data}'>{''.join(overlay)}</g>"
     svg = _set_frame(d.svg, frame).replace("</svg>", f"{overlay_group}</svg>")
-    return svg, geo
+    return mechanism_arrows.embed(svg, mechanism_arrows.entries(arrows, mols)), geo
 
 
 def render_step_svg(

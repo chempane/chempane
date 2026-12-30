@@ -49,7 +49,7 @@ from starlette.requests import ClientDisconnect, Request
 from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
 
-from chempane import plot_points, remote_budget
+from chempane import mechanism_arrows, plot_points, remote_budget
 from chempane.arg_errors import BoundedErrorServer
 from chempane.calculator.lab import LabRequest
 from chempane.generator import generate_2d
@@ -1000,6 +1000,8 @@ def _hosted_follow_ups(smiles: str, tools) -> list[str]:
         except ValueError:
             continue
         steps.remoteTools = list(tools)
+        for step in steps.steps:
+            step.svg = mechanism_arrows.strip(step.svg)  # fiele weg, bevor der Server ablehnt
         if remote_budget.wire_size(steps.model_dump(mode="json", by_alias=True)) < MAX_RESULT_CHARS:
             available.append(key)
     return available
@@ -2069,6 +2071,16 @@ def result_size(result: CallToolResult) -> int:
     return len(json.dumps(result.model_dump(mode="json", by_alias=True, exclude_none=True)))
 
 
+def _drop_named_parts(data: dict) -> bool:
+    """Benannte Punkte und Pfeile sind eine Zugabe: lieber die Zeichnung ohne Knöpfe als keine."""
+    places = data["steps"] if data.get("type") == "mechanism" else [data]
+    module = mechanism_arrows if data.get("type") == "mechanism" else plot_points
+    found = [p for p in places if module.DESC_ID in (p.get("svg") or "")]
+    for place in found:
+        place["svg"] = module.strip(place["svg"])
+    return bool(found)
+
+
 def _panel_result(fn, tools: tuple[str, ...], cls=None, max_chars: int | None = None):
     """Panel-Ergebnis in einem Stück: kompaktes JSON, beide Kopien gleich, ohne Nachladen.
 
@@ -2094,9 +2106,7 @@ def _panel_result(fn, tools: tuple[str, ...], cls=None, max_chars: int | None = 
         result = packed()
         if max_chars is not None:
             size = result_size(result)
-            if size > max_chars and plot_points.DESC_ID in (data.get("svg") or ""):
-                # Die benannten Punkte sind eine Zugabe: lieber das Diagramm ohne Knöpfe als keines.
-                data["svg"] = plot_points.strip(data["svg"])
+            if size > max_chars and _drop_named_parts(data):
                 result = packed()
                 size = result_size(result)
             if size > max_chars:
