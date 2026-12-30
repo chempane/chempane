@@ -106,3 +106,15 @@ test("Zweimal derselbe Name sind zwei Stoffe; Fremdtext bleibt Text", async () =
   assert.equal(c.querySelector("img"), null);
   assert.ok(status(c).startsWith(evil));
 });
+
+test("Zwei Isomere mit derselben Summenformel: Zeile, Satz und Kontext nennen die Eingabe", async () => {
+  const { c, last } = mount({ ...BALANCED, products: [mol("C₄H₈"), mol("C₄H₈")], request: { reactants: ["propane", "O=O"], products: ["C=CCC", "CC=CC"] } });
+  const twins = [...c.querySelectorAll(".select-chip")].filter((b) => b.textContent === "C₄H₈");
+  for (const [i, smiles] of ["C=CCC", "CC=CC"].entries()) {
+    await click(twins[i]);
+    assert.equal(status(c), `C₄H₈ (${smiles}) · product · coefficient 1`);
+    await click(buttonByText(c, "Explain its role"));
+    assert.ok(last("message").includes(`It was entered as ${smiles}.`), last("message"));
+    assert.ok(last("context").includes(`It was entered as ${smiles}.`), last("context"));
+  }
+});

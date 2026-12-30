@@ -46,12 +46,23 @@ function torsion([a, b, c, d]) {
   return degrees(Math.atan2(len * dot(u, n), dot(m, n)));
 }
 
+/** Hängen alle gewählten Atome zusammen? Getrennte Teilchen (Salz, Lösungsmittel) legt der Server ohne Lage zueinander ab. */
+function connected(bonds, ids) {
+  const seen = new Set([ids[0]]);
+  for (let size = 0; size < seen.size;) {
+    size = seen.size;
+    for (const { a, b } of bonds) if (seen.has(a) || seen.has(b)) seen.add(a).add(b);
+  }
+  return ids.every((i) => seen.has(i));
+}
+
 /** Zwei bis vier Atome → { kind, value: "1.53 Å", names, bonded, status }; sonst null. */
 export function measure(atoms, ids, data = { atoms }) {
   const p = ids.map((i) => atoms?.[i]);
-  if (!KINDS[p.length] || p.some((a) => !a)) return null;
-  let value = "";
-  if (p.length === 2) value = `${Math.hypot(...minus(p[0], p[1])).toFixed(2)} Å`;
+  if (!KINDS[p.length] || p.some((a) => ![a?.x, a?.y, a?.z].every(Number.isFinite))) return null;
+  let value = "", why = "three of the atoms lie on one line";
+  if (data.bonds && !connected(data.bonds, ids)) why = "the atoms belong to separate particles without a fixed position to each other";
+  else if (p.length === 2) value = `${Math.hypot(...minus(p[0], p[1])).toFixed(2)} Å`;
   else {
     const u = minus(p[0], p[1]), v = minus(p[2], p[1]);
     const deg = p.length === 4 ? torsion(p) : degrees(Math.atan2(Math.hypot(...cross(u, v)), dot(u, v)));
@@ -59,7 +70,7 @@ export function measure(atoms, ids, data = { atoms }) {
   }
   const names = ids.map((i) => atomLabel(data, i)).join("–"), kind = KINDS[p.length];
   const bonded = ids.slice(1).every((id, k) => near(data, id).includes(ids[k]));
-  return { kind, value, names, bonded, status: value
+  return { kind, value, names, bonded, why, status: value
     ? `${names} · ${kind} ${value} ${COMPUTED}${p.length === 2 && data.bonds ? ` · ${bonded ? "bonded" : "not bonded"}` : ""}`
-    : `${names} · ${kind} not defined, three of the atoms lie on one line` };
+    : `${names} · ${kind} not defined, ${why}` };
 }

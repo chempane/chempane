@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { atomLabel, atomStatus, measure, pickAtom } from "./measure3d.js";
+import { atoms3dFollowUps } from "./followUps.js";
 
 const CASES = JSON.parse(readFileSync(new URL("./__fixtures__/konformere.json", import.meta.url), "utf8"));
 const number = (text) => Number(text.replace("−", "-").replace(/[^\d.-]/g, ""));
@@ -53,4 +54,20 @@ test("Atome heißen wie im Molekül-Panel, ab 1 gezählt, mit ihren Wasserstoffe
   assert.equal(atomLabel(data, 1), "O2");
   assert.equal(atomStatus(data, 0), "C1 · carbon (CH3), bonded to O2, H3, H4, H5");
   assert.equal(atomStatus(data, 5), "H6 · hydrogen, bonded to O2");
+});
+
+// Der Server legt getrennte Teilchen beide in den Ursprung: „Na–Cl 0.00 Å“ wäre erfunden.
+test("getrennte Teilchen haben keinen Abstand zueinander, fehlende Koordinaten keinen Wert", () => {
+  const at = (symbol, x, z = 0) => ({ symbol, x, y: 0, z });
+  const salt = { name: "salt", atoms: [at("Na", 0), at("Cl", 0)], bonds: [] };
+  const got = measure(salt.atoms, [0, 1], salt);
+  assert.equal(got.value, "");
+  assert.match(got.status, /Na1–Cl2 · distance not defined, .*separate/);
+  const [first] = atoms3dFollowUps(salt, [0, 1], got);
+  assert.match(first.text, /separate/);
+  assert.doesNotMatch(first.text, /0\.00|one line/);
+  const chain = { atoms: [at("C", 0), at("C", 1.5), at("C", 3), at("O", 9)], bonds: [{ a: 0, b: 1 }, { a: 1, b: 2 }] };
+  assert.equal(measure(chain.atoms, [0, 2], chain).value, "3.00 Å");
+  assert.equal(measure(chain.atoms, [0, 2, 3], chain).value, "");
+  assert.equal(measure([at("O", 0), { symbol: "H", x: 1, y: 0 }], [0, 1]), null);
 });

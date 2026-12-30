@@ -215,7 +215,7 @@ function speciesFollowUps(data, s) {
   const open = data.balance && !data.balance.balanced ? " The equation is not balanced as drawn." : "";
   return [
     { id: "species", label: "Explain its role",
-      text: `In the reaction ${data.name ? `"${data.name}" ` : ""}(${equationText(data)}${cond ? `; ${cond}` : ""}), ${s.name} is ${s.role === "target" ? "the" : "a"} ${s.role} with the coefficient ${s.coefficient}.${open} `
+      text: `In the reaction ${data.name ? `"${data.name}" ` : ""}(${equationText(data)}${cond ? `; ${cond}` : ""}), ${s.name} is ${s.role === "target" ? "the" : "a"} ${s.role} with the coefficient ${s.coefficient}.${s.entered}${open} `
         + `${ROLE_QUESTION[s.role]}, and what does its coefficient say?` },
     ...(canUseTool(data, "generate_molecule") ? [{ id: "draw", label: "Draw this compound",
       text: `Draw ${s.name}${s.input && s.input !== s.name ? ` (${s.input})` : ""}.` }] : []),
@@ -302,7 +302,7 @@ export function atoms3dFollowUps(data, ids = [], value = null) {
     : [{ id: "atoms", label: `Explain this ${value.kind}`,
       text: `In the 3D model of ${who}, the ${value.kind} ${ids.map((i) => atomText(data, i)).join("–")} is `
         + (value.value ? `${value.value} ${COMPUTED} (calculated, not experimental). ${QUESTION_3D[value.kind](value)}`
-          : `not defined ${COMPUTED}, because three of the atoms lie on one line. What does that say about the shape of the molecule?`) + count }];
+          : `not defined ${COMPUTED}, because ${value.why}. What does that say about the shape of the molecule?`) + count }];
   return [...own,
     { id: "shape", label: "Explain the shape", text: `Explain the 3D shape of ${who} and what causes it.` },
     ...(canUseTool(data, "generate_molecule") ? [{ id: "draw", label: "Draw the structural formula", text: `Draw the structural formula of ${who}.` }] : [])];

@@ -263,7 +263,7 @@ export function reactionContext(data, species = null) {
   if (data.conditions || data.conditions_below) lines.push(`Conditions: ${[data.conditions, data.conditions_below].filter(Boolean).join("; ")}`);
   if (data.balance) lines.push(`Balance: ${data.balance.balanced ? "balanced" : "not balanced"}`);
   if (data.balance?.balanced && typeof data.balance.atomEconomy === "number") lines.push(`Atom economy: ${data.balance.atomEconomy.toFixed(1)} %`);
-  if (species) lines.push(`Selected by the user: ${species.name}, ${species.role}, coefficient ${species.coefficient}. When the user says "this compound", they mean it.`);
+  if (species) lines.push(`Selected by the user: ${species.name}, ${species.role}, coefficient ${species.coefficient}.${species.entered} When the user says "this compound", they mean it.`);
   return clip(lines.join("\n"));
 }
 
