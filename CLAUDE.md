@@ -353,6 +353,15 @@ holds one slot for either a free reading or named points (also when Claude calls
 from the displayed numbers (`utils/plotPoints.js`). A chosen button keeps its width, otherwise the row wraps and the panel
 jumps — measure this with the Mac system font, a Linux run does not show it.
 
+**Atoms, arrows and species (W24, 30.12.2026).** `utils/measure3d.js` computes distance, angle and torsion from the payload
+coordinates, never from the rotated view; every text says "in this computed conformer". `tests/test_measure3d_fixture.py` proves
+the shared fixture against RDKit. In `Ball3DCanvas` a press becomes a drag after 4 px (touch 8) and then never picks.
+`mechanism_arrows.py` writes `<desc id="chempane-arrows">` per step (`v`, `id`, `from`, `to`, `detail` are a promise like the
+points); the hosted server drops it in `_panel_result` before it refuses a result. The panel reads it from the payload and never
+puts it into the DOM (`shownSvg`): in practice mode a covered step also loses `data-geometry`. A reaction selection is a place
+in the equation (`utils/reactionSpecies.js`), so it survives "Apply coefficients"; with ⇒ the roles are target and precursor.
+`TEIL=w22` or `TEIL=w24` runs half of `selection.e2e.mjs`.
+
 **Tool titles, annotations and prompts live next to the registration.** `_TOOL_LABELS` in `server.py` gives
 every tool a human `title` and honest `ToolAnnotations` (a tool that writes under the output folder is not
 read-only; `export_anki_deck` is destructive because it updates notes in Anki); a new tool needs an entry, and
