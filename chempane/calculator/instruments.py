@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from chempane.calculator.schema import without_titles
+from chempane.calculator.working import Caution, Step, Working
 
 # SI-Definitionen: F = e N_A, R = k_B N_A.
 _F = 1.602176634e-19 * 6.02214076e23
@@ -186,7 +187,7 @@ def _net(value: float, blank: float) -> float:
     return value - blank
 
 
-def _qnmr(r: QuantitativeNMR) -> str:
+def _qnmr(r: QuantitativeNMR) -> Working:
     ratio = (r.analyte_integral / r.analyte_nuclei) / (
         r.standard_integral / r.standard_nuclei
     )
@@ -198,23 +199,19 @@ def _qnmr(r: QuantitativeNMR) -> str:
         * (r.analyte_molar_mass_g_mol / r.standard_molar_mass_g_mol)
     )
     pct = mass / r.sample_mg * 100
-    return (
-        "# Quantitative NMR\n\n"
-        f"nₓ/nₛ = (Iₓ/Nₓ)/(Iₛ/Nₛ) = ({r.analyte_integral:g}/{r.analyte_nuclei})"
-        f"/({r.standard_integral:g}/{r.standard_nuclei}) = {ratio:.7g}\n\n"
-        f"mₓ = {ratio:.7g} × {r.standard_mg:g} mg × ({r.standard_purity_pct:g}/100)"
-        f" × ({r.analyte_molar_mass_g_mol:g}/{r.standard_molar_mass_g_mol:g}) = **{mass:.7g} mg**\n\n"
-        f"Mass fraction = {mass:.7g} / {r.sample_mg:g} × 100 = **{pct:.7g} %**\n\n"
-        "Requires resolved, fully relaxed signals of the same isotope on one integral scale."
-        + (
-            " Result above 100 %. Check integration, masses and purity."
-            if pct > 100
-            else ""
-        )
-    )
+    w = Working("Quantitative NMR", "\n\n")
+    w.eq(Step("nₓ/nₛ", "(Iₓ/Nₓ)/(Iₛ/Nₛ)", f"({r.analyte_integral:g}/{r.analyte_nuclei})/({r.standard_integral:g}/{r.standard_nuclei})",
+              ratio, "{:.7g}"))
+    w.eq(Step("mₓ", put=f"{ratio:.7g} × {r.standard_mg:g} mg × ({r.standard_purity_pct:g}/100)"
+              f" × ({r.analyte_molar_mass_g_mol:g}/{r.standard_molar_mass_g_mol:g})", value=mass, fmt="{:.7g} mg"), bold=True)
+    w.eq(Step("Mass fraction", put=f"{mass:.7g} / {r.sample_mg:g} × 100", value=pct, fmt="{:.7g} %"), bold=True)
+    w.say("Requires resolved, fully relaxed signals of the same isotope on one integral scale.")
+    if pct > 100:
+        w.also(Caution("Result above 100 %. Check integration, masses and purity."))
+    return w
 
 
-def _beer(r: BeerLambert) -> str:
+def _beer(r: BeerLambert) -> Working:
     if (
         r.absorbance is not None
         and r.transmittance_pct is None
@@ -241,21 +238,18 @@ def _beer(r: BeerLambert) -> str:
         )
     c = a / (r.epsilon_l_mol_cm * r.path_cm)
     stock = c * r.dilution_factor
-    text = (
-        "# Beer–Lambert law\n\n"
-        f"A = {working} = {a:.7g}\n\n"
-        f"c = A/(εl) = {a:.7g}/({r.epsilon_l_mol_cm:g} × {r.path_cm:g}) = **{c:.7g} mol/L**\n\n"
-        f"Original = {c:.7g} × {r.dilution_factor:g} = **{stock:.7g} mol/L**"
-    )
+    w = Working("Beer–Lambert law", "\n\n")
+    w.eq(Step("A", put=working, value=a, fmt="{:.7g}"))
+    w.eq(Step("c", "A/(εl)", f"{a:.7g}/({r.epsilon_l_mol_cm:g} × {r.path_cm:g})", c, "{:.7g} mol/L"), bold=True)
+    w.eq(Step("Original", put=f"{c:.7g} × {r.dilution_factor:g}", value=stock, fmt="{:.7g} mol/L"), bold=True)
     if r.molar_mass_g_mol is not None:
-        text += (
-            f"\n\nOriginal mass concentration = {stock:.7g} × {r.molar_mass_g_mol:g} × 1000"
-            f" = **{stock * r.molar_mass_g_mol * 1000:.7g} mg/L**"
-        )
-    return text + "\n\nCheck that the measured absorbance is in the linear range."
+        w.eq(Step("Original mass concentration", put=f"{stock:.7g} × {r.molar_mass_g_mol:g} × 1000",
+                  value=stock * r.molar_mass_g_mol * 1000, fmt="{:.7g} mg/L"), bold=True)
+    w.say("Check that the measured absorbance is in the linear range.")
+    return w
 
 
-def _mixture(r: UVVisibleMixture) -> str:
+def _mixture(r: UVVisibleMixture) -> Working:
     a, b = r.epsilon_a1, r.epsilon_b1
     c, d = r.epsilon_a2, r.epsilon_b2
     y1 = _net(r.absorbance_1, r.blank_1) / r.path_cm
@@ -274,46 +268,42 @@ def _mixture(r: UVVisibleMixture) -> str:
             "Negative concentration. Check the blanks, absorptivities and mixture model."
         )
     x, y = max(x, 0), max(y, 0)
-    return (
-        "# Two-wavelength spectrophotometry\n\n"
-        f"({r.absorbance_1:g} − {r.blank_1:g})/{r.path_cm:g} = {a:g} cA + {b:g} cB\n\n"
-        f"({r.absorbance_2:g} − {r.blank_2:g})/{r.path_cm:g} = {c:g} cA + {d:g} cB\n\n"
-        f"Solving the additive absorbance equations gives cA = {x:.7g}, cB = {y:.7g} mol/L.\n\n"
-        f"Original (× {r.dilution_factor:g}): A **{x * r.dilution_factor:.7g} mol/L**, "
-        f"B **{y * r.dilution_factor:.7g} mol/L**."
-        + (
-            " Poorly conditioned response. Small errors may dominate."
-            if scale / abs(det) > 100
-            else ""
-        )
-    )
+    w = Working("Two-wavelength spectrophotometry", "\n\n")
+    for n, reading, blank, ea, eb in ((1, r.absorbance_1, r.blank_1, a, b), (2, r.absorbance_2, r.blank_2, c, d)):
+        w.add("{s.put} = {s.shown}", s=Step(title=f"Wavelength {n}", put=f"({reading:g} − {blank:g})/{r.path_cm:g}",
+                                            value=f"{ea:g} cA + {eb:g} cB"))
+    solving = "Solving the additive absorbance equations"
+    w.add("{a.title} gives {a.symbol} = {a.shown}, {b.symbol} = {b.shown} mol/L.",
+          a=Step("cA", title=solving, value=x, fmt="{:.7g}", unit="mol/L"),
+          b=Step("cB", title=solving, value=y, fmt="{:.7g}", unit="mol/L"))
+    w.add("Original ({a.formula}): {a.symbol} **{a.shown}**, {b.symbol} **{b.shown}**.", results=("a", "b"),
+          a=Step("A", f"× {r.dilution_factor:g}", value=x * r.dilution_factor, fmt="{:.7g} mol/L", title="Original"),
+          b=Step("B", f"× {r.dilution_factor:g}", value=y * r.dilution_factor, fmt="{:.7g} mol/L", title="Original"))
+    if scale / abs(det) > 100:
+        w.also(Caution("Poorly conditioned response. Small errors may dominate."))
+    return w
 
 
-def _polar(r: Polarimetry) -> str:
+def _polar(r: Polarimetry) -> Working:
     angle = r.rotation_deg - r.blank_deg
     pure = r.pure_specific_rotation
-    text = (
-        "# Polarimetry\n\n"
-        f"α = {r.rotation_deg:g} − ({r.blank_deg:g}) = {angle:.7g}°\n\n"
-    )
+    w = Working("Polarimetry", "\n\n")
+    w.eq(Step("α", put=f"{r.rotation_deg:g} − ({r.blank_deg:g})", value=angle, fmt="{:.7g}°"))
     if pure is not None:
         _nonzero(pure, "pure_specific_rotation")
-        text += "Use the same wavelength, solvent and temperature as the reference.\n\n"
+        w.say("Use the same wavelength, solvent and temperature as the reference.")
     if r.concentration_g_ml is None:
         if pure is None:
             raise ValueError("Provide concentration_g_ml or pure_specific_rotation.")
         concentration = angle / (r.path_dm * pure)
         if concentration < 0:
             raise ValueError("Opposite signs. Check the reference enantiomer.")
-        return text + (
-            f"For the pure enantiomer, c = α/(l[α]) = {angle:.7g}/({r.path_dm:g} × "
-            f"({pure:g})) = **{concentration:.7g} g/mL**"
-        )
+        w.add("{c.note}, {c.symbol} = {c.formula} = {c.put} = **{c.shown}**", results=("c",),
+              c=Step("c", "α/(l[α])", f"{angle:.7g}/({r.path_dm:g} × ({pure:g}))", concentration, "{:.7g} g/mL",
+                     note="For the pure enantiomer"))
+        return w
     specific = angle / (r.path_dm * r.concentration_g_ml)
-    text += (
-        f"[α] = α/(lc) = {angle:.7g}/({r.path_dm:g} × {r.concentration_g_ml:g})"
-        f" = **{specific:.7g} ° mL/(g dm)**"
-    )
+    w.eq(Step("[α]", "α/(lc)", f"{angle:.7g}/({r.path_dm:g} × {r.concentration_g_ml:g})", specific, "{:.7g} ° mL/(g dm)"), bold=True)
     if pure is not None:
         ee = specific / pure * 100
         if abs(ee) > 100 + 1e-10:
@@ -321,40 +311,40 @@ def _polar(r: Polarimetry) -> str:
                 "Absolute ee exceeds 100 %. Check reference conditions and concentration."
             )
         ee = max(-100, min(100, ee))
-        text += (
-            f"\n\nAssuming only the two enantiomers, signed ee = {specific:.7g}/({pure:g}) × 100"
-            f" = **{ee:.7g} %**. Reference fraction (100 + ee)/2 = **{(100 + ee) / 2:.7g} %**, "
-            f"opposite **{(100 - ee) / 2:.7g} %**."
-        )
-    return text
+        w.add("{e.note}, {e.symbol} = {e.put} = **{e.shown}**. {r.symbol} {r.formula} = **{r.shown}**, {o.symbol} **{o.shown}**.",
+              results=("e", "r", "o"),
+              e=Step("signed ee", put=f"{specific:.7g}/({pure:g}) × 100", value=ee, fmt="{:.7g} %",
+                     note="Assuming only the two enantiomers"),
+              r=Step("Reference fraction", "(100 + ee)/2", value=(100 + ee) / 2, fmt="{:.7g} %"),
+              o=Step("opposite", value=(100 - ee) / 2, fmt="{:.7g} %"))
+    return w
 
 
-def _nernst(r: NernstPotential) -> str:
+def _nernst(r: NernstPotential) -> Working:
     e = r.standard_v - _R * r.temperature_k / (r.electrons * _F) * math.log(
         r.reaction_quotient
     )
-    return (
-        "# Nernst potential\n\n"
-        "E = E° − RT ln(Q)/(nF)\n\n"
-        f"E = {r.standard_v:g} − {_R:.8g} × {r.temperature_k:g} × ln({r.reaction_quotient:g})"
-        f"/({r.electrons} × {_F:.8g}) = **{e:.7g} V**\n\n"
-        "Use dimensionless activities for the reaction in the direction corresponding to E°."
-    )
+    w = Working("Nernst potential", "\n\n")
+    w.add("{E.symbol} = {E.formula}\n\n{E.symbol} = {E.put} = **{E.shown}**", results=("E",),
+          E=Step("E", "E° − RT ln(Q)/(nF)", f"{r.standard_v:g} − {_R:.8g} × {r.temperature_k:g} × ln({r.reaction_quotient:g})"
+                 f"/({r.electrons} × {_F:.8g})", e, "{:.7g} V"))
+    w.say("Use dimensionless activities for the reaction in the direction corresponding to E°.")
+    return w
 
 
-def _ise(r: IonSelectiveElectrode) -> str:
+def _ise(r: IonSelectiveElectrode) -> Working:
     if r.ion_charge is not None and r.slope_mv_decade is None:
         z = _nonzero(r.ion_charge, "ion_charge")
         t = r.temperature_k or 298.15
         slope = math.log(10) * 1000 * _R * t / (z * _F)
-        basis = f"Ideal slope S = 1000 ln(10) RT/(zF) at {t:g} K, z = {z:g}"
+        basis = Step("Ideal slope S", f"1000 ln(10) RT/(zF) at {t:g} K, z = {z:g}", value=slope, fmt="{:.7g} mV/decade")
     elif (
         r.ion_charge is None
         and r.slope_mv_decade is not None
         and r.temperature_k is None
     ):
         slope = _nonzero(r.slope_mv_decade, "slope_mv_decade")
-        basis = "Measured slope S"
+        basis = Step("Measured slope S", value=slope, fmt="{:.7g} mV/decade")
     else:
         raise ValueError(
             "Provide ion_charge with optional temperature_k or slope_mv_decade alone."
@@ -365,65 +355,57 @@ def _ise(r: IonSelectiveElectrode) -> str:
             "Concentration outside numeric range. Check units, electrode sign and slope."
         )
     c = 10**log_c
-    return (
-        "# Ion-selective electrode\n\n"
-        f"{basis} = {slope:.7g} mV/decade.\n\n"
-        f"c = cₛ × 10^((E − Eₛ)/S) = {r.standard_mol_l:g} × "
-        f"10^(({r.sample_mv:g} − ({r.standard_mv:g}))/({slope:.7g})) = **{c:.7g} mol/L**\n\n"
-        f"Original = {c:.7g} × {r.dilution_factor:g} = **{c * r.dilution_factor:.7g} mol/L**\n\n"
-        "Assumes equal activity coefficients, matched temperature and a linear electrode response in log activity."
-    )
+    w = Working("Ion-selective electrode", "\n\n")
+    w.eq(basis, after=".")
+    w.eq(Step("c", "cₛ × 10^((E − Eₛ)/S)", f"{r.standard_mol_l:g} × 10^(({r.sample_mv:g} − ({r.standard_mv:g}))/({slope:.7g}))",
+              c, "{:.7g} mol/L"), bold=True)
+    w.eq(Step("Original", put=f"{c:.7g} × {r.dilution_factor:g}", value=c * r.dilution_factor, fmt="{:.7g} mol/L"), bold=True)
+    w.say("Assumes equal activity coefficients, matched temperature and a linear electrode response in log activity.")
+    return w
 
 
-def _coulometry(r: Coulometry) -> str:
+def _coulometry(r: Coulometry) -> Working:
     if r.charge_c is not None and r.current_ma is None and r.time_s is None:
         q = r.charge_c
-        work = f"Q = {q:.8g} C"
+        charge = Step("Q", value=q, fmt="{:.8g} C")
     elif r.charge_c is None and r.current_ma is not None and r.time_s is not None:
         q = r.current_ma * r.time_s / 1000
-        work = f"Q = It = {r.current_ma:g} × {r.time_s:g}/1000 = {q:.8g} C"
+        charge = Step("Q", "It", f"{r.current_ma:g} × {r.time_s:g}/1000", q, "{:.8g} C")
     else:
         raise ValueError("Supply integrated charge_c or both current_ma and time_s.")
     mol = _net(q, r.blank_c) * (r.efficiency_pct / 100) / (r.electrons * _F)
-    text = (
-        f"# Coulometry\n\n{work}\n\n"
-        f"n = (Q − Qblank)η/(zF) = ({q:.8g} − {r.blank_c:g}) × ({r.efficiency_pct:g}/100)"
-        f"/({r.electrons} × {_F:.8g}) = **{mol:.7g} mol**"
-    )
+    w = Working("Coulometry", "\n\n")
+    w.eq(charge)
+    w.eq(Step("n", "(Q − Qblank)η/(zF)", f"({q:.8g} − {r.blank_c:g}) × ({r.efficiency_pct:g}/100)/({r.electrons} × {_F:.8g})",
+              mol, "{:.7g} mol"), bold=True)
     if r.molar_mass_g_mol is not None:
-        text += (
-            f"\n\nm = {mol:.7g} × {r.molar_mass_g_mol:g} × 1000"
-            f" = **{mol * r.molar_mass_g_mol * 1000:.7g} mg**"
-        )
+        w.eq(Step("m", put=f"{mol:.7g} × {r.molar_mass_g_mol:g} × 1000", value=mol * r.molar_mass_g_mol * 1000, fmt="{:.7g} mg"), bold=True)
     if r.volume_ml is not None:
-        text += f"\n\nc = {mol:.7g} × 1000/{r.volume_ml:g} = **{mol * 1000 / r.volume_ml:.7g} mol/L**"
-    return text
+        w.eq(Step("c", put=f"{mol:.7g} × 1000/{r.volume_ml:g}", value=mol * 1000 / r.volume_ml, fmt="{:.7g} mol/L"), bold=True)
+    return w
 
 
-def _conductivity(r: Conductivity) -> str:
+def _conductivity(r: Conductivity) -> Working:
     if r.resistance_ohm is not None and r.conductance_ms is None:
         g = 1000 / r.resistance_ohm
-        work = f"G = 1000/R = 1000/{r.resistance_ohm:g} = {g:.7g} mS"
+        conductance = Step("G", "1000/R", f"1000/{r.resistance_ohm:g}", g, "{:.7g} mS")
     elif r.resistance_ohm is None and r.conductance_ms is not None:
         g = r.conductance_ms
-        work = f"G = {g:.7g} mS"
+        conductance = Step("G", value=g, fmt="{:.7g} mS")
     else:
         raise ValueError("Provide resistance_ohm or conductance_ms.")
     k = _net(g * r.cell_constant_cm_inv, r.blank_ms_cm)
-    text = (
-        f"# Conductivity\n\n{work}\n\n"
-        f"κ = Kcell G − κblank = {r.cell_constant_cm_inv:g} × {g:.7g} − {r.blank_ms_cm:g}"
-        f" = **{k:.7g} mS/cm**"
-    )
+    w = Working("Conductivity", "\n\n")
+    w.eq(conductance)
+    w.eq(Step("κ", "Kcell G − κblank", f"{r.cell_constant_cm_inv:g} × {g:.7g} − {r.blank_ms_cm:g}", k, "{:.7g} mS/cm"), bold=True)
     if r.concentration_mol_l is not None:
-        text += (
-            f"\n\nΛ = κ (mS/cm) / c (mol/L) = {k:.7g}/{r.concentration_mol_l:g}"
-            f" = **{k / r.concentration_mol_l:.7g} S cm²/mol**"
-        )
-    return text + "\n\nUse cell calibration and blank at the measurement temperature."
+        w.eq(Step("Λ", "κ (mS/cm) / c (mol/L)", f"{k:.7g}/{r.concentration_mol_l:g}", k / r.concentration_mol_l,
+                  "{:.7g} S cm²/mol"), bold=True)
+    w.say("Use cell calibration and blank at the measurement temperature.")
+    return w
 
 
-def _optical(q: OpticalCalibration) -> str:
+def _optical(q: OpticalCalibration) -> Working:
     from chempane.calibration import detection_limits, interpolate, linear_regression
 
     if len(set(q.standards_mg_l)) < 3:
@@ -436,20 +418,24 @@ def _optical(q: OpticalCalibration) -> str:
         raise ValueError("Sample outside the calibrated range. Adjust dilution or standards.")
     c = point["concentration"]
     loq = detection_limits(fit)["loq"]
-    header = (
-        f"# {q.method.replace('_', ' ').upper()} calibration\n\n"
-        f"{fit['equation']}, R² = {fit['r_squared']:.6g}. Check linearity and matrix matching.\n\n"
-    )
+    w = Working(f"{q.method.replace('_', ' ').upper()} calibration", "\n\n")
+    w.add("{f.shown}, {r.symbol} = {r.shown}.", f=Step(title="Fit", value=fit["equation"]),
+          r=Step("R²", value=fit["r_squared"], fmt="{:.6g}"))
+    w.also("Check linearity and matrix matching.")
     if loq and c < loq:
-        return header + f"Content withheld: vial below estimated LOQ = 10 × s(y) / |a| = {loq:.6g} mg/L."
-    limit = f"Estimated LOQ = {loq:.6g} mg/L." if loq else "No measurable residual scatter to estimate LOQ."
-    return (
-        header + f"{limit} {point['substitution']} = {c:.6g} mg/L. "
-        f"Original = {c:.6g} × {q.dilution_factor:g} = **{c * q.dilution_factor:.6g} mg/L**."
-    )
+        w.say(Caution(f"Content withheld: vial below estimated LOQ = 10 × s(y) / |a| = {loq:.6g} mg/L."))
+        return w
+    if loq:
+        w.add("{s.symbol} = {s.shown}.", s=Step("Estimated LOQ", value=loq, fmt="{:.6g} mg/L"))
+    else:
+        w.say("No measurable residual scatter to estimate LOQ.")
+    w.add("{c.put} = {c.shown}. {o.symbol} = {o.put} = **{o.shown}**.", results=("o",), cont=True,
+          c=Step(title="Vial", put=point["substitution"], value=c, fmt="{:.6g} mg/L"),
+          o=Step("Original", put=f"{c:.6g} × {q.dilution_factor:g}", value=c * q.dilution_factor, fmt="{:.6g} mg/L"))
+    return w
 
 
-def _multi_uv(q: MultiUV) -> str:
+def _multi_uv(q: MultiUV) -> Working:
     import numpy as np
 
     rows = q.epsilon_l_mol_cm
@@ -474,14 +460,14 @@ def _multi_uv(q: MultiUV) -> str:
     else:
         shown = f"{residual:.6g}"
     levels = ", ".join(f"{v:.6g}" for v in c * q.dilution_factor)
-    return (
-        "# UV/Vis mixture\n\n"
-        f"Least squares A = {q.path_cm:g} cm × ε × c, residual norm = {shown}. "
-        f"Original (c × {q.dilution_factor:g}, column order): **{levels} mol/L**."
-    )
+    w = Working("UV/Vis mixture", "\n\n")
+    w.add("Least squares {a.symbol} = {a.formula}, {r.symbol} = {r.shown}. {o.symbol} ({o.note}): **{o.shown}**.", results=("o",),
+          a=Step("A", f"{q.path_cm:g} cm × ε × c", title="Least squares"), r=Step("residual norm", value=shown),
+          o=Step("Original", value=f"{levels} mol/L", note=f"c × {q.dilution_factor:g}, column order"))
+    return w
 
 
-def _derivatives(q: DerivativeSpectrum) -> str:
+def _derivatives(q: DerivativeSpectrum) -> Working:
     x, y, z = q.wavelengths_nm
     if not x < y < z:
         raise ValueError("Wavelengths must increase strictly.")
@@ -490,15 +476,17 @@ def _derivatives(q: DerivativeSpectrum) -> str:
     left, right = (b - a) / h, (c - b) / k
     first = (k * left + h * right) / (h + k)
     second = 2 * (right - left) / (h + k)
-    return (
-        f"# Local quadratic at {y:g} nm\n\n"
-        f"Intervals h, k = {h:g}, {k:g} nm. Slopes L, R = {left:.6g}, {right:.6g} nm⁻¹. "
-        f"A′ = (kL + hR)/(h+k), A″ = 2(R−L)/(h+k): **{first:.6g} nm⁻¹, {second:.6g} nm⁻²**."
-    )
+    w = Working(f"Local quadratic at {y:g} nm", "\n\n")
+    w.add("{i.symbol} = {i.shown}. {s.symbol} = {s.shown}. {f.symbol} = {f.formula}, {g.symbol} = {g.formula}: **{f.shown}, {g.shown}**.",
+          results=("f", "g"), i=Step("Intervals h, k", value=f"{h:g}, {k:g} nm"),
+          s=Step("Slopes L, R", value=f"{left:.6g}, {right:.6g} nm⁻¹"),
+          f=Step("A′", "(kL + hR)/(h+k)", value=first, fmt="{:.6g} nm⁻¹"),
+          g=Step("A″", "2(R−L)/(h+k)", value=second, fmt="{:.6g} nm⁻²"))
+    return w
 
 
-def evaluate(request: InstrumentRequest) -> str:
-    """Render a validated instrument calculation as Markdown."""
+def evaluate(request: InstrumentRequest) -> Working:
+    """Worked calculation for a validated instrument request."""
     match request:
         case OpticalCalibration():
             return _optical(request)

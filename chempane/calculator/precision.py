@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from chempane.calculator.schema import without_titles
+from chempane.calculator.working import Step, Working
 
 _Reading = Annotated[float, Field(ge=-1e30, le=1e30)]
 _Percent = Annotated[float, Field(ge=0, le=100)]
@@ -91,7 +92,7 @@ def _f_upper_quantile(q: float, d1: int, d2: int) -> float:
     return (lo + hi) / 2
 
 
-def _f_test(q: VarianceFTest) -> str:
+def _f_test(q: VarianceFTest) -> Working:
     v1, v2 = variance(q.values), variance(q.other)
     if not v1 and not v2:
         raise ValueError("Both samples have zero spread; there is no variance to compare.")
@@ -111,20 +112,23 @@ def _f_test(q: VarianceFTest) -> str:
     p = min(1.0, 2 * min(upper, lower))
     direction = ">" if upper <= lower else "<"
     critical = _f_upper_quantile(q.alpha / 2, d1, d2)
-    verdict = "Reject H0" if f > critical else "Do not reject H0"
-    return (
-        "# F-test for two variances\n\n"
-        f"s² (values, n = {n1}) = {v1:.6g}; s² (other, n = {n2}) = {v2:.6g}.\n\n"
-        f"F = larger / smaller s² = {big:.6g} / {small:.6g} = **{f:.6g}** "
-        f"(df = {d1}, {d2}; larger variance in {lead}).\n\n"
-        f"Critical F = {critical:.6g} (two-sided α = {q.alpha:g}). p = 2 · P(F {direction} {f:.6g}) = **{p:.4g}**.\n\n"
-        f"**{verdict}** (equal variances).\n\n"
-        "Assumes two independent samples from approximately normal populations. The F-test reacts "
-        "strongly to non-normal data and outliers. Non-rejection does not establish equal precision."
-    )
+    w = Working("F-test for two variances", "\n\n")
+    w.add("{a.symbol} = {a.shown}; {b.symbol} = {b.shown}.", a=Step(f"s² (values, n = {n1})", value=v1, fmt="{:.6g}"),
+          b=Step(f"s² (other, n = {n2})", value=v2, fmt="{:.6g}"))
+    w.add("{f.symbol} = {f.formula} = {f.put} = **{f.shown}** ({f.note}).", results=("f",),
+          f=Step("F", "larger / smaller s²", f"{big:.6g} / {small:.6g}", f, "{:.6g}",
+                 note=f"df = {d1}, {d2}; larger variance in {lead}"))
+    w.add("{c.symbol} = {c.shown} ({c.note}). {p.symbol} = {p.put} = **{p.shown}**.", results=("p",),
+          c=Step("Critical F", value=critical, fmt="{:.6g}", note=f"two-sided α = {q.alpha:g}"),
+          p=Step("p", put=f"2 · P(F {direction} {f:.6g})", value=p, fmt="{:.4g}"))
+    w.add("**{v.shown}** ({v.note}).", results=("v",),
+          v=Step(title="Verdict", value="Reject H0" if f > critical else "Do not reject H0", note="equal variances"))
+    w.say("Assumes two independent samples from approximately normal populations. The F-test reacts "
+          "strongly to non-normal data and outliers. Non-rejection does not establish equal precision.")
+    return w
 
 
-def _purity(q: MassBalancePurity) -> str:
+def _purity(q: MassBalancePurity) -> Working:
     if not (q.model_fields_set & {"water_pct", "solvents_pct", "residue_pct"} or q.organic_impurities_pct):
         raise ValueError("Provide at least one measured impurity percentage.")
     volatile = q.water_pct + q.solvents_pct
@@ -136,27 +140,27 @@ def _purity(q: MassBalancePurity) -> str:
         raise ValueError("Related substances add up to 100 % or more. Check the percentages.")
     terms = f"{q.water_pct:g} + {q.solvents_pct:g} + {q.residue_pct:g}"
     org = " + ".join(f"{v:g}" for v in q.organic_impurities_pct) or "0"
+    w = Working("Mass-balance purity", "\n\n")
     if q.organic_basis == "as_is":
         if non_organic + organic >= 100:
             raise ValueError("All impurities add up to 100 % or more. Check that all values refer to the same sample basis.")
         purity = 100 - non_organic - organic
-        work = (f"All contributions as % (m/m) of the sample as received:\n\n"
-                f"P = 100 − ({terms}) − ({org}) = 100 − {non_organic:.6g} − {organic:.6g} = **{purity:.6g} %**.")
+        w.say("All contributions as % (m/m) of the sample as received:")
+        put = f"100 − ({terms}) − ({org}) = 100 − {non_organic:.6g} − {organic:.6g}"
     else:
         purity = (100 - non_organic) * (100 - organic) / 100
-        work = ("Related substances as mass percentages of the organic fraction:\n\n"
-                f"P = (100 − ({terms})) × (100 − ({org})) / 100 = {100 - non_organic:.6g} × {100 - organic:.6g} / 100 "
-                f"= **{purity:.6g} %**.")
+        w.say("Related substances as mass percentages of the organic fraction:")
+        put = f"(100 − ({terms})) × (100 − ({org})) / 100 = {100 - non_organic:.6g} × {100 - organic:.6g} / 100"
+    w.eq(Step("P", put=put, value=purity, fmt="{:.6g} %"), bold=True, after=".")
     dry = purity / (100 - volatile) * 100
-    return (
-        "# Mass-balance purity\n\n" + work + "\n\n"
-        f"On the dried, solvent-free basis: P × 100 / (100 − {volatile:.6g}) = {dry:.6g} %.\n\n"
-        "Omitted contributions are treated as zero. Use non-overlapping mass fractions from the same sample. "
-        "Undetected impurities stay hidden; a mass balance does not replace an assay."
-    )
+    w.add("{s.title}: {s.put} = {s.shown}.", s=Step(title="On the dried, solvent-free basis", put=f"P × 100 / (100 − {volatile:.6g})",
+                                                    value=dry, fmt="{:.6g} %"))
+    w.say("Omitted contributions are treated as zero. Use non-overlapping mass fractions from the same sample. "
+          "Undetected impurities stay hidden; a mass balance does not replace an assay.")
+    return w
 
 
-def evaluate(request: PrecisionRequest) -> str:
+def evaluate(request: PrecisionRequest) -> Working:
     if isinstance(request, VarianceFTest):
         return _f_test(request)
     return _purity(request)

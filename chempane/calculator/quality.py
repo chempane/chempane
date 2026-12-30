@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from chempane.calculator.schema import without_titles
 from chempane.calculator.stats import _grubbs_critical_exact, _t_quantile
+from chempane.calculator.working import Caution, Step, Working
 
 Reading = Annotated[float, Field(ge=-1e30, le=1e30)]
 Positive = Annotated[float, Field(ge=1e-30, le=1e30)]
@@ -67,44 +68,52 @@ class UncertaintyBudget(_Quality):
 QualityRequest = ReplicateStats | OneSampleT | CompareMeans | GrubbsCheck | ControlChart | UncertaintyBudget
 
 
-def _interval(estimate: float, se: float, df: float) -> tuple[float, str]:
+def _interval(estimate: float, se: float, df: float) -> tuple[float, Step]:
     # Keine Tabellenrundung der Welch-Freiheitsgrade.
     critical = _t_quantile(.975, df)
     radius = critical * se
-    return critical, (
-        f"95% CI = {estimate:.6g} ± {critical:.6g} × {se:.6g} "
-        f"= [{estimate - radius:.6g}, {estimate + radius:.6g}] (df = {df:.6g})."
+    return critical, Step(
+        "95% CI", put=f"{estimate:.6g} ± {critical:.6g} × {se:.6g}",
+        value=f"[{estimate - radius:.6g}, {estimate + radius:.6g}]", note=f"df = {df:.6g}",
     )
 
 
-def _replicates(q: ReplicateStats) -> str:
+def _replicates(q: ReplicateStats) -> Working:
     n, avg, sd = len(q.values), mean(q.values), stdev(q.values)
-    lines = [
-        "# Replicate statistics",
-        f"n = {n}, mean = {avg:.6g}, sample SD = {sd:.6g} (divisor n − 1).",
-        f"RSD = {100 * sd / abs(avg):.6g}% (100 × SD / |mean|)." if avg else "RSD undefined at zero mean.",
-    ]
+    w = Working("Replicate statistics", "\n\n")
+    w.add("{n.symbol} = {n.shown}, {m.symbol} = {m.shown}, {s.symbol} = {s.shown} ({s.note}).", results=("m",),
+          n=Step("n", value=n), m=Step("mean", value=avg, fmt="{:.6g}"),
+          s=Step("sample SD", value=sd, fmt="{:.6g}", note="divisor n − 1"))
+    if avg:
+        w.add("{r.symbol} = {r.shown} ({r.formula}).", results=("r",),
+              r=Step("RSD", "100 × SD / |mean|", value=100 * sd / abs(avg), fmt="{:.6g}%"))
+    else:
+        w.say(Caution("RSD undefined at zero mean."))
     if q.reference is not None:
         bias = avg - q.reference
-        lines.append(f"Against fixed reference {q.reference:.6g}, mean − reference gives bias = {bias:.6g}.")
-        lines.append(f"Relative bias = 100 × bias / reference = {100 * bias / q.reference:.6g}%."
-                     if q.reference else "Relative to zero: relative bias undefined.")
+        w.add("Against {r.symbol} {r.shown}, {b.formula} gives {b.symbol} = {b.shown}.",
+              r=Step("fixed reference", value=q.reference, fmt="{:.6g}"), b=Step("bias", "mean − reference", value=bias, fmt="{:.6g}"))
+        if q.reference:
+            w.add("{r.symbol} = {r.formula} = {r.shown}.",
+                  r=Step("Relative bias", "100 × bias / reference", value=100 * bias / q.reference, fmt="{:.6g}%"))
+        else:
+            w.say("Relative to zero: relative bias undefined.")
     if sd:
-        lines.append("Mean " + _interval(avg, sd / sqrt(n), n - 1)[1])
+        w.add("Mean {c.symbol} = {c.put} = {c.shown} ({c.note}).", c=_interval(avg, sd / sqrt(n), n - 1)[1])
     else:
-        lines.append("Mean interval unavailable: no observed spread.")
-    lines.append("Assumes independent, approximately normal repeats. This describes repeatability only.")
-    return "\n\n".join(lines)
+        w.say(Caution("Mean interval unavailable: no observed spread."))
+    w.say("Assumes independent, approximately normal repeats. This describes repeatability only.")
+    return w
 
 
-def _t_test(q: OneSampleT | CompareMeans) -> str:
+def _t_test(q: OneSampleT | CompareMeans) -> Working:
     n = len(q.values)
     df = n - 1
     if isinstance(q, OneSampleT):
         title = "One-sample t-test"
         delta = mean(q.values) - q.reference
         sd = stdev(q.values)
-        details = f"Mean − fixed reference = {mean(q.values):.6g} − ({q.reference:.6g})"
+        difference = Step("Mean − fixed reference", put=f"{mean(q.values):.6g} − ({q.reference:.6g})", value=delta, fmt="{:.6g}")
     elif q.method == "paired_t":
         if n != len(q.other):
             raise ValueError("Provide the same number of observations in matching order.")
@@ -116,7 +125,7 @@ def _t_test(q: OneSampleT | CompareMeans) -> str:
         if max(d - e for d, e in zip(diffs, errors)) <= min(d + e for d, e in zip(diffs, errors)):
             raise ValueError("The standard error is zero within the precision of the pairs.")
         delta, sd = mean(diffs), stdev(diffs)
-        details = f"Mean of {n} paired differences (values − other)"
+        difference = Step(f"Mean of {n} paired differences (values − other)", value=delta, fmt="{:.6g}")
     else:
         title = "Welch t-test"
         m = len(q.other)
@@ -127,58 +136,63 @@ def _t_test(q: OneSampleT | CompareMeans) -> str:
         # Normierte Varianzanteile vermeiden Über- und Unterlauf bei s⁴.
         df = 1 / ((a / se)**4 / (n - 1) + (b / se)**4 / (m - 1))
         delta = mean(q.values) - mean(q.other)
-        details = (f"Independent samples (n = {n}, {m}). SE = √(SD₁²/n₁ + SD₂²/n₂) = "
-                   f"√({a:.6g}² + {b:.6g}²). Mean difference = {mean(q.values):.6g} − ({mean(q.other):.6g})")
-    if q.method != "welch_t":
+        difference = Step("Mean difference", put=f"{mean(q.values):.6g} − ({mean(q.other):.6g})", value=delta, fmt="{:.6g}")
+    w = Working(title, "\n\n")
+    if q.method == "welch_t":
+        w.say(f"Independent samples (n = {n}, {m}).")
+        w.add("{s.symbol} = {s.formula} = {s.put}.", cont=True, s=Step("SE", "√(SD₁²/n₁ + SD₂²/n₂)", f"√({a:.6g}² + {b:.6g}²)"))
+    else:
         se = sd / sqrt(n)
         if not se:
             raise ValueError("The standard error is zero. Check the measurements or pair differences.")
-        details = f"SE = SD / √n = {sd:.6g} / √{n}. " + details
+        w.add("{s.symbol} = {s.formula} = {s.put}.", s=Step("SE", "SD / √n", f"{sd:.6g} / √{n}"))
+    w.add("{d.symbol} = " + ("{d.put} = " if difference.put else "") + "{d.shown}.", cont=True, d=difference)
     critical, interval = _interval(delta, se, df)
     t = delta / se
-    verdict = "Reject H0" if abs(t) > critical else "Do not reject H0"
-    return (
-        f"# {title}\n\n{details} = {delta:.6g}.\n\n"
-        f"t = difference / SE = {delta:.6g} / {se:.6g} = {t:.6g}. "
-        f"**{verdict}** (zero mean difference, two-sided α = 0.05, critical |t| = {critical:.6g}).\n\n"
-        f"Difference {interval}\n\nAssumes independent observations or pairs and approximate "
-        "normality of the samples or pair differences. Non-rejection does not establish equivalence."
-    )
+    w.add("{t.symbol} = {t.formula} = {t.put} = {t.shown}. **{v.shown}** ({v.note}).", results=("v", "t"),
+          t=Step("t", "difference / SE", f"{delta:.6g} / {se:.6g}", t, "{:.6g}"),
+          v=Step(title="Verdict", value="Reject H0" if abs(t) > critical else "Do not reject H0",
+                 note=f"zero mean difference, two-sided α = 0.05, critical |t| = {critical:.6g}"))
+    w.add("Difference {c.symbol} = {c.put} = {c.shown} ({c.note}).", c=interval)
+    w.say("Assumes independent observations or pairs and approximate "
+          "normality of the samples or pair differences. Non-rejection does not establish equivalence.")
+    return w
 
 
-def _grubbs(q: GrubbsCheck) -> str:
+def _grubbs(q: GrubbsCheck) -> Working:
     n, avg, sd = len(q.values), mean(q.values), stdev(q.values)
     if not sd:
         raise ValueError("Grubbs requires nonzero spread.")
     pos, x = max(enumerate(q.values, 1), key=lambda pair: abs(pair[1] - avg))
     g = abs(x - avg) / sd
     critical = _grubbs_critical_exact(n)
-    verdict = "Flag for review" if g > critical else "No flag"
-    return (
-        "# Grubbs check\n\n"
-        f"G = |x − mean| / SD = |{x:.6g} − ({avg:.6g})| / {sd:.6g} = {g:.6g}. "
-        f"Critical G = {critical:.6g} (n = {n}, two-sided α = 0.05).\n\n"
-        f"Observation #{pos}: **{verdict}**. No value removed. "
-        "For one suspected outlier in approximately normal data. Do not iterate after exclusion."
-    )
+    flagged = g > critical
+    w = Working("Grubbs check", "\n\n")
+    w.add("{g.symbol} = {g.formula} = {g.put} = {g.shown}. {c.symbol} = {c.shown} ({c.note}).", results=("g",),
+          g=Step("G", "|x − mean| / SD", f"|{x:.6g} − ({avg:.6g})| / {sd:.6g}", g, "{:.6g}"),
+          c=Step("Critical G", value=critical, fmt="{:.6g}", note=f"n = {n}, two-sided α = 0.05"))
+    w.add("{v.title}: **{v.shown}**. {v.note}.", results=("v",),
+          v=Step(title=f"Observation #{pos}", value="Flag for review" if flagged else "No flag", note="No value removed", warn=flagged))
+    w.also("For one suspected outlier in approximately normal data. Do not iterate after exclusion.")
+    return w
 
 
-def _control(q: ControlChart) -> str:
+def _control(q: ControlChart) -> Working:
     width = 3 * q.control_sd
     low, high = q.target - width, q.target + width
     tolerance = 2 * ulp(max(abs(q.target), width))
     flagged = [f"#{i}" for i, x in enumerate(q.values, 1)
                if not low - tolerance <= x <= high + tolerance]
-    return (
-        "# Individual QC limits\n\n"
-        f"Target ± 3 × baseline SD = {q.target:.6g} ± 3 × {q.control_sd:.6g} "
-        f"= [{low:.6g}, {high:.6g}].\n\nOutside limits: {', '.join(flagged) or 'none'} "
-        f"({len(flagged)} of {len(q.values)}).\n\nSingle-point rule only. "
-        "Use an independent stable baseline for individual readings. Control limits are not specifications."
-    )
+    w = Working("Individual QC limits", "\n\n")
+    w.eq(Step("Target ± 3 × baseline SD", put=f"{q.target:.6g} ± 3 × {q.control_sd:.6g}", value=f"[{low:.6g}, {high:.6g}]"), after=".")
+    w.add("{o.title}: {o.shown} ({o.note}).", results=("o",),
+          o=Step(title="Outside limits", value=", ".join(flagged) or "none", note=f"{len(flagged)} of {len(q.values)}", warn=bool(flagged)))
+    w.say("Single-point rule only. "
+          "Use an independent stable baseline for individual readings. Control limits are not specifications.")
+    return w
 
 
-def _budget(q: UncertaintyBudget) -> str:
+def _budget(q: UncertaintyBudget) -> Working:
     if len(q.standard_uncertainties) != len(q.sensitivities):
         raise ValueError("Provide one sensitivity coefficient per uncertainty.")
     pairs = list(zip(q.standard_uncertainties, q.sensitivities))
@@ -188,20 +202,24 @@ def _budget(q: UncertaintyBudget) -> str:
         raise ValueError("At least one sensitivity must be nonzero.")
     k = q.coverage_factor
     expanded = k * combined
-    rows = [
-        f"- #{i}: {c:.6g} × {u:.6g} = {v:.6g} ({100 * (v / combined)**2:.5g}% of variance)"
-        for i, ((u, c), v) in enumerate(zip(pairs, contributions), 1)
-    ]
-    return (
-        "# Uncertainty budget\n\nFirst-order propagation of independent standard uncertainties. "
-        "Each cᵢ × uᵢ is in output units.\n\n" + "\n".join(rows) +
-        f"\n\n√Σ(cᵢ × uᵢ)² gives u_c = {combined:.6g}. U = k × u_c = {expanded:.6g} (k = {k:.6g})."
-        f"\n\nResult with expanded uncertainty: **{q.estimate:.6g} ± {expanded:.6g}**. "
-        "The coverage factor alone does not establish a confidence level."
-    )
+    w = Working("Uncertainty budget", "\n\n")
+    w.say("First-order propagation of independent standard uncertainties. "
+          "Each cᵢ × uᵢ is in output units.")
+    w.group = "Contributions cᵢ × uᵢ"
+    rows = {f"s{i}": Step(title=f"#{i}", put=f"{c:.6g} × {u:.6g}", value=v, fmt="{:.6g}",
+                          note=f"{100 * (v / combined)**2:.5g}% of variance")
+            for i, ((u, c), v) in enumerate(zip(pairs, contributions), 1)}
+    w.add("\n".join(f"- {{{key}.title}}: {{{key}.put}} = {{{key}.shown}} ({{{key}.note}})" for key in rows), **rows)
+    w.group = "Combined"
+    w.add("{c.formula} gives {c.symbol} = {c.shown}. {e.symbol} = {e.formula} = {e.shown} ({e.note}).",
+          c=Step("u_c", "√Σ(cᵢ × uᵢ)²", value=combined, fmt="{:.6g}"), e=Step("U", "k × u_c", value=expanded, fmt="{:.6g}", note=f"k = {k:.6g}"))
+    w.add("{r.title}: **{r.shown}**.", results=("r",),
+          r=Step(title="Result with expanded uncertainty", value=f"{q.estimate:.6g} ± {expanded:.6g}"))
+    w.also("The coverage factor alone does not establish a confidence level.")
+    return w
 
 
-def evaluate(request: QualityRequest) -> str:
+def evaluate(request: QualityRequest) -> Working:
     """Return a calculation using the measurement units supplied by the caller."""
     if isinstance(request, ReplicateStats):
         return _replicates(request)

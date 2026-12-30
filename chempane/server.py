@@ -3409,8 +3409,8 @@ def _fat_value_rows(
     return rows
 
 
-@_tool()
-def calculate_lab(analysis: LabRequest) -> str:
+@_tool(structured_output=True, meta=_UI_META)
+def calculate_lab(analysis: LabRequest) -> CalculationPayload:
     """Analyze quantitative laboratory data and show the working with units.
 
     Use analysis.method to select one procedure. Supply the corresponding
@@ -3440,7 +3440,7 @@ def calculate_lab(analysis: LabRequest) -> str:
     """
     from chempane.calculator.lab import evaluate
 
-    return evaluate(analysis)
+    return _calculation(evaluate(analysis))
 
 
 @_tool(structured_output=True, meta=_UI_META)

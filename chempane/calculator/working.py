@@ -82,9 +82,14 @@ class Working:
 
     # --- Text und Daten zugleich ------------------------------------------------------------------
 
-    def add(self, template: str, *, results: tuple[str, ...] = (), **steps: Step) -> None:
-        """Eine Textzeile aus Schritten. `results` nennt die Schlüssel, die oben im Panel stehen."""
-        self._lines.append(template.format(**steps))
+    def add(self, template: str, *, results: tuple[str, ...] = (), cont: bool = False, **steps: Step) -> None:
+        """Eine Textzeile aus Schritten. `results` nennt die Schlüssel, die oben im Panel stehen; `cont` setzt
+        die vorige Zeile fort."""
+        line = template.format(**steps)
+        if cont:
+            self._lines[-1] += " " + line
+        else:
+            self._lines.append(line)
         self.keep(*steps.values())
         self.results += [steps[key] for key in results]
 
@@ -103,10 +108,14 @@ class Working:
         self.results += steps.values()
 
     def eq(self, step: Step, *, bold: bool = False, before: str = "", after: str = "") -> None:
-        """„c = Formel = Zahlen = **Ergebnis**“; leere Teile entfallen. `after` steht im Panel als Hinweis."""
+        """„c = Formel = Zahlen = **Ergebnis**“; leere Teile entfallen. `after` steht im Panel am Schritt,
+        eine `Caution` oben bei den Warnungen."""
         shown = f"**{step.shown}**" if bold else step.shown
         self._lines.append(before + " = ".join(p for p in (step.symbol, step.formula, step.put, shown) if p) + after)
-        step.note = step.note or after.strip(" .") and after.lstrip(" .")
+        if isinstance(after, Caution):
+            self.notes.append(Note(after.lstrip(" ."), True))
+        elif after.strip(" ."):
+            step.note = after.lstrip(" .")
         self.keep(step)
         if bold:
             self.results.append(step)
@@ -114,6 +123,11 @@ class Working:
     def say(self, text: str, *, bullet: bool = False, before: str = "") -> None:
         """Ein Satz zur Rechnung: Annahme, Hinweis oder (`Caution`) Warnung."""
         self._lines.append(("- " if bullet else before) + text)
+        self.notes.append(Note(str(text), isinstance(text, Caution)))
+
+    def also(self, text: str, join: str = " ") -> None:
+        """Wie `say`, aber in derselben Textzeile wie das Vorige."""
+        self._lines[-1] += join + text
         self.notes.append(Note(str(text), isinstance(text, Caution)))
 
     def table(self, table: Table, bold_first: bool = False) -> None:
@@ -148,6 +162,6 @@ class Working:
             "name": self.title, "headline": self.headline, "results": results, "steps": [step(s) for s in self.steps],
             "tables": [{"title": t.title, "columns": t.columns, "rows": t.rows, "pick": t.pick, "notes": t.notes}
                        for t in self.tables],
-            "notes": [{"text": n.text, "warn": n.warn} for n in self.notes],
+            "notes": [{"text": n.text, "warn": n.warn} for i, n in enumerate(self.notes) if n not in self.notes[:i]],
             "text": self.text,
         }

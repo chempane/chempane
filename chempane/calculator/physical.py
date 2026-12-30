@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from chempane.calculator.schema import without_titles
+from chempane.calculator.working import Step, Working
 
 Positive = Annotated[float, Field(ge=1e-12, le=1e12)]
 Nonnegative = Annotated[float, Field(ge=0, le=1e12)]
@@ -124,79 +125,77 @@ PhysicalRequest = (
 )
 
 
-def _extraction(q: Extraction) -> list[str]:
+def _extraction(q: Extraction) -> Working:
     d, water = q.distribution_ratio, q.aqueous_ml
     # log1p und expm1 erhalten auch kleinste Ausbeuten bei sehr kleinem D.
     loss = fsum(log1p(d * v / water) for v in q.portions_ml)
     remaining = exp(-loss)
     recovery = -expm1(-loss)
     portions = ", ".join(f"{v:.15g}" for v in q.portions_ml)
-    lines = [
-        "# Liquid–liquid extraction",
-        "Assumes constant D and aqueous volume, equilibrium with each fresh portion and complete phase separation.",
-        f"D = {d:.15g}, aqueous volume = {water:.15g} mL, organic portions in mL = [{portions}].",
-        f"Fraction left = product of 1 / (1 + {d:.15g} × Vᵢ / {water:.15g}) over all portions = {remaining:.6g}",
-        f"Recovery = 100 × (1 − fraction left) = **{100 * recovery:.6g} %**",
-    ]
+    w = Working("Liquid–liquid extraction", "\n\n")
+    w.say("Assumes constant D and aqueous volume, equilibrium with each fresh portion and complete phase separation.")
+    w.add("{d.symbol} = {d.shown}, {v.symbol} = {v.shown}, {p.symbol} = {p.shown}.",
+          d=Step("D", value=d, fmt="{:.15g}"), v=Step("aqueous volume", value=water, fmt="{:.15g} mL"),
+          p=Step("organic portions in mL", value=f"[{portions}]"))
+    w.eq(Step("Fraction left", put=f"product of 1 / (1 + {d:.15g} × Vᵢ / {water:.15g}) over all portions", value=remaining, fmt="{:.6g}"))
+    w.eq(Step("Recovery", "100 × (1 − fraction left)", value=100 * recovery, fmt="{:.6g} %"), bold=True)
     if q.initial_mg is not None:
-        lines.append(
-            f"From {q.initial_mg:.15g} mg initially in water, the combined extracts contain "
-            f"**{q.initial_mg * recovery:.6g} mg** and the aqueous phase retains **{q.initial_mg * remaining:.6g} mg**."
-        )
-    return lines
+        w.add("From {i.shown} initially in water, the {e.symbol} contain **{e.shown}** and the {a.symbol} retains **{a.shown}**.",
+              results=("e", "a"), i=Step("Initial amount", value=q.initial_mg, fmt="{:.15g} mg"),
+              e=Step("combined extracts", value=q.initial_mg * recovery, fmt="{:.6g} mg"),
+              a=Step("aqueous phase", value=q.initial_mg * remaining, fmt="{:.6g} mg"))
+    return w
 
 
-def _solubility(q: SolubilityProduct) -> list[str]:
+def _solubility(q: SolubilityProduct) -> Working:
     a, b = q.cations, q.anions
     if (q.ksp is None) == (q.solubility_mol_l is None):
         raise ValueError("Provide exactly one of ksp and solubility_mol_l.")
-    lines = [
-        "# Solubility product",
-        "Assumes complete dissociation in pure solvent, unit activity coefficients and no side equilibria. Concentrations use a 1 mol/L standard state.",
-        f"With s in mol/L, Ksp = ({a} × s)^{a} × ({b} × s)^{b} = {a**a * b**b} × s^{a+b}",
-    ]
+    w = Working("Solubility product", "\n\n")
+    w.say("Assumes complete dissociation in pure solvent, unit activity coefficients and no side equilibria. "
+          "Concentrations use a 1 mol/L standard state.")
+    w.say(f"With s in mol/L, Ksp = ({a} × s)^{a} × ({b} × s)^{b} = {a**a * b**b} × s^{a+b}")
     if q.ksp is not None:
         s = 10 ** ((log10(q.ksp) - a * log10(a) - b * log10(b)) / (a + b))
-        lines.append(f"s = ({q.ksp:.15g} / {a**a * b**b})^(1/{a+b}) = **{s:.6g} mol/L**")
+        w.eq(Step("s", put=f"({q.ksp:.15g} / {a**a * b**b})^(1/{a+b})", value=s, fmt="{:.6g} mol/L"), bold=True)
     else:
         s = q.solubility_mol_l
-        k = (a * s)**a * (b * s)**b
-        lines.append(f"Ksp = {a**a * b**b} × ({s:.15g})^{a+b} = **{k:.6g}**")
-    lines.append(f"Cation concentration = {a*s:.6g} mol/L, anion concentration = {b*s:.6g} mol/L.")
-    return lines
+        w.eq(Step("Ksp", put=f"{a**a * b**b} × ({s:.15g})^{a+b}", value=(a * s)**a * (b * s)**b, fmt="{:.6g}"), bold=True)
+    w.add("{c.symbol} = {c.shown}, {a.symbol} = {a.shown}.", c=Step("Cation concentration", value=a * s, fmt="{:.6g} mol/L"),
+          a=Step("anion concentration", value=b * s, fmt="{:.6g} mol/L"))
+    return w
 
 
-def _gas(q: GasVolumetry) -> list[str]:
+def _gas(q: GasVolumetry) -> Working:
     pressure = q.total_kpa - q.vapor_kpa
     if pressure <= 0:
         raise ValueError("Vapor pressure must be below total absolute pressure.")
     n = pressure * q.gas_ml / (1000 * R * q.temperature_k)
-    lines = [
-        "# Gas volumetry",
-        "Ideal gas with only solvent vapor present as a second component. Use absolute pressure corrected for liquid level differences.",
-        f"Dry pressure = {q.total_kpa:.15g} − {q.vapor_kpa:.15g} = {pressure:.8g} kPa",
-        f"n = pV / (RT) = {pressure:.8g} × ({q.gas_ml:.15g} / 1000) / ({R:.10g} × {q.temperature_k:.15g}) = **{n:.6g} mol**",
-    ]
+    w = Working("Gas volumetry", "\n\n")
+    w.say("Ideal gas with only solvent vapor present as a second component. "
+          "Use absolute pressure corrected for liquid level differences.")
+    w.eq(Step("Dry pressure", put=f"{q.total_kpa:.15g} − {q.vapor_kpa:.15g}", value=pressure, fmt="{:.8g} kPa"))
+    w.eq(Step("n", "pV / (RT)", f"{pressure:.8g} × ({q.gas_ml:.15g} / 1000) / ({R:.10g} × {q.temperature_k:.15g})", n, "{:.6g} mol"), bold=True)
     if q.mass_g is not None:
-        lines.append(f"M = m / n = {q.mass_g:.15g} g / {n:.8g} mol = **{q.mass_g/n:.6g} g/mol**")
-    return lines
+        w.eq(Step("M", "m / n", f"{q.mass_g:.15g} g / {n:.8g} mol", q.mass_g / n, "{:.6g} g/mol"), bold=True)
+    return w
 
 
-def _heat(q: Calorimetry) -> list[str]:
+def _heat(q: Calorimetry) -> Working:
     dt = q.final_c - q.initial_c
     heat = -(q.solution_g * q.specific_heat_j_g_k + q.calorimeter_j_k) * dt
-    lines = [
-        "# Constant-pressure calorimetry",
-        "Assumes no heat loss or other heat sources, constant heat capacities and only pressure–volume work.",
-        f"ΔT = {q.final_c:.15g} − ({q.initial_c:.15g}) = {dt:.8g} K",
-        f"Reaction heat = −(m c + Ccal) ΔT = −({q.solution_g:.15g} × {q.specific_heat_j_g_k:.15g} + {q.calorimeter_j_k:.15g}) × ({dt:.8g}) = **{heat or 0:.6g} J**",
-    ]
+    w = Working("Constant-pressure calorimetry", "\n\n")
+    w.say("Assumes no heat loss or other heat sources, constant heat capacities and only pressure–volume work.")
+    w.eq(Step("ΔT", put=f"{q.final_c:.15g} − ({q.initial_c:.15g})", value=dt, fmt="{:.8g} K"))
+    w.eq(Step("Reaction heat", "−(m c + Ccal) ΔT", f"−({q.solution_g:.15g} × {q.specific_heat_j_g_k:.15g} + "
+              f"{q.calorimeter_j_k:.15g}) × ({dt:.8g})", heat or 0, "{:.6g} J"), bold=True)
     if q.reaction_mol is not None:
-        lines.append(f"ΔH per mole of reaction = {heat or 0:.8g} / (1000 × {q.reaction_mol:.15g}) = **{heat / 1000 / q.reaction_mol or 0:.6g} kJ/mol**")
-    return lines
+        w.eq(Step("ΔH per mole of reaction", put=f"{heat or 0:.8g} / (1000 × {q.reaction_mol:.15g})",
+                  value=heat / 1000 / q.reaction_mol or 0, fmt="{:.6g} kJ/mol"), bold=True)
+    return w
 
 
-def _colligative(q: ColligativeMass) -> list[str]:
+def _colligative(q: ColligativeMass) -> Working:
     freezing = q.method == "cryoscopy"
     high, low = (q.solvent_c, q.solution_c) if freezing else (q.solution_c, q.solvent_c)
     dt = high - low
@@ -204,81 +203,82 @@ def _colligative(q: ColligativeMass) -> list[str]:
         raise ValueError("Expected a measurable freezing point depression or boiling point elevation.")
     b = dt / (q.vant_hoff * q.constant_k_kg_mol)
     molar_mass = q.solute_g * 1000 / (b * q.solvent_g)
-    return [
-        "# Freezing point depression" if freezing else "# Boiling point elevation",
-        "Assumes a dilute solution, nonvolatile solute and the same pressure for both measurements. The solid phase must be pure solvent for cryoscopy.",
-        f"ΔT = {high:.15g} − ({low:.15g}) = {dt:.8g} K",
-        f"Molality b = ΔT / (i K) = {dt:.8g} / ({q.vant_hoff:.15g} × {q.constant_k_kg_mol:.15g}) = **{b:.6g} mol/kg**",
-        f"M = solute mass / (b × solvent mass in kg) = {q.solute_g:.15g} / ({b:.8g} × {q.solvent_g:.15g} / 1000) = **{molar_mass:.6g} g/mol**",
-    ]
+    w = Working("Freezing point depression" if freezing else "Boiling point elevation", "\n\n")
+    w.say("Assumes a dilute solution, nonvolatile solute and the same pressure for both measurements. "
+          "The solid phase must be pure solvent for cryoscopy.")
+    w.eq(Step("ΔT", put=f"{high:.15g} − ({low:.15g})", value=dt, fmt="{:.8g} K"))
+    w.eq(Step("Molality b", "ΔT / (i K)", f"{dt:.8g} / ({q.vant_hoff:.15g} × {q.constant_k_kg_mol:.15g})", b, "{:.6g} mol/kg"), bold=True)
+    w.eq(Step("M", "solute mass / (b × solvent mass in kg)", f"{q.solute_g:.15g} / ({b:.8g} × {q.solvent_g:.15g} / 1000)",
+              molar_mass, "{:.6g} g/mol"), bold=True)
+    return w
 
 
-def _osmometry(q: Osmometry) -> list[str]:
+def _osmometry(q: Osmometry) -> Working:
     c = q.osmotic_kpa / (q.vant_hoff * R * q.temperature_k)
-    lines = [
-        "# Osmometry",
-        "Assumes a dilute solution separated from pure solvent by a membrane impermeable to the solute.",
-        f"c = π / (i RT) = {q.osmotic_kpa:.15g} / ({q.vant_hoff:.15g} × {R:.10g} × {q.temperature_k:.15g}) = **{c:.6g} mol/L**",
-    ]
+    w = Working("Osmometry", "\n\n")
+    w.say("Assumes a dilute solution separated from pure solvent by a membrane impermeable to the solute.")
+    w.eq(Step("c", "π / (i RT)", f"{q.osmotic_kpa:.15g} / ({q.vant_hoff:.15g} × {R:.10g} × {q.temperature_k:.15g})", c, "{:.6g} mol/L"), bold=True)
     if q.mass_concentration_g_l is not None:
-        lines.append(f"M = {q.mass_concentration_g_l:.15g} g/L / {c:.8g} mol/L = **{q.mass_concentration_g_l/c:.6g} g/mol**")
-    return lines
+        w.eq(Step("M", put=f"{q.mass_concentration_g_l:.15g} g/L / {c:.8g} mol/L", value=q.mass_concentration_g_l / c, fmt="{:.6g} g/mol"), bold=True)
+    return w
 
 
-def _density(q: Density | Pycnometry) -> list[str]:
+def _density(q: Density | Pycnometry) -> Working:
     if isinstance(q, Density):
-        return [
-            "# Density",
-            "Use net mass and the corresponding volume at the measurement temperature.",
-            f"ρ = m / V = {q.mass_g:.15g} g / {q.volume_ml:.15g} mL = **{q.mass_g/q.volume_ml:.6g} g/mL**",
-        ]
+        w = Working("Density", "\n\n")
+        w.say("Use net mass and the corresponding volume at the measurement temperature.")
+        w.eq(Step("ρ", "m / V", f"{q.mass_g:.15g} g / {q.volume_ml:.15g} mL", q.mass_g / q.volume_ml, "{:.6g} g/mL"), bold=True)
+        return w
     ref = q.with_reference_g - q.empty_g
     sample = q.with_sample_g - q.empty_g
     if min(ref, sample) <= 0:
         raise ValueError("Both filled masses must exceed the empty pycnometer mass.")
     volume = ref / q.reference_g_ml
-    return [
-        "# Liquid pycnometry",
-        "Use identical fill levels at one temperature without bubbles. Air buoyancy is neglected.",
-        f"V = (filled reference − empty) / ρref = ({q.with_reference_g:.15g} − {q.empty_g:.15g}) / {q.reference_g_ml:.15g} = {volume:.8g} mL",
-        f"ρ = (filled sample − empty) / V = ({q.with_sample_g:.15g} − {q.empty_g:.15g}) / {volume:.8g} = **{sample/volume:.6g} g/mL**",
-    ]
+    w = Working("Liquid pycnometry", "\n\n")
+    w.say("Use identical fill levels at one temperature without bubbles. Air buoyancy is neglected.")
+    w.eq(Step("V", "(filled reference − empty) / ρref", f"({q.with_reference_g:.15g} − {q.empty_g:.15g}) / {q.reference_g_ml:.15g}",
+              volume, "{:.8g} mL"))
+    w.eq(Step("ρ", "(filled sample − empty) / V", f"({q.with_sample_g:.15g} − {q.empty_g:.15g}) / {volume:.8g}",
+              sample / volume, "{:.6g} g/mL"), bold=True)
+    return w
 
 
-def _viscosity(q: Viscosity) -> list[str]:
+def _viscosity(q: Viscosity) -> Working:
     eta = q.reference_mpa_s * q.sample_g_ml * q.sample_s / (q.reference_g_ml * q.reference_s)
-    return [
-        "# Capillary viscosity",
-        "Use the same capillary at the same temperature with Newtonian liquids in laminar flow. Kinetic energy corrections are neglected.",
-        f"η = ηref × ρ t / (ρref tref) = {q.reference_mpa_s:.15g} × {q.sample_g_ml:.15g} × {q.sample_s:.15g} / ({q.reference_g_ml:.15g} × {q.reference_s:.15g}) = **{eta:.6g} mPa·s**",
-        f"ν = η / ρ = {eta:.8g} / {q.sample_g_ml:.15g} = **{eta/q.sample_g_ml:.6g} mm²/s**",
-    ]
+    w = Working("Capillary viscosity", "\n\n")
+    w.say("Use the same capillary at the same temperature with Newtonian liquids in laminar flow. "
+          "Kinetic energy corrections are neglected.")
+    w.eq(Step("η", "ηref × ρ t / (ρref tref)", f"{q.reference_mpa_s:.15g} × {q.sample_g_ml:.15g} × {q.sample_s:.15g} / "
+              f"({q.reference_g_ml:.15g} × {q.reference_s:.15g})", eta, "{:.6g} mPa·s"), bold=True)
+    w.eq(Step("ν", "η / ρ", f"{eta:.8g} / {q.sample_g_ml:.15g}", eta / q.sample_g_ml, "{:.6g} mm²/s"), bold=True)
+    return w
 
 
-def evaluate(request: PhysicalRequest) -> str:
+def _partition(q: Partition) -> Working:
+    d = q.organic_mg_l / q.aqueous_mg_l
+    w = Working("Distribution ratio", "\n\n")
+    w.say("Use equilibrium totals at fixed temperature and pH. D equals a partition ratio only for a single unchanged chemical form.")
+    w.eq(Step("D", "c(organic) / c(aqueous)", f"{q.organic_mg_l:.15g} / {q.aqueous_mg_l:.15g}", d, "{:.6g}"), bold=True)
+    w.add("**{s.symbol} = {s.shown}**", results=("s",), s=Step("log10 D", value=log10(d), fmt="{:.6g}"))
+    return w
+
+
+def evaluate(request: PhysicalRequest) -> Working:
     """Return one worked physical chemistry calculation."""
     if isinstance(request, Partition):
-        d = request.organic_mg_l / request.aqueous_mg_l
-        lines = [
-            "# Distribution ratio",
-            "Use equilibrium totals at fixed temperature and pH. D equals a partition ratio only for a single unchanged chemical form.",
-            f"D = c(organic) / c(aqueous) = {request.organic_mg_l:.15g} / {request.aqueous_mg_l:.15g} = **{d:.6g}**",
-            f"**log10 D = {log10(d):.6g}**",
-        ]
-    elif isinstance(request, Extraction):
-        lines = _extraction(request)
-    elif isinstance(request, SolubilityProduct):
-        lines = _solubility(request)
-    elif isinstance(request, GasVolumetry):
-        lines = _gas(request)
-    elif isinstance(request, Calorimetry):
-        lines = _heat(request)
-    elif isinstance(request, ColligativeMass):
-        lines = _colligative(request)
-    elif isinstance(request, Osmometry):
-        lines = _osmometry(request)
-    elif isinstance(request, (Density, Pycnometry)):
-        lines = _density(request)
-    else:
-        lines = _viscosity(request)
-    return "\n\n".join(lines)
+        return _partition(request)
+    if isinstance(request, Extraction):
+        return _extraction(request)
+    if isinstance(request, SolubilityProduct):
+        return _solubility(request)
+    if isinstance(request, GasVolumetry):
+        return _gas(request)
+    if isinstance(request, Calorimetry):
+        return _heat(request)
+    if isinstance(request, ColligativeMass):
+        return _colligative(request)
+    if isinstance(request, Osmometry):
+        return _osmometry(request)
+    if isinstance(request, (Density, Pycnometry)):
+        return _density(request)
+    return _viscosity(request)

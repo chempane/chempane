@@ -16,6 +16,7 @@ from chempane.calculator import (
     quality,
     series,
 )
+from chempane.calculator.working import Working
 
 LabRequest = Annotated[
     classical.ClassicalRequest | instruments.InstrumentRequest | chromatography.ChromatographyRequest
@@ -35,7 +36,7 @@ _METHODS = (
 )
 
 
-def evaluate(analysis: LabRequest) -> str:
+def evaluate(analysis: LabRequest) -> Working:
     """Validate direct calls as well as requests from the MCP runtime."""
     request = _ADAPTER.validate_python(analysis)
     for models, calculate in _METHODS:
@@ -44,7 +45,7 @@ def evaluate(analysis: LabRequest) -> str:
                 result = calculate(request)
             except ArithmeticError as exc:
                 raise ValueError("Calculation out of range. Check units and input values.") from exc
-            if re.search(r"\b(?:nan|inf)\b", result, re.I):
+            if re.search(r"\b(?:nan|inf)\b", result.text, re.I):
                 raise ValueError("Non-finite result. Check units and input values.")
             return result
     raise ValueError("Unsupported quantitative method.")
