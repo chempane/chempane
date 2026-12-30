@@ -53,12 +53,15 @@ def _hs(n: int) -> str:
     return f"H{str(n).translate(_SUB) if n > 1 else ''}" if n else ""
 
 
+def _charge(atom: Chem.Atom) -> str:
+    q = atom.GetFormalCharge()
+    return f"{str(abs(q)).translate(_SUP) if abs(q) > 1 else ''}{'⁺' if q > 0 else '⁻'}" if q else ""
+
+
 def _atom(atom: Chem.Atom) -> str:
     """„OH“, „NH₃⁺“, „¹³CH₃“."""
-    q = atom.GetFormalCharge()
-    charge = f"{str(abs(q)).translate(_SUP) if abs(q) > 1 else ''}{'⁺' if q > 0 else '⁻'}" if q else ""
     mass = str(atom.GetIsotope()).translate(_SUP) if atom.GetIsotope() else ""
-    return f"{mass}{atom.GetSymbol()}{_hs(atom.GetTotalNumHs())}{charge}"
+    return f"{mass}{atom.GetSymbol()}{_hs(atom.GetTotalNumHs())}{_charge(atom)}"
 
 
 def _group_name(mol: Chem.Mol, anchor: int, atoms: set[int]) -> str:
@@ -90,8 +93,8 @@ def _multiset(names: list[str]) -> str:
 def _on_hetero(atom: Chem.Atom, names: list[str]) -> str:
     """O, N oder S gehört zur Gruppe: „OH“ und „OCOCH₃“ statt „H“ und „COCH₃“."""
     text = atom.GetSymbol() + _hs(atom.GetTotalNumHs())
-    for name, n in Counter(names).items():
-        text += name if n == 1 else f"({name}){str(n).translate(_SUB)}"
+    for name, n in Counter(sorted(names)).items():
+        text += name if len(names) == 1 else f"({name})" if n == 1 else f"({name}){str(n).translate(_SUB)}"
     return text
 
 
@@ -162,7 +165,7 @@ def _exchange(sides, shared: int, parts) -> tuple[str, str] | None:
 
 
 def _end(atom: Chem.Atom) -> str:
-    return atom.GetSymbol() + (_hs(atom.GetTotalNumHs()) if atom.GetSymbol() in _HETERO and atom.GetDegree() == 1 else "")
+    return atom.GetSymbol() + (_hs(atom.GetTotalNumHs()) if atom.GetSymbol() in _HETERO and atom.GetDegree() == 1 else "") + _charge(atom)
 
 
 def _changed_bond(sides, pair) -> tuple[str, str] | None:

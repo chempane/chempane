@@ -33,6 +33,10 @@ NAMED = {
     "mesitylene, toluene": ("Cc1cc(C)cc(C)c1", "Cc1ccccc1", [("CH₃ → H (1)", ARYL), ("CH₃ → H (2)", ARYL)]),
     "cyclohexanone, cyclohexanol": ("O=C1CCCCC1", "OC1CCCCC1", [("C=O → C–OH", "one bond")]),
     "butene, butane": ("CC=CC", "CCCC", [("C=C → C–C", "one bond")]),
+    # Zwei verschiedene Reste am selben N: in Klammern, sonst liest es sich als eine Kette, und nie nach Eingabefolge
+    "ethylamine, ethylmethylaminoethane": ("CCN", "CCN(C)CC", [("NH₂ → N(CH₂CH₃)(CH₃)", CHAIN)]),
+    "the same, written the other way round": ("CCN", "CCN(CC)C", [("NH₂ → N(CH₂CH₃)(CH₃)", CHAIN)]),
+    "iminium, ammonium": ("CC=[NH2+]", "CC[NH3+]", [("C=NH₂⁺ → C–NH₃⁺", "one bond")]),
     "acetic acid, acetate": ("CC(=O)O", "CC(=O)[O-]", [("OH → O⁻", "different charge")]),
     "alanine, protonated": ("CC(N)C(=O)O", "CC([NH3+])C(=O)O", [("NH₂ → NH₃⁺", "different charge")]),
     "ethanol, 13C": ("CCO", "[13CH3]CO", [("CH₃ → ¹³CH₃", "different isotope")]),
