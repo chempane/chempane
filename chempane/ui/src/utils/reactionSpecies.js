@@ -11,8 +11,9 @@ function oneAtomFormula(smiles) {
   if (!symbol) return "";
   const count = plain ? VALENCE[plain] : h ? Number(n || 1) : 0;
   const hs = count ? `H${small(count, "₀₁₂₃₄₅₆₇₈₉")}` : "";
-  const first = sign !== "-" && /^(O|S|F|Cl|Br|I)$/.test(symbol);
-  return (first ? hs + symbol : symbol + hs) + (sign ? small(Number(q || 1), "⁰¹²³⁴⁵⁶⁷⁸⁹") + (sign === "+" ? "⁺" : "⁻") : "");
+  const charge = sign ? Number(q ?? 1) : 0; // „+0“ ist keine Ladung
+  const first = !(charge && sign === "-") && /^(O|S|F|Cl|Br|I)$/.test(symbol);
+  return (first ? hs + symbol : symbol + hs) + (charge ? small(charge, "⁰¹²³⁴⁵⁶⁷⁸⁹") + (sign === "+" ? "⁺" : "⁻") : "");
 }
 
 /** [{ id, name, input, entered, twin, coefficient, role }], Edukte vor Produkten. Der Server nennt eine SMILES-Eingabe

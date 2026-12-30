@@ -6,6 +6,7 @@ import React from "react";
 import { AppContext } from "../AppContext";
 import { ModelContextProvider } from "../ModelContext";
 import ReactionView from "../ReactionView";
+import { listSpecies } from "../utils/reactionSpecies.js";
 import { buttonByText, click, render, textOf } from "./harness.mjs";
 
 globalThis.ResizeObserver ??= class { observe() {} disconnect() {} };
@@ -123,4 +124,10 @@ test("Ein Schweratom als SMILES: Der Server lässt die Beschriftung leer, der Kn
   const inputs = ["O", "N", "Cl", "[OH-]", "[NH4+]", "[Ca+2]", "C", "[13CH4]"];
   const { c } = mount({ ...BALANCED, reactants: inputs.map(() => mol("")), products: [], request: { reactants: inputs, products: [] } });
   assert.deepEqual([...c.querySelectorAll(".select-chip")].map((b) => b.textContent), ["H₂O", "NH₃", "HCl", "OH⁻", "NH₄⁺", "Ca²⁺", "CH₄", "[13CH4]"]);
+});
+
+test("Einzelnes Atom aus SMILES: Eine Ladung 0 ist keine Ladung", async () => {
+  const names = (inputs) => listSpecies({ reactants: inputs.map(() => ({ name: "" })), products: [], request: { reactants: inputs } }).map((s) => s.name);
+  assert.deepEqual(names(["[NH3+0]", "[OH2-0]", "[Na+0]"]), ["NH₃", "H₂O", "Na"]);
+  assert.deepEqual(names(["[NH4+]", "[OH-]", "[Ca+2]", "[OH2]"]), ["NH₄⁺", "OH⁻", "Ca²⁺", "H₂O"]);
 });
