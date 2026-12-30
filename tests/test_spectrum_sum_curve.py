@@ -59,8 +59,8 @@ def test_labels_point_at_the_drawn_curve(kind):
 # Bytevergleich gegen d390751: Claude outputs/W23/messen.py und bericht.md. Hier die beiden Größen, die sich ändern könnten.
 @pytest.mark.parametrize("kind, peaks", [
     ("uv_vis", [{"position": 260, "label": "A"}, {"position": 340, "intensity": 0.9, "label": "B"}]),
-    # Summe 1,1: höher als jede Einzelbande, aber noch unter dem Rand
-    ("uv_vis", [{"position": 260, "label": "A"}, {"position": 300, "intensity": 0.75, "label": "B"}]),
+    # Kein y-Wert an einer Beschriftung liegt 2 % neben der Einzelbande
+    ("fluorescence", [{"position": 420, "label": "A"}, {"position": 520, "intensity": 0.7, "label": "B"}]),
     ("raman", [{"position": 1000, "label": "ring"}, {"position": 1600, "intensity": 0.6}]),
 ])
 def test_what_fits_keeps_the_old_axis(kind, peaks):
@@ -70,6 +70,27 @@ def test_what_fits_keeps_the_old_axis(kind, peaks):
     assert ax.get_ylim() == (0, 1.18)
     for text, peak in zip([t for t in ax.texts if t.get_text()], [p for p in peaks if p.get("label")]):
         assert text.xy == (peak["position"], peak.get("intensity", 1.0))
+
+
+# W24: Unter dem Rand, aber über den Einzelbanden. „B“ stand bei 0,75, die Kurve lag dort bei 0,89.
+UNDER_THE_EDGE = {
+    "uv_vis": [{"position": 260, "label": "A"}, {"position": 300, "intensity": 0.75, "label": "B"}],
+    "fluorescence": [{"position": 420, "label": "A"}, {"position": 470, "intensity": 0.8, "label": "B"}],
+    "raman": [{"position": 1000, "label": "A"}, {"position": 1030, "intensity": 0.5, "label": "B"}],
+}
+
+
+@pytest.mark.parametrize("kind", UNDER_THE_EDGE)
+def test_labels_follow_the_sum_below_the_edge_too(kind):
+    ax = _figure(kind, UNDER_THE_EDGE[kind]).axes[0]
+    line = _curve(ax)
+    height = dict(zip(line.get_xdata(), line.get_ydata()))
+    assert 1.0 < max(height.values()) <= 1.18, "der Fall prüft sonst nicht den Bereich unter dem Rand"
+    assert ax.get_ylim() == (0, 1.18), "die Achse bleibt"
+    labels = [t for t in ax.texts if t.get_text()]
+    peaks = UNDER_THE_EDGE[kind]
+    assert any(height[p["position"]] - p.get("intensity", 1.0) > 0.02 for p in peaks)
+    assert [t.xy for t in labels] == [(p["position"], pytest.approx(height[p["position"]], abs=1e-9)) for p in peaks]
 
 
 # CD und ORD: überlappende Banden mit Vorzeichen. „192“ stand bei Δε 1,1, die Kurve lag dort bei 0,1.

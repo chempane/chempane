@@ -348,9 +348,11 @@ def _apex(
 
 def _labels_on_sum(cfg: SpectrumConfig, peaks: list[_Peak], y: Sequence[float]) -> bool:
     """Gehört die Beschriftung an die Summenkurve, weil die Einzelbanden sichtbar daneben liegen?"""
-    if cfg.kind not in ("signed", "cotton"):
-        return _overflows(cfg, y)
-    # Mit Vorzeichen heben sich Nachbarn auch auf. Ab 2 % der Kurvenhöhe schwebt die Schrift sichtbar.
+    if cfg.kind not in ("signed", "cotton", "absorption"):
+        return False  # IR steht schon auf der Kurve, MS hat keine
+    if _overflows(cfg, y):
+        return True
+    # Nachbarn heben die Kurve an oder, mit Vorzeichen, auf. Ab 2 % der Kurvenhöhe schwebt die Schrift sichtbar.
     slack = 0.02 * max(abs(v) for v in y)
     return any(
         abs(_apex(cfg, p, peaks, True)[1] - _apex(cfg, p, peaks)[1]) > slack for p in peaks if p.label
@@ -385,7 +387,7 @@ def _build_figure(
         ax.set_ylim(-limit, limit)
     elif cfg.kind == "absorption":
         # Nahe Banden addieren sich: Die Achse wächst mit, die Kurve wird nie abgeschnitten.
-        # Was unter den üblichen Rand passt, behält Achse und Beschriftung unverändert.
+        # Was unter den üblichen Rand passt, behält seine Achse.
         ax.set_ylim(0, _ABSORPTION_TOP * (max(y) if _overflows(cfg, y) else 1.0))
 
     x_lo, x_hi = _x_range(cfg, parsed)
