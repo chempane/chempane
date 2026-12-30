@@ -20,6 +20,8 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 - 3D models, mechanisms and reactions let the user pick a part and ask about it. 3D model: tap atoms in order; two give the distance in Å, three the angle, four the torsion angle, always labelled "in this computed conformer". Dragging still rotates and never picks an atom. Mechanism: a curved arrow, named by where its electrons start and end (for example "lone pair on O⁻ → C"); in practice mode nothing about a covered step is in the page. Reaction: a compound with its role and its coefficient as drawn, also after "Apply coefficients" and "Undo", plus "Draw this compound". The arrow texts travel as a `<desc id="chempane-arrows">` block in the step SVG; the drawings do not change.
 
+- Comparing two structures names what differs and lets the user pick it: "OH → OCOCH₃" for salicylic acid and aspirin. A button or a click in either drawing rings the place in both, and "Continue in chat" asks about this difference with both compound names. Everything attached to the same shared atom is one difference. A name appears only where it follows from the structures; otherwise it reads "difference 1" with the number of marked atoms and bonds. Pairs that differ only in stereochemistry, identical compounds and comparisons of three or four structures stay as they were. The drawing itself does not change.
+
 - The hosted connector adds `compare_molecules` for two structures and `generate_mechanism` for reaction steps with curved arrows. Two starter prompts compare alcohols and show an SN2 mechanism.
 
 - The public hosted connector now offers `generate_3d`: a rotatable 3D model for structures of up to 80 heavy atoms. The server builds one model at a time; other 3D requests that arrive while it is busy get a message to retry shortly.
@@ -35,6 +37,8 @@ this project uses [Semantic Versioning](https://semver.org/).
 - New plugin description.
 
 ### Fixed
+
+- A reaction species written as `[NH3+0]` is named NH₃. The panel used to call it NH₃⁺.
 
 - 3D models of salts and other separate particles place the particles side by side. Na⁺ and Cl⁻ used to sit on the same point, so only one of them was visible. The gap is for display only.
 

@@ -18,6 +18,8 @@ Energieprofil keine Kurvenwerte haben, aber sehr wohl Punkte:
 - `delta`: was sich aus zwei Punkten ableiten lässt. `digits` = feste Nachkommastellen, `sig` =
   gültige Stellen wie im Bild (Energieprofil), `text` = fertige Aussage (Dosisverhältnis). Fehlt
   der Eintrag, gibt es keine Differenz.
+- Strukturvergleich (W25, `comparison_points`): `between` = Namen der linken und rechten Struktur, `scale` = so viel
+  größer als ein Diagramm ist das Bild angelegt, je Punkt `also` = dieselbe Stelle in der anderen Zeichnung.
 - `label`: Klartext des Nutzers, nicht die für Mathtext maskierte Fassung.
 
 Der Block ist eine Zusage nach außen: Datei, Modell und alte Chats lesen ihn. `v`, `id`, `label`,

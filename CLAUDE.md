@@ -362,6 +362,13 @@ puts it into the DOM (`shownSvg`): in practice mode a covered step also loses `d
 in the equation (`utils/reactionSpecies.js`), so it survives "Apply coefficients"; with ⇒ the roles are target and precursor.
 `TEIL=w22` or `TEIL=w24` runs half of `selection.e2e.mjs`.
 
+**Differences in a comparison (W25, 30.12.2026).** `comparison_points.py` groups what is marked by the shared atom it hangs on
+and names a group only when one exchange at one shared atom explains it, hydrogens balanced; anything else is
+"difference n" with counts, never a guess. The points use the `chempane-points` block plus `between`, `scale` and `also` (the same
+place in the other drawing). RDKit returns coordinates of the last molecule only, so `render_comparison_svg` draws a second time
+with the places swapped; that probe yields coordinates and nothing else. Only for two structures and a finished search. The panel
+writes the name into the picture only where no bond or letter is.
+
 **Tool titles, annotations and prompts live next to the registration.** `_TOOL_LABELS` in `server.py` gives
 every tool a human `title` and honest `ToolAnnotations` (a tool that writes under the output folder is not
 read-only; `export_anki_deck` is destructive because it updates notes in Anki); a new tool needs an entry, and
