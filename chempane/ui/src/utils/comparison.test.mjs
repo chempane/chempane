@@ -30,7 +30,7 @@ test("ein Klick in eine der beiden Zeichnungen trifft denselben Unterschied", ()
 test("zwei Unterschiede: beide Namen, keine Differenz", () => {
   const block = parsePoints(svg());
   assert.deepEqual(differences(block, block.points), []);
-  assert.equal(pointsStatus(block, block.points), "OH → OCOCH₃, difference 2");
+  assert.equal(pointsStatus(block, block.points), "OH → OCOCH₃; difference 2");
   assert.equal(pointsStatus(block, [block.points[0]]), "OH → OCOCH₃ · on an aromatic carbon");
   assert.match(pointsStatus(block, [...block.points, ONE]), /^3 differences selected/);
 });

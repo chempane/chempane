@@ -117,7 +117,7 @@ export function pointsStatus(block, chosen) {
   }
   if (chosen.length > 2) return [`${chosen.length} ${block.between ? "differences" : "points"} selected`, span(block, chosen)].filter(Boolean).join(" · ");
   // Ein Vorzeichen braucht eine Richtung: „Reactants → TS1 · ΔE 85 kJ/mol“
-  const names = inOrder(block, chosen).map((p) => p.label).join(block.schematic || block.delta.some((d) => d.of === "y") ? " → " : ", ");
+  const names = inOrder(block, chosen).map((p) => p.label).join(block.schematic || block.delta.some((d) => d.of === "y") ? " → " : block.between ? "; " : ", ");
   return [names, ...differences(block, chosen), block.schematic && "schematic, no energy values"].filter(Boolean).join(" · ");
 }
 
@@ -154,6 +154,12 @@ function curvePoints(svgEl) {
     });
 }
 
+/** Strukturen bestehen aus kurzen Strichen und Buchstaben als Pfad: alles abtasten, was gezeichnet ist (ohne Layout: nichts). */
+function drawnPoints(svgEl, k) {
+  return [...svgEl.querySelectorAll("path")].flatMap((p) => Array.from({ length: Math.ceil((p.getTotalLength?.() || 0) / 6) },
+    (_, i) => { const { x, y } = p.getPointAtLength(6 * i); return [x / k, y / k]; }));
+}
+
 /**
  * Ringe mit Namen an den gewählten Punkten, `preview` gestrichelt, bei zweien eine Maßlinie, wo das Diagramm
  * genau eine Größe vergleicht. Nur in der Anzeige: Datei und Export bleiben, wie sie sind. Farben in d-selection.css.
@@ -172,11 +178,12 @@ export function drawPoints(svgEl, block, { chosen = [], preview = null, note = "
     return layer.appendChild(el);
   };
   // Ringe und Schrift sind für 720 Einheiten Breite bemessen; größere Bilder vergrößern die ganze Ebene
-  const k = block.scale, own = (at) => at.map((v) => v / k);
+  // Im Vergleich ist der Ring weiter, sonst liest er sich um ein O wie ein fettes O
+  const k = block.scale, own = (at) => at.map((v) => v / k), r = block.between ? 10 : 7;
   if (k !== 1) layer.setAttribute("transform", `scale(${k})`);
-  const taken = writtenBoxes(svgEl).map((b) => ({ x0: b.x0 / k, x1: b.x1 / k, y0: b.y0 / k, y1: b.y1 / k })), curve = curvePoints(svgEl);
+  const taken = writtenBoxes(svgEl).map((b) => ({ x0: b.x0 / k, x1: b.x1 / k, y0: b.y0 / k, y1: b.y1 / k })), curve = block.between ? drawnPoints(svgEl, k) : curvePoints(svgEl);
   const [, , width = Infinity, height = Infinity] = (svgEl.getAttribute("viewBox") || "").split(/[\s,]+/).map((v) => v / k);
-  const write = (places, text, extra = {}) => {
+  const write = (places, text, extra = {}, must = true) => {
     const fits = ([x, y, anchor]) => {
       const b = boxOf(x, y, anchor, text);
       return b.x0 >= 0 && b.x1 <= width && b.y0 >= 0 && b.y1 <= height && !taken.some((t) => overlap(b, t));
@@ -186,13 +193,15 @@ export function drawPoints(svgEl, block, { chosen = [], preview = null, note = "
       const b = boxOf(x, y, anchor, text);
       return !curve.some(([cx, cy]) => cx > b.x0 && cx < b.x1 && cy > b.y0 && cy < b.y1);
     };
-    const [x, y, anchor] = free.find(clear) || free[0] || places[0];
+    const place = free.find(clear) || (block.between && !must ? null : free[0] || places[0]);
+    if (!place) return; // Struktur bleibt frei: Der Name steht im Knopf und in der Zeile
+    const [x, y, anchor] = place;
     taken.push(boxOf(x, y, anchor, text));
     add("text", { x: x.toFixed(2), y: y.toFixed(2), "text-anchor": anchor, "font-size": 11, "font-weight": 600,
       "font-family": SVG_FONT, ...extra }, text);
   };
   for (const p of preview && !chosen.includes(preview) ? [...chosen, preview] : chosen) {
-    for (const [cx, cy] of spots(p).map(own)) add("circle", { cx, cy, r: 7, fill: "none", "stroke-width": 2,
+    for (const [cx, cy] of spots(p).map(own)) add("circle", { cx, cy, r, fill: "none", "stroke-width": 2,
       ...(chosen.includes(p) ? { "data-point": p.id } : { "stroke-dasharray": "3 3" }) });
   }
   const only = block.delta.length === 1 && block.delta[0].of;
@@ -200,13 +209,13 @@ export function drawPoints(svgEl, block, { chosen = [], preview = null, note = "
   // Namen zeigen voneinander weg, ein einzelner zur Mitte: So gehört jeder sichtbar zu seinem Ring
   const mean = chosen.reduce((sum, p) => sum + p.at[0], 0) / k / (chosen.length || 1);
   const around = ([x, y]) => {
-    const side = (Math.abs(x - mean) < 1 ? x > width / 2 : x < mean) ? [[-11, "end"], [11, "start"]] : [[11, "start"], [-11, "end"]];
+    const d = r + 4, side = (Math.abs(x - mean) < 1 ? x > width / 2 : x < mean) ? [[-d, "end"], [d, "start"]] : [[d, "start"], [-d, "end"]];
     return [...side.flatMap(([dx, a]) => [[x + dx, y - 9, a], [x + dx, y + 18, a]]),
       [x, y - 22, "middle"], [x, y + 30, "middle"], ...side.map(([dx, a]) => [x + 2 * dx, y - 34, a])];
   };
   chosen.forEach((p, i) => {
     const noted = note && !delta && i === chosen.length - 1;
-    write(around(own(p.at)), noted ? (chosen.length === 1 ? note : `${p.label} · ${note}`) : p.label, { "data-point-label": p.id });
+    write(spots(p).map(own).flatMap(around), noted ? (chosen.length === 1 ? note : `${p.label} · ${note}`) : p.label, { "data-point-label": p.id }, noted);
   });
   if (delta) {
     const [[ax, ay], [bx, by]] = chosen.map((p) => p.at);

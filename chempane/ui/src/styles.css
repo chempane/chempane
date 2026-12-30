@@ -303,7 +303,6 @@ button:active { filter: brightness(0.92); }
 /* 3D hinter dem Knopf: dieselbe Fläche wie die 2D-Zeichnung, der Viewer füllt sie. */
 /* Die Kuhle ist die einzige Form: kein Rahmen, kein Innenabstand um sie herum. */
 .structure-3d { display: flex; padding: 0; border: 0; }
-.panel-note-quiet { font-size: 12px; color: var(--fg-muted); margin: 6px 0 0; }
 
 /* Reaktionsbilanz: grün = ausgeglichen, gedämpft = Befund, gestrichelt = Vorschlag (nicht gezeichnet). */
 .balance-row { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; }

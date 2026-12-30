@@ -400,7 +400,7 @@ export function pointFollowUps(data, { block, chosen } = {}, note = "") {
   if (block.between) {
     const [a, b] = block.between, which = many ? "these differences" : "this difference";
     return [{ id: "points", label: `Explain ${which}`,
-      text: `Explain ${which} between ${a} (left) and ${b} (right): ${said}.${noteSentence(note, many)} What does it change in the properties of the compounds?` }];
+      text: `Explain ${which} between ${a} (left) and ${b} (right): ${said}.${noteSentence(note, many)} How does this change the properties?` }];
   }
   const spectrum = block.plot.startsWith("spectrum_");
   const type = spectrum ? `${SPECTRUM_NAMES[data.spectrum_type] || ""} spectrum`.trim() : PLOT_NAMES[block.plot] || "plot";

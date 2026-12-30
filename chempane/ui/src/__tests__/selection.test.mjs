@@ -741,10 +741,10 @@ test("Vergleich: Knopf markiert beide Zeichnungen, Zeile, Satz und Kontext nenne
   const at = [...layer.querySelectorAll("circle")].map((c) => [Number(c.getAttribute("cx")), Number(c.getAttribute("cy"))]);
   assert.deepEqual([layer.getAttribute("transform"), at], ["scale(2)", [[150, 50], [50, 30]]], "Ringe im doppelten Maßstab, eine Stelle je Zeichnung");
   assert.equal(p.status(), "OH → OCOCH₃ · on an aromatic carbon");
-  assert.match(await p.ask(), /^Explain this difference between salicylic acid \(left\) and aspirin \(right\): OH → OCOCH₃ \(on an aromatic carbon\)\. What does it change/);
+  assert.match(await p.ask(), /^Explain this difference between salicylic acid \(left\) and aspirin \(right\): OH → OCOCH₃ \(on an aromatic carbon\)\. How does this change the properties/);
   assert.match(await p.context(), /Selected by the user: OH → OCOCH₃ \(on an aromatic carbon\)$/);
   await click(p.chip("difference 2"));
-  assert.equal(p.status(), "OH → OCOCH₃, difference 2", "keine Differenz zwischen Unterschieden");
+  assert.equal(p.status(), "OH → OCOCH₃; difference 2", "keine Differenz zwischen Unterschieden");
   assert.match(await p.ask(), /^Explain these differences between .* and difference 2 \(marked: nothing left, 2 atoms right\)/);
   await p.escape();
   assert.deepEqual([marked(p.container), p.status()], [[], "Pick a difference to ask about it"]);
@@ -766,7 +766,8 @@ test("Vergleich: Fremdtext in Molekülnamen bleibt Text", async () => {
   const p = plot(PlotView, comparison({ ...COMPARE_POINTS, between: [evil, "aspirin"], points: [{ ...COMPARE_POINTS.points[0], label: evil }] }));
   await click(p.container.querySelector("button.select-chip"));
   assert.equal(p.container.querySelector("img"), null);
-  assert.deepEqual(written(p.container), [evil]);
+  assert.equal(textOf(p.container.querySelector("button.select-chip")), evil);
+  assert.deepEqual(written(p.container), [], "ein Name ohne freien Platz bleibt aus dem Bild");
   assert.ok((await p.ask()).includes(`between ${evil} (left)`));
 });
 
