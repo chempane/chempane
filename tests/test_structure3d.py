@@ -164,3 +164,18 @@ def test_large_drugs_and_coronene_stay_on_primary_etkdg_path(monkeypatch, name, 
     monkeypatch.setattr(AllChem, "EmbedMolecule", spy)
     embed_3d(Chem.MolFromSmiles(smiles))
     assert calls == [(False, True)], f"{name} fiel aus dem Primärweg: {calls}"
+
+
+@pytest.mark.parametrize("smiles, pieces", [("[Na+].[Cl-]", 2), ("O.O", 2), ("CC(=O)[O-].CC(=O)[O-].[Ca+2]", 3)])
+def test_separate_particles_do_not_sit_on_each_other(smiles, pieces):
+    """Live-Probe W24: Na⁺ und Cl⁻ lagen beide im Ursprung, zu sehen war eine einzige Kugel."""
+    mol = embed_3d(Chem.MolFromSmiles(smiles))
+    pos = mol.GetConformer().GetPositions()
+    frags = Chem.GetMolFrags(mol)
+    assert len(frags) == pieces
+    for i, one in enumerate(frags):
+        for other in frags[i + 1:]:
+            assert min(math.dist(pos[a], pos[b]) for a in one for b in other) > 2.0
+    # die Teilchen selbst bleiben, wie sie sind
+    for bond in mol.GetBonds():
+        assert math.dist(pos[bond.GetBeginAtomIdx()], pos[bond.GetEndAtomIdx()]) < 1.7

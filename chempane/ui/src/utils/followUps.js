@@ -301,7 +301,7 @@ export function atoms3dFollowUps(data, ids = [], value = null) {
     text: `Explain the atom ${atomText(data, ids[0])} in the 3D model of ${who}: what is the geometry around it, and why?${count}` }]
     : [{ id: "atoms", label: `Explain this ${value.kind}`,
       text: `In the 3D model of ${who}, the ${value.kind} ${ids.map((i) => atomText(data, i)).join("–")} is `
-        + (value.value ? `${value.value} ${COMPUTED} (calculated, not experimental). ${QUESTION_3D[value.kind](value)}`
+        + (value.value ? `${value.value} ${COMPUTED} (calculated, not experimental)${value.bonded || value.kind === "distance" ? "" : "; not all neighbours in this list are bonded"}. ${QUESTION_3D[value.kind](value)}`
           : `not defined ${COMPUTED}, because ${value.why}. What does that say about the shape of the molecule?`) + count }];
   return [...own,
     { id: "shape", label: "Explain the shape", text: `Explain the 3D shape of ${who} and what causes it.` },

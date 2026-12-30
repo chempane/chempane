@@ -9,12 +9,14 @@ Datenmodell: Atome (Symbol + xyz, schwerpunktzentriert) und Bindungen.
 
 from __future__ import annotations
 
+import numpy as np
 from rdkit import Chem
 from rdkit.Chem import AllChem
 
 _EMBED_SEED = 0xC0FFEE
 _PRIMARY_TIMEOUT_S = 30
 _FALLBACK_TIMEOUT_S = 10
+_PARTICLE_GAP = 3.0  # Å zwischen getrennten Teilchen, nur für die Anzeige
 
 
 def _ist_fulleren(mol: Chem.Mol) -> bool:
@@ -87,7 +89,37 @@ def embed_3d(
             AllChem.UFFOptimizeMolecule(mol3d)
         except (RuntimeError, ValueError):
             pass  # auch UFF kennt das Element nicht: rohe ETKDG-Geometrie zeigen
+    _spread_particles(mol3d)
     return mol3d
+
+
+def _spread_particles(mol3d: Chem.Mol) -> None:
+    """Getrennte Teilchen (Salz, Lösungsmittel) nebeneinander, falls sie sich durchdringen.
+
+    RDKit bettet jedes Teilchen für sich ein, meist um den Ursprung: Na⁺ und Cl⁻ lagen genau
+    aufeinander. Der Abstand ist nur Darstellung, keine Aussage über den Kristall oder die Lösung;
+    das Panel misst deshalb nicht zwischen Teilchen (ui/src/utils/measure3d.js).
+    """
+    frags = Chem.GetMolFrags(mol3d)
+    if len(frags) < 2:
+        return
+    conf = mol3d.GetConformer()
+    pos = conf.GetPositions()
+    gaps = (
+        np.linalg.norm(pos[list(a)][:, None] - pos[list(b)][None], axis=2).min()
+        for i, a in enumerate(frags) for b in frags[i + 1 :]
+    )
+    if min(gaps) >= _PARTICLE_GAP:
+        return
+    edge = 0.0
+    for frag in frags:
+        idx = list(frag)
+        low = pos[idx].min(axis=0)
+        high = pos[idx].max(axis=0)
+        shift = np.array([edge - low[0], -(low[1] + high[1]) / 2, -(low[2] + high[2]) / 2])
+        for i in idx:
+            conf.SetAtomPosition(i, (pos[i] + shift).tolist())
+        edge += high[0] - low[0] + _PARTICLE_GAP
 
 
 def atoms_and_bonds(mol3d: Chem.Mol) -> tuple[list[dict], list[dict]]:

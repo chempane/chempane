@@ -118,3 +118,9 @@ test("Zwei Isomere mit derselben Summenformel: Zeile, Satz und Kontext nennen di
     assert.ok(last("context").includes(`It was entered as ${smiles}.`), last("context"));
   }
 });
+
+test("Ein Schweratom als SMILES: Der Server lässt die Beschriftung leer, der Knopf nennt trotzdem die Formel", async () => {
+  const inputs = ["O", "N", "Cl", "[OH-]", "[NH4+]", "[Ca+2]", "C", "[13CH4]"];
+  const { c } = mount({ ...BALANCED, reactants: inputs.map(() => mol("")), products: [], request: { reactants: inputs, products: [] } });
+  assert.deepEqual([...c.querySelectorAll(".select-chip")].map((b) => b.textContent), ["H₂O", "NH₃", "HCl", "OH⁻", "NH₄⁺", "Ca²⁺", "CH₄", "[13CH4]"]);
+});

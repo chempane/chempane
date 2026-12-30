@@ -71,6 +71,6 @@ export function measure(atoms, ids, data = { atoms }) {
   const names = ids.map((i) => atomLabel(data, i)).join("–"), kind = KINDS[p.length];
   const bonded = ids.slice(1).every((id, k) => near(data, id).includes(ids[k]));
   return { kind, value, names, bonded, why, status: value
-    ? `${names} · ${kind} ${value} ${COMPUTED}${p.length === 2 && data.bonds ? ` · ${bonded ? "bonded" : "not bonded"}` : ""}`
+    ? `${names} · ${kind} ${value} ${COMPUTED}${!data.bonds ? "" : p.length === 2 ? ` · ${bonded ? "bonded" : "not bonded"}` : bonded ? "" : " · not along bonds"}`
     : `${names} · ${kind} not defined, ${why}` };
 }

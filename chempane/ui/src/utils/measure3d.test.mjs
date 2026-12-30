@@ -71,3 +71,15 @@ test("getrennte Teilchen haben keinen Abstand zueinander, fehlende Koordinaten k
   assert.equal(measure(chain.atoms, [0, 2, 3], chain).value, "");
   assert.equal(measure([at("O", 0), { symbol: "H", x: 1, y: 0 }], [0, 1]), null);
 });
+
+// PubChem zählt Ringe nicht der Reihe nach: C1–C2–C3–C4 lief im Cyclohexan quer durch den Ring (−131°).
+test("Winkel und Torsion quer zu den Bindungen sagen es in Zeile und Satz", () => {
+  const { atoms } = CASES.find((c) => c.name === "cyclohexane");
+  const data = { name: "cyclohexane", atoms, bonds: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0]].map(([a, b]) => ({ a, b })) };
+  assert.doesNotMatch(measure(atoms, [0, 1, 2, 3], data).status, /not along bonds/);
+  for (const ids of [[0, 2, 1, 3], [0, 2, 4]]) {
+    const got = measure(atoms, ids, data);
+    assert.match(got.status, / · not along bonds$/);
+    assert.match(atoms3dFollowUps(data, ids, got)[0].text, /not all neighbours in this list are bonded/);
+  }
+});

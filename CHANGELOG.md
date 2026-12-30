@@ -36,6 +36,8 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- 3D models of salts and other separate particles place the particles side by side. Na⁺ and Cl⁻ used to sit on the same point, so only one of them was visible. The gap is for display only.
+
 - Labels in UV/Vis, fluorescence, NIR, Raman and NMR spectra sit on the drawn curve wherever neighbouring bands raise it by more than 2 %. Until now this applied only when the sum exceeded the axis.
 
 - Spectra: closely spaced bands no longer run off the top of the plot when they add up (UV/Vis bands at 260 and 275 nm, for example); the axis grows with the curve and the labels sit on it. In CD and ORD spectra with overlapping bands the labels now sit on the drawn curve instead of floating beside it.
