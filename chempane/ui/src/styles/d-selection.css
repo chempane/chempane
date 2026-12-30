@@ -61,8 +61,23 @@
 }
 .plot-svg[data-plot-kind]:not([data-readout])[data-pickable] { cursor: pointer; }
 /* Ringe, Namen und Maßlinie über der Zeichnung (utils/plotPoints.js); dunkel ein hellerer Ton auf dunklem Grund */
-.plot-svg { --plot-mark: #c2188f; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .plot-svg { --plot-mark: #ff8fd8; } }
-:root[data-theme="dark"] .plot-svg { --plot-mark: #ff8fd8; }
+:root { --plot-mark: #c2188f; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --plot-mark: #ff8fd8; } }
+:root[data-theme="dark"] { --plot-mark: #ff8fd8; }
 .plot-svg #chempane-points-layer :is(circle, line) { stroke: var(--plot-mark); }
 .plot-svg #chempane-points-layer text { fill: var(--plot-mark); stroke: var(--plot-paper); stroke-width: 3; stroke-linejoin: round; paint-order: stroke; }
+/* 3D-Molekül (W24): Ringe, Weg und Wert über dem Modell */
+.ball-marks :is(circle, polyline) { fill: none; stroke: var(--plot-mark); stroke-width: 2.5; }
+.ball-marks polyline { stroke-dasharray: 6 5; stroke-width: 2; }
+.ball-marks text { fill: var(--plot-mark); stroke: var(--bg); stroke-width: 4; stroke-linejoin: round; paint-order: stroke; font-size: 16px; font-weight: 600; text-anchor: middle; }
+.ball-marks .is-value { font-size: 18px; }
+/* Mechanismus (W24): Schein um den gewählten Pfeil; die leere Knopfzeile hält ihre Höhe */
+.mech-pick { pointer-events: none; }
+.mech-pick path { fill: none; stroke: var(--plot-mark); stroke-width: 11; stroke-linecap: round; opacity: .35; }
+.mech-pick path:not([data-picked]) { stroke-width: 7; stroke-dasharray: 2 10; }
+.mech-step-svg[data-pickable] path.arrow { cursor: pointer; }
+.mech-select > .select-chips { min-height: 28px; }
+/* Reaktion (W24): Umrandung statt Rahmen, damit die gemessene Zeile gleich breit bleibt */
+.rxn-species { border-radius: var(--radius-s); cursor: pointer; outline: 2px solid transparent; outline-offset: -2px; }
+.rxn-species[data-preview] { outline: 2px dashed var(--plot-mark); }
+.rxn-species[data-picked] { outline: 2px solid var(--plot-mark); background: color-mix(in srgb, var(--plot-mark) 10%, transparent); }

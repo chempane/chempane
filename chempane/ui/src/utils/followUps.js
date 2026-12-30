@@ -15,6 +15,8 @@ import { noteSentence } from "./selection.js";
 import { differences, inOrder, pointText } from "./plotPoints.js";
 import { spanText } from "../protein/residues.js";
 import { between, joined, namedParts } from "../protein/selection.js";
+import { atomText, COMPUTED } from "./measure3d.js";
+import { equationText } from "./reactionSpecies.js";
 
 // Längere Namen passen nicht in einen Knopf (320 px), der Satz trägt sie trotzdem.
 const MAX_LABEL_NAME = 24;
@@ -202,7 +204,26 @@ export function mechanismFromReactionName(name) {
   return null;
 }
 
-export function reactionFollowUps(data) {
+const ROLE_QUESTION = {
+  reactant: "What happens to it in this reaction", product: "How is it formed in this reaction",
+  target: "Why is it cut like this", precursor: "What does it contribute to the target",
+};
+
+/** Ein gewählter Stoff (reactionSpecies.listSpecies): Rolle und Koeffizient wie gezeichnet. */
+function speciesFollowUps(data, s) {
+  const cond = [data.conditions, data.conditions_below].filter(Boolean).join("; ");
+  const open = data.balance && !data.balance.balanced ? " The equation is not balanced as drawn." : "";
+  return [
+    { id: "species", label: "Explain its role",
+      text: `In the reaction ${data.name ? `"${data.name}" ` : ""}(${equationText(data)}${cond ? `; ${cond}` : ""}), ${s.name} is ${s.role === "target" ? "the" : "a"} ${s.role} with the coefficient ${s.coefficient}.${open} `
+        + `${ROLE_QUESTION[s.role]}, and what does its coefficient say?` },
+    ...(canUseTool(data, "generate_molecule") ? [{ id: "draw", label: "Draw this compound",
+      text: `Draw ${s.name}${s.input && s.input !== s.name ? ` (${s.input})` : ""}.` }] : []),
+  ];
+}
+
+export function reactionFollowUps(data, species = null) {
+  if (species) return [...speciesFollowUps(data, species), ...reactionFollowUps(data)];
   const { left, right } = sides(data);
   const equation = `${left.join(" + ")} → ${right.join(" + ")}`;
   const actions = [];
@@ -223,7 +244,7 @@ export function reactionFollowUps(data) {
   return actions;
 }
 
-export function mechanismFollowUps(data, { mode, step, revealed }) {
+export function mechanismFollowUps(data, { mode, step, revealed, arrow }) {
   const steps = data.steps || [];
   const name = data.name || "this reaction";
   const concerted = Boolean(concertedKind(data.reaction_type));
@@ -242,6 +263,9 @@ export function mechanismFollowUps(data, { mode, step, revealed }) {
         text: concerted ? `Explain the concerted step in "${name}" using the views shown.` : `Explain the mechanism "${name}" step by step.` };
   const energy = canUseTool(data, "generate_energy_profile") ? ENERGY_SHAPE[data.reaction_type] : null;
   return [
+    ...(arrow && steps[step] ? [{ id: "arrow", label: "Explain this arrow",
+      text: `Explain one electron arrow in ${item} ${step + 1} of ${steps.length} (${steps[step].label}) of the mechanism "${name}": it runs ${arrow.detail}. `
+        + "Why do the electrons move from there to there, and what does this arrow change in the bonds and charges?" }] : []),
     first,
     ...(energy ? [{ id: "energy", label: "Energy profile",
       text: `Draw the energy profile of "${name}" (${energy}), schematic without numbers.` }] : []),
@@ -259,6 +283,30 @@ const ENERGY_SHAPE = {
   sn2: "SN2: one concerted step",
   e2: "E2: one concerted step",
 };
+
+// --- 3D-Molekül (W24) ---------------------------------------------------------------
+
+const QUESTION_3D = {
+  distance: (m) => (m.bonded ? "Is this a typical length for this bond, and what determines it?" : "What does this distance say about the shape of the molecule?"),
+  angle: (m) => (m.bonded ? "What determines this angle at the middle atom?" : "What does this angle say about the shape of the molecule?"),
+  "torsion angle": (m) => (m.bonded ? "Which conformation is this around the middle bond, and why is it favourable or not?" : "What does this torsion angle say about the shape of the molecule?"),
+};
+
+/** `ids` = gewählte Atome, `value` = measure3d.measure. Der Wert ist gerechnet; der Satz sagt es. */
+export function atoms3dFollowUps(data, ids = [], value = null) {
+  if (!data.atoms?.length) return [];
+  const who = ref(data);
+  const count = " Atoms are numbered from 1 in the order of the model's atom list, not by IUPAC rules.";
+  const own = !ids.length ? [] : !value ? [{ id: "atoms", label: "Explain this atom",
+    text: `Explain the atom ${atomText(data, ids[0])} in the 3D model of ${who}: what is the geometry around it, and why?${count}` }]
+    : [{ id: "atoms", label: `Explain this ${value.kind}`,
+      text: `In the 3D model of ${who}, the ${value.kind} ${ids.map((i) => atomText(data, i)).join("–")} is `
+        + (value.value ? `${value.value} ${COMPUTED} (calculated, not experimental). ${QUESTION_3D[value.kind](value)}`
+          : `not defined ${COMPUTED}, because three of the atoms lie on one line. What does that say about the shape of the molecule?`) + count }];
+  return [...own,
+    { id: "shape", label: "Explain the shape", text: `Explain the 3D shape of ${who}: the geometry at its key atoms and what causes it.` },
+    ...(canUseTool(data, "generate_molecule") ? [{ id: "draw", label: "Draw the structural formula", text: `Draw the structural formula of ${who}.` }] : [])];
+}
 
 // --- Laborgrafiken und Protein -----------------------------------------------------
 

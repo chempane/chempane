@@ -10,7 +10,12 @@ const NS = "http://www.w3.org/2000/svg";
 
 export function serializeLiveSvg(el) {
   if (!el) return "";
-  const win = el.ownerDocument?.defaultView;
+  const win = el.ownerDocument?.defaultView, live = el;
+  // Die Auswahl gehört zur Anzeige, nicht in die Datei
+  if (el.querySelector?.("[data-overlay]")) {
+    el = el.cloneNode(true);
+    el.querySelectorAll("[data-overlay]").forEach((g) => g.remove());
+  }
   let text = win?.XMLSerializer ? new win.XMLSerializer().serializeToString(el) : el.outerHTML;
   const open = /^<svg\b[^>]*>/.exec(text);
   if (!open) return text;
@@ -19,7 +24,7 @@ export function serializeLiveSvg(el) {
   const vb = /\sviewBox=["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(tag);
   if (vb && !/\swidth=/.test(tag)) tag = tag.replace(/^<svg/, `<svg width="${vb[1]}" height="${vb[2]}"`);
   text = tag + text.slice(open[0].length);
-  const style = win?.getComputedStyle ? win.getComputedStyle(el) : null;
+  const style = win?.getComputedStyle ? win.getComputedStyle(live) : null;
   return text.replace(/var\((--[\w-]+)\)/g, (match, name) => {
     const value = style?.getPropertyValue(name)?.trim();
     return value || match;

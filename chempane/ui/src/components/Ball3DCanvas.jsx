@@ -100,11 +100,18 @@ function introWanted() {
   return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-export default function Ball3DCanvas({ atoms = [], bonds = [], style }) {
+// Bis so weit (CSS-Pixel) gilt eine Bewegung als Klick, danach endgültig als Ziehen; ein Finger zittert mehr
+const SLOP = 4, TOUCH_SLOP = 8;
+// So weit neben einer Kugel zählt ein Klick noch für sie
+const REACH = 10;
+
+// onPick(i): Klick auf ein Atom (W24) · marks: { ids, label(i), value, preview } zeichnet die Auswahl darüber
+export default function Ball3DCanvas({ atoms = [], bonds = [], style, onPick, marks }) {
   const [intro] = useState(introWanted);
   const [rot, setRot] = useState(() => (intro ? { x: REST.x, y: REST.y - INTRO_TURN } : REST));
   const [dragging, setDragging] = useState(false);
   const drag = useRef(null);
+  const press = useRef(null); // Klick, solange nicht gezogen wurde: { x, y, target }
   const introFrame = useRef(0);
 
   // Einblend-Drehung: requestAnimationFrame, Abbruch beim Anfassen (stopIntro)
@@ -174,10 +181,11 @@ export default function Ball3DCanvas({ atoms = [], bonds = [], style }) {
   const cos = { x: Math.cos(rot.x), y: Math.cos(rot.y) };
   const depthOf = (z) => (z / maxExtent + 1) / 2; // 0 hinten … 1 vorn
 
-  const projected = atoms.map((a) => {
+  const projected = atoms.map((a, idx) => {
     const p = rotate(a, sin, cos);
     const depth = depthOf(p.z);
     return {
+      idx,
       symbol: a.symbol,
       sx: center + p.x * scale,
       sy: center - p.y * scale,
@@ -257,8 +265,25 @@ export default function Ball3DCanvas({ atoms = [], bonds = [], style }) {
     );
   };
 
+  // Die getroffene Kugel, sonst die nächste in Reichweite
+  const atomAt = ({ x, y, target }, svg) => {
+    const hit = target.getAttribute?.("data-atom");
+    if (hit) return Number(hit);
+    const m = svg.getScreenCTM?.();
+    if (!m) return null;
+    const vx = (x - m.e) / m.a, vy = (y - m.f) / m.d;
+    let best = null, least = REACH / m.a;
+    for (const p of projected) {
+      const d = Math.hypot(p.sx - vx, p.sy - vy) - p.r;
+      if (d <= least) { least = d; best = p.idx; }
+    }
+    return best;
+  };
+
   const onPointerDown = (e) => {
     stopIntro();
+    // Ein zweiter Finger oder eine andere Taste ist kein Klick
+    press.current = onPick && !drag.current && !e.button ? { x: e.clientX, y: e.clientY, target: e.target } : null;
     drag.current = { x: e.clientX, y: e.clientY, rot };
     setDragging(true);
     // jsdom und manche Hosts kennen keine Pointer-Capture.
@@ -268,6 +293,7 @@ export default function Ball3DCanvas({ atoms = [], bonds = [], style }) {
     if (!drag.current) return;
     const dx = e.clientX - drag.current.x;
     const dy = e.clientY - drag.current.y;
+    if (Math.hypot(dx, dy) > (e.pointerType === "touch" ? TOUCH_SLOP : SLOP)) press.current = null;
     setRot({
       x: drag.current.rot.x + dy * 0.01,
       y: drag.current.rot.y + dx * 0.01,
@@ -277,8 +303,20 @@ export default function Ball3DCanvas({ atoms = [], bonds = [], style }) {
   // alle drei beenden das Ziehen — sonst dreht die nächste Mausbewegung ohne Taste.
   const endDrag = () => {
     drag.current = null;
+    press.current = null;
     setDragging(false);
   };
+  const onPointerUp = (e) => {
+    const hit = press.current && atomAt(press.current, e.currentTarget);
+    if (press.current) setRot(drag.current.rot); // ein Klick dreht nicht, auch kein zittriger
+    endDrag();
+    if (hit != null) onPick(hit);
+  };
+
+  const chosen = (marks?.ids || []).map((i) => projected[i]).filter(Boolean);
+  const preview = projected[marks?.preview];
+  // Der Wert steht am Weg: beim Abstand auf der Mitte, sonst beim mittleren Atom bzw. der mittleren Bindung
+  const [from, to] = chosen.length === 3 ? [chosen[1], chosen[1]] : chosen.length === 4 ? chosen.slice(1, 3) : chosen;
 
   return (
     <svg
@@ -296,7 +334,7 @@ export default function Ball3DCanvas({ atoms = [], bonds = [], style }) {
       }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={endDrag}
+      onPointerUp={onPointerUp}
       onPointerCancel={endDrag}
       onLostPointerCapture={endDrag}
     >
@@ -345,6 +383,7 @@ export default function Ball3DCanvas({ atoms = [], bonds = [], style }) {
         return (
           <circle
             key={i}
+            data-atom={onPick ? item.p.idx : undefined}
             cx={item.p.sx}
             cy={item.p.sy}
             r={item.p.r}
@@ -353,6 +392,16 @@ export default function Ball3DCanvas({ atoms = [], bonds = [], style }) {
           />
         );
       })}
+      {(chosen.length > 0 || preview) && (
+        <g data-overlay="" className="ball-marks" pointerEvents="none">
+          {chosen.length > 1 && <polyline points={chosen.map((p) => `${p.sx},${p.sy}`).join(" ")} />}
+          {chosen.map((p) => <circle key={p.idx} cx={p.sx} cy={p.sy} r={p.r + 4} />)}
+          {preview && !chosen.includes(preview) && <circle cx={preview.sx} cy={preview.sy} r={preview.r + 4} strokeDasharray="4 4" />}
+          {chosen.map((p) => <text key={p.idx} x={p.sx} y={p.sy - p.r - 9}>{marks.label(p.idx)}</text>)}
+          {marks.value && from && to && <text className="is-value" x={(from.sx + to.sx) / 2}
+            y={(from.sy + to.sy) / 2 + (chosen.length === 3 ? from.r + 24 : 24)}>{marks.value}</text>}
+        </g>
+      )}
     </svg>
   );
 }
