@@ -1,9 +1,11 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Tabs from "./components/Tabs";
 import ExportPngButton from "./components/ExportPngButton";
 import ExpandButton, { useCanExpand } from "./components/ExpandButton";
 import ContinueRow from "./components/ContinueRow";
 import { Button, Hint, Icon, Panel, PanelFoot, PanelHead, PanelState, Stage, StageBar } from "./components/Panel";
+import { SelectChips, SelectionStatus, useEscape } from "./components/Selection";
+import { HIGHLIGHT_COLOR } from "./protein/viewTools.js";
 import { useModelContextReport } from "./ModelContext";
 import { mechanismFollowUps } from "./utils/followUps.js";
 import { canUseTool } from "./utils/remoteTools.js";
@@ -12,6 +14,8 @@ import { composeSvg } from "./utils/composeSvg";
 import { naturalHeight, naturalWidth } from "./utils/svgSize";
 import { overviewLayout, ARROW_H, ARROW_W, TILE_PAD } from "./utils/mechanismLayout.js";
 import { FAMILY_LABEL, concertedKind } from "./utils/mechanismFamilies.js";
+import { arrowAt, arrowStatus, markArrows, parseArrows, shownSvg } from "./utils/mechanismArrows.js";
+import { clientToViewBox, getSvgTransform } from "./utils/svgCoords.js";
 import { arrowCount, practiceQuestion, practiceRevealLabel } from "./utils/mechanismPractice.js";
 
 // Lesbare Angabe der Familie für den Untertitel (Etappe 5: vorher stand dort der Rohwert „sn2“).
@@ -111,7 +115,7 @@ function StepTile({ step, index, scale, onStepClick, itemLabel }) {
     >
       <div
         className="mech-tile-svg"
-        dangerouslySetInnerHTML={{ __html: step.svg }}
+        dangerouslySetInnerHTML={{ __html: shownSvg(step.svg) }}
         style={{ width: Math.round(w * scale), height: Math.round(h * scale) }}
       />
       <div className={step.is_transition_state ? "mech-tile-caption is-ts" : "mech-tile-caption"} title={caption}>
@@ -216,6 +220,26 @@ function practiceNote(steps, current, revealed, itemLabel) {
   return `${label}. All ${total} ${itemLabel.toLowerCase()}${total === 1 ? "" : "s"} revealed.`;
 }
 
+// So nah (CSS-Pixel) gilt ein Klick dem Bogen
+const PICK_REACH = 12;
+
+/** Ein Schritt auf der Bühne. Verdeckt gibt es weder Pfeillage noch Auswahl, auch nicht im DOM. */
+function StepDrawing({ svg, covered, practice, arrows, chosen, preview, onPick }) {
+  const ref = useRef(null);
+  const html = shownSvg(svg, covered);
+  useEffect(() => { markArrows(ref.current?.querySelector("svg"), chosen, preview); }, [html, chosen, preview]);
+  const click = (e) => {
+    const t = getSvgTransform(ref);
+    const hit = t && arrowAt(arrows, clientToViewBox(t, e.clientX, e.clientY), PICK_REACH / t.scale);
+    if (hit) onPick(hit.id);
+  };
+  return (
+    <div ref={ref} className="mech-step-svg" data-arrows={practice ? (covered ? "covered" : "shown") : undefined}
+      data-pickable={arrows.length ? "" : undefined} onClick={arrows.length ? click : undefined}
+      dangerouslySetInnerHTML={{ __html: html }} />
+  );
+}
+
 // Export folgt der Ansicht: im Schrittmodus der gezeigte Schritt, in der Übersicht alle
 // Schritte untereinander mit Pfeilen (eine Spalte — das Panel ordnet sie seit Etappe 5 in
 // Zeilen nach der Breite, die Datei bleibt davon unabhängig).
@@ -232,6 +256,8 @@ function overviewSvg(steps, reversible) {
 // eigenen Panelhöhe abgeleitet — das Panel ist inhaltsgroß, sonst entstünde eine Mess-Schleife.
 // 440 px Bühne + Kopf, Hinweis, Continue-Zeile und Fuß bleiben unter 700 px.
 export const OVERVIEW_CHAT_H = 440;
+
+const NO_ARROWS = [];
 
 export default function MechanismView({ data }) {
   const steps = data.steps || [];
@@ -250,6 +276,19 @@ export default function MechanismView({ data }) {
   const state = practice
     ? { mode: "practice", step: Math.min(practiceStep, Math.max(0, steps.length - 1)), revealed }
     : { mode, step: currentStep };
+  // Auswahl eines Pfeils (W24): gilt für genau den Schritt, der offen da steht; jeder Wechsel löst sie
+  const named = useMemo(() => steps.map((s) => parseArrows(s.svg)), [steps]);
+  const selectable = named.some((list) => list.length > 0);
+  const covered = practice && !revealed.includes(state.step);
+  const arrows = view === "overview" || covered ? NO_ARROWS : named[Math.min(Math.max(0, state.step), steps.length - 1)] || NO_ARROWS;
+  const [picked, setPicked] = useState(null);
+  const [hovered, setHovered] = useState(null);
+  const place = `${view}:${state.step}:${covered}`;
+  useEffect(() => { setPicked(null); setHovered(null); }, [data, place]);
+  const chosen = (picked?.place === place && arrows.find((a) => a.id === picked.id)) || null;
+  const pickArrow = (id) => setPicked(chosen?.id === id ? null : { place, id });
+  useEscape(Boolean(chosen), () => setPicked(null));
+  state.arrow = chosen;
   const { flush } = useModelContextReport(mechanismContext(data, state), data.name || "mechanism");
   const canExpand = useCanExpand();
 
@@ -322,17 +361,25 @@ export default function MechanismView({ data }) {
           blendet per b-graphics.css genau die Bogenpfeile aus — das SVG selbst bleibt unverändert. */}
       <Stage ref={stageRef} className="mech-stage" data-mode={practice ? "step" : mode}>
         {practice ? (
-          <div className="mech-step-svg" data-arrows={practiceOpen ? "shown" : "covered"}
-            dangerouslySetInnerHTML={{ __html: steps[practiceAt].svg }} />
+          <StepDrawing svg={steps[practiceAt].svg} practice covered={covered} arrows={arrows} chosen={chosen} preview={arrows.find((a) => a.id === hovered)} onPick={pickArrow} />
         ) : mode === "overview" ? (
           <OverviewMode steps={steps} reversible={!!data.reversible} layout={layout} itemLabel={itemLabel}
             onStepClick={(i) => { setCurrentStep(i); setMode("step"); }} />
         ) : (
-          <div className="mech-step-svg" dangerouslySetInnerHTML={{ __html: steps[shown].svg }} />
+          <StepDrawing svg={steps[shown].svg} arrows={arrows} chosen={chosen} preview={arrows.find((a) => a.id === hovered)} onPick={pickArrow} />
         )}
       </Stage>
       {practice && <Hint className={practiceOpen ? "mech-practice-note is-open" : "mech-practice-note"}>
         {practiceNote(steps, practiceAt, revealed, itemLabel)}</Hint>}
+      {/* Verdeckt bleibt nur der leere Platz stehen, damit das Aufdecken nichts verschiebt */}
+      {selectable && view !== "overview" && (
+        <div className="select-panel plot-select mech-select" data-behind={covered ? "" : undefined}>
+          <SelectChips label="Electron arrows" color={HIGHLIGHT_COLOR} selected={chosen ? [chosen.id] : []} onToggle={pickArrow} onPreview={setHovered}
+            items={arrows.map((a) => ({ id: a.id, label: `Arrow ${a.n}`, detail: `${a.from} → ${a.to}` }))} />
+          <SelectionStatus text={arrowStatus(chosen)} color={HIGHLIGHT_COLOR} onClear={() => setPicked(null)}
+            hint={covered ? "" : arrows.length ? "Pick an arrow to ask about it" : `No electron arrows in this ${itemLabel.toLowerCase()}`} />
+        </div>
+      )}
       {/* Lernmodus: die Hinweise (Konkurrenz, Orientierung) verraten Ergebnisse — erst nach dem letzten Schritt. */}
       {(!practice || revealed.includes(steps.length - 1) ? data.notes || [] : []).map((note, i) => <Hint key={i} className="mech-note">{note}</Hint>)}
       <ContinueRow actions={mechanismFollowUps(data, state)} flush={flush} />

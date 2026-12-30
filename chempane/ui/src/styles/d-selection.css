@@ -71,3 +71,9 @@
 .ball-marks polyline { stroke-dasharray: 6 5; stroke-width: 2; }
 .ball-marks text { fill: var(--plot-mark); stroke: var(--bg); stroke-width: 4; stroke-linejoin: round; paint-order: stroke; font-size: 16px; font-weight: 600; text-anchor: middle; }
 .ball-marks .is-value { font-size: 18px; }
+/* Mechanismus (W24): Schein um den gewählten Pfeil; die leere Knopfzeile hält ihre Höhe */
+.mech-pick { pointer-events: none; }
+.mech-pick path { fill: none; stroke: var(--plot-mark); stroke-width: 11; stroke-linecap: round; opacity: .35; }
+.mech-pick path:not([data-picked]) { stroke-width: 7; stroke-dasharray: 2 10; }
+.mech-step-svg[data-pickable] path.arrow { cursor: pointer; }
+.mech-select > .select-chips { min-height: 28px; }

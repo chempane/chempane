@@ -295,20 +295,22 @@ function practiceLines(steps, step, revealed, item, notes) {
 }
 
 /** MechanismView. `state`: { mode: "overview"|"step"|"practice", step, revealed: [Schrittindizes] (nur practice) }. */
-export function mechanismContext(data, { mode, step, revealed } = {}) {
+export function mechanismContext(data, { mode, step, revealed, arrow } = {}) {
   const steps = data.steps || [];
   const lines = [HEAD, `Mechanism: ${data.name || "unnamed"} (${data.reaction_type || "?"})`];
   if (data.substrates_drawn === false) lines.push("Drawn with the textbook example, not the user's substrates.");
   const concerted = concertedKind(data.reaction_type);
   const item = concerted ? "view" : "step";
   if (concerted) lines.push(`The views show a single concerted ${concerted} step.`);
+  // Die View gibt `arrow` nur für einen offenen Schritt
+  const selected = arrow ? [`Selected by the user: electron arrow ${arrow.n}, ${arrow.detail}. When the user says "this arrow", they mean it.`] : [];
   if (mode === "practice") {
-    lines.push(...practiceLines(steps, step, revealed, item, data.notes));
+    lines.push(...practiceLines(steps, step, revealed, item, data.notes), ...selected);
     return clip(lines.join("\n"));
   }
   lines.push(mode === "step" && steps[step]
     ? `Showing: ${item} ${step + 1} of ${steps.length} — ${steps[step].label}`
-    : `Showing: overview of all ${steps.length} ${item}s`);
+    : `Showing: overview of all ${steps.length} ${item}s`, ...selected);
   return clip(lines.join("\n"));
 }
 

@@ -224,7 +224,7 @@ export function reactionFollowUps(data) {
   return actions;
 }
 
-export function mechanismFollowUps(data, { mode, step, revealed }) {
+export function mechanismFollowUps(data, { mode, step, revealed, arrow }) {
   const steps = data.steps || [];
   const name = data.name || "this reaction";
   const concerted = Boolean(concertedKind(data.reaction_type));
@@ -243,6 +243,9 @@ export function mechanismFollowUps(data, { mode, step, revealed }) {
         text: concerted ? `Explain the concerted step in "${name}" using the views shown.` : `Explain the mechanism "${name}" step by step.` };
   const energy = canUseTool(data, "generate_energy_profile") ? ENERGY_SHAPE[data.reaction_type] : null;
   return [
+    ...(arrow && steps[step] ? [{ id: "arrow", label: "Explain this arrow",
+      text: `Explain one electron arrow in ${item} ${step + 1} of ${steps.length} (${steps[step].label}) of the mechanism "${name}": it runs ${arrow.detail}. `
+        + "Why do the electrons move from there to there, and what does this arrow change in the bonds and charges?" }] : []),
     first,
     ...(energy ? [{ id: "energy", label: "Energy profile",
       text: `Draw the energy profile of "${name}" (${energy}), schematic without numbers.` }] : []),
