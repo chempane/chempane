@@ -315,8 +315,16 @@ export default function Ball3DCanvas({ atoms = [], bonds = [], style, onPick, ma
 
   const chosen = (marks?.ids || []).map((i) => projected[i]).filter(Boolean);
   const preview = projected[marks?.preview];
-  // Der Wert steht am Weg: beim Abstand auf der Mitte, sonst beim mittleren Atom bzw. der mittleren Bindung
-  const [from, to] = chosen.length === 3 ? [chosen[1], chosen[1]] : chosen.length === 4 ? chosen.slice(1, 3) : chosen;
+  // Der Wert steht unter dem mittleren Atom, sonst neben der Mitte der (mittleren) Strecke, wo mehr Platz ist
+  const valueAt = () => {
+    const [p, q] = chosen.length === 4 ? chosen.slice(1, 3) : chosen;
+    if (chosen.length === 3) return [q.sx, q.sy + q.r + 24];
+    const len = Math.hypot(q.sx - p.sx, q.sy - p.sy) || 1;
+    const room = ([x, y]) => Math.min(...projected.map((o) => Math.hypot(o.sx - x, o.sy - y) - o.r));
+    const [a, b] = [36, -36].map((d) => [(p.sx + q.sx) / 2 - ((q.sy - p.sy) / len) * d, (p.sy + q.sy) / 2 + ((q.sx - p.sx) / len) * d]);
+    return room(a) > room(b) ? a : b;
+  };
+  const [vx, vy] = marks?.value && chosen.length > 1 ? valueAt() : [];
 
   return (
     <svg
@@ -398,8 +406,7 @@ export default function Ball3DCanvas({ atoms = [], bonds = [], style, onPick, ma
           {chosen.map((p) => <circle key={p.idx} cx={p.sx} cy={p.sy} r={p.r + 4} />)}
           {preview && !chosen.includes(preview) && <circle cx={preview.sx} cy={preview.sy} r={preview.r + 4} strokeDasharray="4 4" />}
           {chosen.map((p) => <text key={p.idx} x={p.sx} y={p.sy - p.r - 9}>{marks.label(p.idx)}</text>)}
-          {marks.value && from && to && <text className="is-value" x={(from.sx + to.sx) / 2}
-            y={(from.sy + to.sy) / 2 + (chosen.length === 3 ? from.r + 24 : 24)}>{marks.value}</text>}
+          {vx && <text className="is-value" x={vx} y={vy + 6}>{marks.value}</text>}
         </g>
       )}
     </svg>

@@ -1219,6 +1219,8 @@ def test_no_button_for_oversized_fischer_steps(alle, netz_gesperrt):
 
 @pytest.mark.parametrize("name", NEU)
 def test_limit_is_exclusive(name, alle, monkeypatch):
+    # Ohne den Pfeilblock (W24): den ließe der Server an der Grenze erst weg (test_mechanism_arrows.py)
+    monkeypatch.setattr(remote.mechanism_arrows, "embed", lambda svg, found: svg)
     args = FAELLE[name]
     exact = _leitung(asyncio.run(alle.call_tool(name, args)))
     monkeypatch.setattr(remote, "MAX_RESULT_CHARS", exact)

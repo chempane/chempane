@@ -7,6 +7,7 @@ import ExpandButton, { useCanExpand } from "./components/ExpandButton";
 import { fileEntries } from "./components/PanelFooter";
 import { Button, Facts, Panel, PanelFoot, PanelHead, Stage, StageBar } from "./components/Panel";
 import ContinueRow from "./components/ContinueRow";
+import { useNarrow } from "./components/PlotSelection";
 import { SelectChips, SelectionStatus, useEscape } from "./components/Selection";
 import { HIGHLIGHT_COLOR } from "./protein/viewTools.js";
 import { useModelContextReport } from "./ModelContext";
@@ -35,6 +36,7 @@ export default function Molecule3DView({ data }) {
   const value = measure(atoms, ids, data);
   const status = value?.status || (ids.length ? atomStatus(data, ids[0]) : "");
   const { flush } = useModelContextReport(genericContext("molecule3d", data) + (status ? `\nSelected by the user: ${status}` : ""), data.name || "molecule3d");
+  const narrow = useNarrow();
   const viewer = useRef(null);
   const canExpand = useCanExpand();
   // Reset view: neu einhängen stellt die Ausgangsdrehung wieder her (samt Einblend-Drehung).
@@ -61,7 +63,7 @@ export default function Molecule3DView({ data }) {
       </Stage>
       {atoms.length > 0 && (
         <div className="select-panel plot-select">
-          <SelectChips label="Atoms" color={HIGHLIGHT_COLOR} selected={ids} onToggle={pick} onPreview={setHovered}
+          <SelectChips label="Atoms" limit={narrow ? 3 : 10} color={HIGHLIGHT_COLOR} selected={ids} onToggle={pick} onPreview={setHovered}
             items={atoms.map((_, i) => ({ id: i, label: atomLabel(data, i) }))} />
           <SelectionStatus text={status} color={HIGHLIGHT_COLOR} onClear={clear}
             hint="Pick atoms in order: two give the distance, three the angle, four the torsion angle" />

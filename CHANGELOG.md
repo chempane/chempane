@@ -18,6 +18,8 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 - Curves, spectra and energy profiles carry named points the user can pick: equivalence and buffer points, pKa crossings, bands and mass peaks, Cmax, EC50, standards and samples of a calibration line, and the levels of an energy profile. A button or a click near the point rings it in the picture; two points give the difference (ΔV and ΔpH, Δ in cm⁻¹, nm, ppm or m/z, ΔE), and "Continue in chat" asks about exactly these points. Schematic energy templates carry no numbers and say so. The points travel as a `<desc id="chempane-points">` block in the SVG; the drawing itself does not change.
 
+- 3D models, mechanisms and reactions let the user pick a part and ask about it. 3D model: tap atoms in order; two give the distance in Å, three the angle, four the torsion angle, always labelled "in this computed conformer". Dragging still rotates and never picks an atom. Mechanism: a curved arrow, named by where its electrons start and end (for example "lone pair on O⁻ → C"); in practice mode nothing about a covered step is in the page. Reaction: a compound with its role and its coefficient as drawn, also after "Apply coefficients" and "Undo", plus "Draw this compound". The arrow texts travel as a `<desc id="chempane-arrows">` block in the step SVG; the drawings do not change.
+
 - The hosted connector adds `compare_molecules` for two structures and `generate_mechanism` for reaction steps with curved arrows. Two starter prompts compare alcohols and show an SN2 mechanism.
 
 - The public hosted connector now offers `generate_3d`: a rotatable 3D model for structures of up to 80 heavy atoms. The server builds one model at a time; other 3D requests that arrive while it is busy get a message to retry shortly.
@@ -33,6 +35,8 @@ this project uses [Semantic Versioning](https://semver.org/).
 - New plugin description.
 
 ### Fixed
+
+- Labels in UV/Vis, fluorescence, NIR, Raman and NMR spectra sit on the drawn curve wherever neighbouring bands raise it by more than 2 %. Until now this applied only when the sum exceeded the axis.
 
 - Spectra: closely spaced bands no longer run off the top of the plot when they add up (UV/Vis bands at 260 and 275 nm, for example); the axis grows with the curve and the labels sit on it. In CD and ORD spectra with overlapping bands the labels now sit on the drawn curve instead of floating beside it.
 - Local and hosted two-molecule comparisons align drawings on the common scaffold where possible and highlight changes in bond order between shared atoms.

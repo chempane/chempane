@@ -60,7 +60,7 @@ export function usePlotSelection(data) {
 }
 
 const NARROW = "(max-width: 619px)";
-function useNarrow() {
+export function useNarrow() {
   const media = typeof window.matchMedia === "function" ? window.matchMedia(NARROW) : null;
   const [narrow, setNarrow] = useState(Boolean(media?.matches));
   useEffect(() => {

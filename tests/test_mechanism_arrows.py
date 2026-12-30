@@ -9,7 +9,13 @@ import re
 
 import pytest
 
-from chempane import mechanism_arrows, mechanism_coords, mechanism_renderer, remote, server
+from chempane import (
+    mechanism_arrows,
+    mechanism_coords,
+    mechanism_renderer,
+    remote,
+    server,
+)
 from chempane.mechanism_substrate import build_steps
 from tests.mechanism_matrix import MATRIX
 
