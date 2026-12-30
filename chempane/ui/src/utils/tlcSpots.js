@@ -71,7 +71,7 @@ export function drawRings(svgEl, places, { picked = [], preview = -1, color, del
     for (const [k, v] of Object.entries(attrs)) ring.setAttribute(k, String(v));
     layer.appendChild(ring);
   });
-  if (delta && picked.length === 2) measure(layer, picked.map((i) => places[i]), [note, delta].filter(Boolean).join(" · "), color);
+  if (delta && picked.length === 2) measure(svgEl, layer, picked.map((i) => places[i]), [note, delta].filter(Boolean).join(" · "), color);
   else if (note && picked.length) {
     const p = places[picked[0]];
     write(layer, { x: p.cx, y: p.cy + p.ry + 17, "text-anchor": "middle" }, note, color);
@@ -80,7 +80,13 @@ export function drawRings(svgEl, places, { picked = [], preview = -1, color, del
 }
 
 // Zwei Flecken: senkrechte Maßlinie mit „ΔRf 0.35“, zwischen den Bahnen oder links neben derselben Bahn
-function measure(layer, [a, b], text, color) {
+function measure(svgEl, layer, [a, b], text, color) {
+  // Rechts neben jedem Fleck steht sein Rf-Wert (8 px, je Zeichen gut 5): Die Hilfslinie beginnt dahinter
+  const values = [...svgEl.querySelectorAll("text")].filter((t) => /^[01]\.\d\d$/.test(t.textContent.trim()));
+  const after = (p, edge) => {
+    const t = values.find((v) => Math.abs(num(v, "y") - p.cy) < 6 && num(v, "x") >= p.cx + p.rx && num(v, "x") < edge + 6);
+    return t ? num(t, "x") + 22 : edge;
+  };
   const doc = layer.ownerDocument;
   const add = (tag, attrs) => {
     const el = doc.createElementNS(NS, tag);
@@ -91,8 +97,8 @@ function measure(layer, [a, b], text, color) {
   const x = lane ? a.cx - a.rx - 12 : (a.cx + b.cx) / 2;
   const line = { stroke: color, "stroke-width": 1.2 };
   for (const p of [a, b]) {
-    const from = lane || p.cx > x ? p.cx - p.rx - 3 : p.cx + p.rx + 3;
-    add("line", { x1: from, y1: p.cy, x2: x, y2: p.cy, ...line, "stroke-dasharray": "3 3" });
+    const from = lane || p.cx > x ? p.cx - p.rx - 3 : after(p, p.cx + p.rx + 3);
+    if ((x - from) * (x - p.cx) > 0) add("line", { x1: from, y1: p.cy, x2: x, y2: p.cy, ...line, "stroke-dasharray": "3 3" });
   }
   add("line", { x1: x, y1: a.cy, x2: x, y2: b.cy, ...line });
   write(layer, { x: x - 5, y: (a.cy + b.cy) / 2 + 4, "text-anchor": "end" }, text, color);

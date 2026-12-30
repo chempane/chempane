@@ -133,6 +133,19 @@ function writtenBoxes(svgEl) {
   });
 }
 
+/** Punkte der gezeichneten Kurven, höchstens 4 Einheiten auseinander. Kurven sind lange Linienzüge ohne Bögen. */
+function curvePoints(svgEl) {
+  return [...svgEl.querySelectorAll("path")].map((p) => p.getAttribute("d") || "").filter((d) => !/[CQ]/.test(d) && d.split("L").length > 30)
+    .flatMap((d) => {
+      const v = d.match(/-?\d+(?:\.\d+)?/g).map(Number), out = [];
+      for (let i = 2; i + 1 < v.length; i += 2) {
+        const dx = v[i] - v[i - 2], dy = v[i + 1] - v[i - 1], n = Math.ceil(Math.hypot(dx, dy) / 4) || 1;
+        for (let k = 0; k < n; k++) out.push([v[i - 2] + (dx * k) / n, v[i - 1] + (dy * k) / n]);
+      }
+      return out;
+    });
+}
+
 /**
  * Ringe mit Namen an den gewählten Punkten, `preview` gestrichelt, bei zweien eine Maßlinie, wo das Diagramm
  * genau eine Größe vergleicht. Nur in der Anzeige: Datei und Export bleiben, wie sie sind. Farben in d-selection.css.
@@ -150,14 +163,19 @@ export function drawPoints(svgEl, block, { chosen = [], preview = null, note = "
     if (text) el.textContent = text;
     return layer.appendChild(el);
   };
-  const taken = writtenBoxes(svgEl);
+  const taken = writtenBoxes(svgEl), curve = curvePoints(svgEl);
   const [, , width = Infinity, height = Infinity] = (svgEl.getAttribute("viewBox") || "").split(/[\s,]+/).map(Number);
   const write = (places, text, extra = {}) => {
     const fits = ([x, y, anchor]) => {
       const b = boxOf(x, y, anchor, text);
       return b.x0 >= 0 && b.x1 <= width && b.y0 >= 0 && b.y1 <= height && !taken.some((t) => overlap(b, t));
     };
-    const [x, y, anchor] = places.find(fits) || places[0];
+    const free = places.filter(fits);
+    const clear = ([x, y, anchor]) => {
+      const b = boxOf(x, y, anchor, text);
+      return !curve.some(([cx, cy]) => cx > b.x0 && cx < b.x1 && cy > b.y0 && cy < b.y1);
+    };
+    const [x, y, anchor] = free.find(clear) || free[0] || places[0];
     taken.push(boxOf(x, y, anchor, text));
     add("text", { x: x.toFixed(2), y: y.toFixed(2), "text-anchor": anchor, "font-size": 11, "font-weight": 600,
       "font-family": "'DejaVu Sans', Arial, Helvetica, sans-serif", ...extra }, text);
