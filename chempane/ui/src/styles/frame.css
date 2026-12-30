@@ -19,7 +19,7 @@
 /* .panel-body[hidden] (zugeklappter Reiter) bleibt verborgen, obwohl die Regel oben display setzt. */
 .panel-body[hidden] { display: none; }
 /* Haken-Zonen bringen eigene Abstände nach oben mit; im Rahmen trennt nur das gap. */
-:is(.panel, .panel-body) > :is(.continue-row, .group-section, .stereo-row, .balance-row, .rotate-row, .panel-note, .panel-note-quiet) { margin-top: 0; padding-top: 0; padding-bottom: 0; }
+:is(.panel, .panel-body) > :is(.continue-row, .group-section, .stereo-row, .balance-row, .panel-note, .panel-note-quiet) { margin-top: 0; padding-top: 0; padding-bottom: 0; }
 :is(.panel, .panel-body) > .stage-bar + .stage { margin-top: calc(var(--space-2) - var(--space-4)); }
 
 /* --- PanelHead: Grid, links Titel und Untertitel, rechts Reiter und Expand ------------------- */

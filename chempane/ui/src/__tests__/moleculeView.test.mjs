@@ -512,10 +512,10 @@ test("ein ladender Ansicht-Knopf zeigt einen Spinner, nicht nur aria-busy", asyn
   unmount();
 });
 
-test("styles.css gibt ladenden Chips einen sichtbaren Zustand", async () => {
+test("das Stylesheet gibt dem ladenden 3D-Knopf einen sichtbaren Zustand", async () => {
   const { readFileSync } = await import("node:fs");
-  const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(css, /\.chip-toggle\[aria-busy="true"\][^{]*\{[^}]*\S[^}]*\}/, "keine Stilregel für .chip-toggle[aria-busy=\"true\"]");
+  const css = ["../styles.css", "../styles/frame.css"].map((f) => readFileSync(new URL(f, import.meta.url), "utf8")).join("\n");
+  assert.match(css, /\.seg-spinner[^{]*\{[^}]*animation[^}]*\}/, "keine Stilregel für .seg-spinner");
   assert.doesNotMatch(css, /\.structure-tools\s*\{/, "alte Chip-Reihe noch im Stylesheet");
 });
 

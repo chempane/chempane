@@ -77,7 +77,9 @@
 .mech-pick path:not([data-picked]) { stroke-width: 7; stroke-dasharray: 2 10; }
 .mech-step-svg[data-pickable] path.arrow { cursor: pointer; }
 .mech-select > .select-chips { min-height: 28px; }
+/* Schrittmodus mit Auswahlzeile: eine niedrigere Bühne hält das Panel in 700 px */
+.mechanism-panel:has(> .mech-select) > .stage.mech-stage[data-mode="step"] { height: 320px; }
 /* Reaktion (W24): Umrandung statt Rahmen, damit die gemessene Zeile gleich breit bleibt */
-.rxn-species { border-radius: var(--radius-s); cursor: pointer; outline: 2px solid transparent; outline-offset: -2px; }
+.rxn-species { border-radius: var(--radius-s); cursor: pointer; outline-offset: 3px; }
 .rxn-species[data-preview] { outline: 2px dashed var(--plot-mark); }
 .rxn-species[data-picked] { outline: 2px solid var(--plot-mark); background: color-mix(in srgb, var(--plot-mark) 10%, transparent); }

@@ -296,7 +296,7 @@ const QUESTION_3D = {
 export function atoms3dFollowUps(data, ids = [], value = null) {
   if (!data.atoms?.length) return [];
   const who = ref(data);
-  const count = " Atoms are numbered from 1 in the order of the model's atom list, not by IUPAC rules.";
+  const count = " Atoms are counted from 1 in the model's atom list.";
   const own = !ids.length ? [] : !value ? [{ id: "atoms", label: "Explain this atom",
     text: `Explain the atom ${atomText(data, ids[0])} in the 3D model of ${who}: what is the geometry around it, and why?${count}` }]
     : [{ id: "atoms", label: `Explain this ${value.kind}`,
@@ -304,7 +304,7 @@ export function atoms3dFollowUps(data, ids = [], value = null) {
         + (value.value ? `${value.value} ${COMPUTED} (calculated, not experimental). ${QUESTION_3D[value.kind](value)}`
           : `not defined ${COMPUTED}, because three of the atoms lie on one line. What does that say about the shape of the molecule?`) + count }];
   return [...own,
-    { id: "shape", label: "Explain the shape", text: `Explain the 3D shape of ${who}: the geometry at its key atoms and what causes it.` },
+    { id: "shape", label: "Explain the shape", text: `Explain the 3D shape of ${who} and what causes it.` },
     ...(canUseTool(data, "generate_molecule") ? [{ id: "draw", label: "Draw the structural formula", text: `Draw the structural formula of ${who}.` }] : [])];
 }
 

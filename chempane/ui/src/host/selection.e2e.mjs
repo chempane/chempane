@@ -20,6 +20,7 @@ mkdirSync(shots, { recursive: true });
 
 const SERVER = `
 import asyncio, gzip, json, sys
+sys.path.insert(0, ".")
 from pathlib import Path
 import requests
 from chempane import remote
@@ -33,7 +34,8 @@ requests.get = requests.post = get
 P, M, S, T = "generate_protein_or_antibody", "generate_molecule", "generate_spectrum", "generate_tlc"
 TI, SP, PK, DR, CA, EN = ("generate_titration_curve", "generate_species_distribution", "generate_pk_curve", "generate_dose_response",
                           "generate_calibration_curve", "generate_energy_profile")
-host = remote.create_remote_server((P, M, S, T, TI, SP, PK, DR, CA, EN))
+D3, ME, RX = "generate_3d", "generate_mechanism", "generate_reaction"
+host = remote.create_remote_server((P, M, S, T, TI, SP, PK, DR, CA, EN, D3, ME, RX))
 STD = {"concentrations": [1, 2, 5, 10, 20], "signals": [0.052, 0.101, 0.255, 0.498, 1.004], "substance": "Caffeine", "x_label": "Concentration [mg/L]"}
 SIX = [0.9, 1.6, 2.0, 2.7, 6.2, 10.3]
 IR = [{"position": 2985, "intensity": 0.4, "label": "C-H"}, {"position": 1741, "intensity": 0.95, "label": "C=O"}, {"position": 1240, "intensity": 0.9, "label": "C-O"}]
@@ -60,6 +62,17 @@ CASES = {
   "scheme": (EN, {"template": "sn1_e1"}),
   "alanine": (M, {"name_or_smiles": "CC(N)C(=O)O", "label": "Alanine"}),
   "ethanol": (M, {"name_or_smiles": "CCO", "label": "Ethanol"}),
+  "water3d": (D3, {"name_or_smiles": "O", "label": "Water"}), "ethene3d": (D3, {"name_or_smiles": "C=C", "label": "Ethene"}),
+  "cyclohexane3d": (D3, {"name_or_smiles": "C1CCCCC1", "label": "Cyclohexane"}), "biphenyl3d": (D3, {"name_or_smiles": "c1ccccc1-c1ccccc1", "label": "Biphenyl"}),
+  "sn2": (ME, {"reaction_type": "sn2", "substrates": ["CCBr", "[OH-]"], "current_step": 1}),
+  "sn1": (ME, {"reaction_type": "sn1", "substrates": ["CC(C)(C)Cl", "O"], "current_step": 2}),
+  "e2": (ME, {"reaction_type": "e2", "substrates": ["CC(Br)CC", "CC[O-]"], "current_step": 1}),
+  "e1": (ME, {"reaction_type": "e1", "substrates": ["CC(C)(C)Cl", "O"], "current_step": 1}),
+  "hx": (ME, {"reaction_type": "addition_hx", "substrates": ["CC=C", "Br"], "current_step": 1}),
+  "fischer": (ME, {"reaction_type": "fischer_ester", "substrates": ["CC(=O)O", "CCO"], "current_step": 2}),
+  "ester": (ME, {"reaction_type": "ester_hydrolysis_base", "substrates": ["CC(=O)OC", "[OH-]"], "current_step": 1}),
+  "combustion": (RX, {"reactants": ["CCC", "O=O"], "products": ["O=C=O", "O"], "name": "Combustion of propane"}),
+  "combustion5": (RX, {"reactants": ["CCC", "O=O"], "products": ["O=C=O", "O"], "name": "Combustion of propane", "coefficients": [1, 5, 3, 4]}),
 }
 out = {"html": remote.remote_app_ui(), "results": {}}
 for key, (tool, args) in CASES.items():
@@ -70,9 +83,19 @@ out["results"]["old"] = copy.deepcopy(out["results"]["titration"])
 old = out["results"]["old"]["structuredContent"]
 old["svg"] = re.sub(r'<desc id="chempane-points">.*?</desc>', "", old["svg"])
 out["results"]["old"]["content"][0]["text"] = json.dumps(old)
+# Namen statt SMILES: der Test löst nichts im Netz auf
+for key in ("combustion", "combustion5"):
+    data = out["results"][key]["structuredContent"]
+    for species, name in zip(data["reactants"] + data["products"], ("propane", "oxygen", "carbon dioxide", "water")): species["name"] = name
+    out["results"][key]["content"][0]["text"] = json.dumps(data)
+# Vergleichswerte aus RDKit, auf genau den Koordinaten, die das Panel bekommt
+from tests.test_measure3d_fixture import rdkit_value
+PICKS = {"water3d": [[0, 1], [1, 0, 2]], "ethene3d": [[0, 1], [2, 0, 1], [2, 0, 1, 4]],
+         "cyclohexane3d": [[0, 3], [0, 1, 2], [0, 1, 2, 3], [1, 2, 3, 4]], "biphenyl3d": [[5, 6], [4, 5, 6], [4, 5, 6, 7]]}
+out["rdkit"] = {key: [[ids, rdkit_value(out["results"][key]["structuredContent"]["atoms"], ids)] for ids in picks] for key, picks in PICKS.items()}
 json.dump(out, sys.stdout)
 `;
-const { html, results } = JSON.parse(execFileSync(python, ["-c", SERVER], { cwd: repo, maxBuffer: 96e6, env: { ...process.env, ...MPL_CACHE } }));
+const { html, results, rdkit } = JSON.parse(execFileSync(python, ["-c", SERVER], { cwd: repo, maxBuffer: 96e6, env: { ...process.env, ...MPL_CACHE } }));
 
 let red = 0;
 const check = (ok, msg) => {
@@ -84,12 +107,13 @@ const out = join(mkdtempSync(join(tmpdir(), "auswahl-host-")), "host.js");
 await build({ entryPoints: [join(here, "host-entry.js")], bundle: true, format: "iife", outfile: out, logLevel: "error" });
 const browser = await chromium.launch();
 
-async function open(key, { width = 860, colorScheme = "light", hostCapabilities = CAPS, prelude, mode } = {}) {
+async function open(key, { width = 860, colorScheme = "light", hostCapabilities = CAPS, prelude, mode, answer } = {}) {
   const page = await browser.newPage({ viewport: { width: width + 20, height: 1300 }, colorScheme, reducedMotion: "reduce" });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.setContent(`<body style="margin:0;background:${colorScheme === "dark" ? "#262624" : "#faf9f5"}"></body>`);
   await page.addScriptTag({ path: out });
+  if (answer) await page.exposeFunction("__callTool", () => results[answer]);
   await page.evaluate((a) => window.__startHost(a), { html, toolInput: {}, toolResult: results[key], hostCapabilities, prelude,
     hostContext: { displayMode: mode || "inline", platform: "web", theme: colorScheme, availableDisplayModes: ["inline", "fullscreen"],
       containerDimensions: mode ? { width, height: 700 } : { width, maxHeight: 6000 } } });
@@ -141,6 +165,8 @@ async function pictures(key, name, act) {
 try {
   check(html.length < 720000, `gehostete Panelseite unter 720 kB (${Math.round(html.length / 1000)} kB)`);
 
+  // TEIL=w22 lässt W24 aus, TEIL=w24 läuft allein: für Umgebungen mit kurzer Laufzeit je Aufruf
+  if (process.env.TEIL !== "w24") {
   // --- Protein ---------------------------------------------------------------------------------------
   {
     const p = await open("lysozyme");
@@ -434,6 +460,144 @@ try {
     await p.f.locator("input.selection-note").fill("side chain");
     await p.page.mouse.move(2, 2);
   });
+  }
+  if (process.env.TEIL !== "w22") {
+  // --- 3D-Molekül (W24) ------------------------------------------------------------------------------------
+  const centre = async (loc) => { const b = await loc.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const ball = (p, i) => p.f.locator(`circle[data-atom="${i}"]`);
+  const pressed = (p) => p.f.locator('.select-chip[aria-pressed="true"]').allInnerTexts();
+  const drag = async (p, [x, y], dx, dy) => {
+    await p.page.mouse.move(x, y); await p.page.mouse.down();
+    await p.page.mouse.move(x + dx / 2, y + dy / 2, { steps: 4 }); await p.page.mouse.move(x + dx, y + dy, { steps: 4 });
+    await p.page.mouse.up();
+  };
+  const number = (text) => Number(/(?:distance|angle) (−?[\d.]+)/.exec(text)[1].replace("−", "-"));
+  for (const [key, list] of Object.entries(rdkit)) {
+    const p = await open(key);
+    for (const [ids, expected] of list) {
+      const { atoms } = results[key].structuredContent;
+      const more = p.f.locator(".select-more[aria-expanded=false]");
+      if (await more.count()) await more.click();
+      for (const i of ids) await p.f.locator(`[data-select="${i}"]`).click();
+      const text = await p.status(), at = await ball(p, ids[0]).getAttribute("cx");
+      const wrong = Math.abs(((number(text) - expected + 540) % 360) - 180);
+      check(wrong <= (ids.length === 2 ? 0.00501 : 0.0501) && /in this computed conformer/.test(text), `3D ${key}: „${text}“, RDKit ${expected.toFixed(3)}`);
+      await drag(p, await centre(p.f.locator(".m3d-stage")), 90, 60);
+      check(await p.status() === text && await ball(p, ids[0]).getAttribute("cx") !== at, `3D ${key}: nach dem Drehen derselbe Wert (${ids.map((i) => atoms[i].symbol + (i + 1)).join("–")})`);
+      await p.f.locator("body").press("Escape");
+    }
+    check(p.errors.length === 0, `3D ${key}: keine Skriptfehler`);
+    await p.close();
+  }
+  {
+    const p = await open("water3d");
+    console.log("Höhe 3D im Chat 860:", await p.height());
+    const cold = await p.height();
+    for (let i = 0; i < 3; i += 1) for (const [dx, dy] of [[60, 0], [0, -45], [9, 9], [-5, 0]]) {
+      await drag(p, await centre(ball(p, i)), dx, dy);
+      if ((await pressed(p)).length) check(false, `3D: Ziehen ${dx}/${dy} ab Atom ${i + 1} wählt nie`);
+    }
+    check((await pressed(p)).length === 0, "3D: zwölfmal vom Atom aus gezogen, nie etwas gewählt");
+    await p.f.getByRole("button", { name: "Reset view" }).click();
+    await p.page.mouse.click(...await centre(ball(p, 1)));
+    await p.page.mouse.click(...await centre(ball(p, 0)));
+    check(/^H2–O1 · distance 0\.97 Å in this computed conformer · bonded$/.test(await p.status()), `3D: zwei Klicks ins Bild „${await p.status()}“`);
+    check(await p.height() === cold, "3D: Klicks verschieben das Panel nicht");
+    check(both(await p.ask(), /0\.97 Å in this computed conformer/), "3D: Kontext vor Nachricht, beide mit dem Wert");
+    check(!/measured/i.test(JSON.stringify(await p.log())), "3D: nirgends „measured“");
+    await p.f.locator("body").press("Escape");
+    await p.f.locator('[data-select="0"]').focus();
+    await p.page.keyboard.press("Enter"); await p.page.keyboard.press("Tab"); await p.page.keyboard.press("Space");
+    check((await pressed(p)).join() === "O1,H2", "3D: Tastatur mit Tab, Enter und Leertaste");
+    await p.close();
+  }
+  await pictures("cyclohexane3d", "3d-torsion", async (p) => { for (const i of [0, 1, 2, 3]) await p.f.locator(`[data-select="${i}"]`).click(); await p.page.mouse.move(2, 2); });
+  await pictures("water3d", "3d-winkel", async (p) => { for (const i of [1, 0, 2]) await p.f.locator(`[data-select="${i}"]`).click(); await p.page.mouse.move(2, 2); });
+
+  // --- Mechanismus (W24) -----------------------------------------------------------------------------------
+  const named = (svg) => { const m = /<desc id="chempane-arrows">([^<]*)<\/desc>/.exec(svg); return m ? JSON.parse(m[1].replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&")).arrows : []; };
+  // Mitte des Bogens auf dem Schirm
+  const onArrow = (p, n) => p.f.locator(".mech-step-svg path.arrow").nth(n).evaluate((path) => {
+    const q = path.getPointAtLength(path.getTotalLength() / 2), m = path.getScreenCTM();
+    return [q.x * m.a + m.e, q.y * m.d + m.f];
+  });
+  const markedArrow = (p) => p.f.locator(".mech-pick path[data-picked]").evaluateAll((l) => l.map((e) => e.getAttribute("data-picked")).join());
+  const LEAK = /lone pair| bond →|chempane-arrows|data-geometry|Arrow \d/;
+  for (const key of ["sn2", "sn1", "e2", "e1", "hx", "fischer", "ester"]) {
+    const p = await open(key);
+    const { steps } = results[key].structuredContent;
+    const heights = new Set();
+    let hits = 0, all = 0;
+    await p.f.locator(".mech-dot").first().click();
+    for (let i = 0; i < steps.length; i += 1) {
+      if (i) await p.f.getByRole("button", { name: "Next" }).click();
+      const list = named(steps[i].svg);
+      heights.add(await p.height());
+      for (const [n, a] of list.entries()) {
+        all += 1;
+        await p.page.mouse.click(...await onArrow(p, n));
+        heights.add(await p.height());
+        const log = await p.ask();
+        if (await markedArrow(p) === a.id && await p.status() === `Arrow ${n + 1} · ${a.from} → ${a.to}` && log[1][1].includes(a.detail) && log[0][1].includes(a.detail)) hits += 1;
+        else console.log("   daneben:", key, i + 1, n + 1, await markedArrow(p), await p.status());
+      }
+    }
+    check(all > 0 && hits === all, `Mechanismus ${key}: ${hits} von ${all} Pfeilen per Klick ins Bild, Zeile, Satz und Kontext mit Start und Ziel`);
+    console.log(`   Höhen ${key}:`, [...heights].join(", "));
+    // Übungsmodus: Schritt für Schritt verdeckt, dann aufgedeckt
+    await p.f.getByRole("tab", { name: "Practice" }).click();
+    let quiet = true, same = true;
+    for (let i = 0; i < steps.length; i += 1) {
+      if (i) await p.f.locator(".mech-next").click();
+      const dom = await p.f.evaluate(() => document.body.innerHTML);
+      if (LEAK.test(dom.replace(/<script[\s\S]*?<\/script>/g, ""))) quiet = false;
+      const before = await p.height();
+      await p.f.locator(".mech-practice-reveal").click();
+      if (await p.height() !== before) { same = false; console.log("   Sprung:", key, i + 1, before, await p.height()); }
+    }
+    check(quiet, `Mechanismus ${key}: verdeckt steht nichts davon im DOM`);
+    if (!same) console.log(`   Hinweis: Aufdecken ändert die Höhe (${key})`);
+    check(p.errors.length === 0, `Mechanismus ${key}: keine Skriptfehler`);
+    await p.close();
+  }
+  {
+    const p = await open("e2");
+    await p.f.locator(".select-chip").nth(1).focus();
+    await p.page.keyboard.press("Enter");
+    check(await markedArrow(p) === "arrow2", "Mechanismus: Tastatur wählt");
+    await p.f.locator("body").press("Escape");
+    check(await markedArrow(p) === "", "Mechanismus: Escape löst");
+    await p.close();
+  }
+  await pictures("e2", "mechanismus", async (p) => { await p.f.locator(".select-chip").nth(1).click(); await p.page.mouse.move(2, 2); });
+
+  // --- Reaktion (W24) --------------------------------------------------------------------------------------
+  {
+    const p = await open("combustion", { answer: "combustion5" });
+    const drawn = () => p.f.locator('[data-species="reactants:1"]').evaluate((el) => (el.previousElementSibling?.hasAttribute("data-coefficient") ? Number(el.previousElementSibling.textContent) : 1));
+    const agree = async (n, when) => {
+      const [, [, text]] = await p.ask();
+      check(await drawn() === n && await p.status() === `oxygen · reactant · coefficient ${n}` && text.includes(`oxygen is a reactant with the coefficient ${n}.`), `Reaktion ${when}: Koeffizient ${n} im Bild, in der Zeile und im Satz`);
+    };
+    const cold = await p.height();
+    await p.f.locator('[data-species="reactants:1"] svg').click();
+    check(await p.height() === cold, "Reaktion: der Klick verschiebt das Panel nicht");
+    await agree(1, "wie gezeichnet");
+    await p.f.getByRole("button", { name: "Apply coefficients" }).click();
+    await p.f.getByRole("button", { name: "Undo" }).waitFor();
+    await agree(5, "nach Apply coefficients");
+    await p.shot("reaktion-angewendet");
+    await p.f.getByRole("button", { name: "Undo" }).click();
+    await agree(1, "nach Undo");
+    await p.f.locator("body").press("Escape");
+    check(await p.f.locator("[data-picked]").count() === 0, "Reaktion: Escape löst");
+    await p.f.locator('[data-select="products:1"]').focus();
+    await p.page.keyboard.press("Enter");
+    check(/^water · product/.test(await p.status()) && p.errors.length === 0, "Reaktion: Tastatur wählt, keine Skriptfehler");
+    await p.close();
+  }
+  await pictures("combustion5", "reaktion", async (p) => { await p.f.locator('[data-select="reactants:1"]').click(); await p.page.mouse.move(2, 2); });
+  }
 } finally {
   await browser.close();
 }
