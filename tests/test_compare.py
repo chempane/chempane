@@ -99,6 +99,7 @@ def test_sterol_drawing_aligns_core_without_changing_input_or_stereo(monkeypatch
 
     monkeypatch.setattr(rdMolDraw2D.MolDraw2DSVG, "DrawMolecules", capture)
     render_comparison_svg(mols, mcs_timeout=1)
+    del drawn[2:]  # danach die Probe mit getauschten Plätzen, die nur Orte liefert (W25)
     assert [m.ToBinary() for m in mols] == original
     assert [Chem.MolToSmiles(Chem.RemoveHs(m)) for m in drawn] == [Chem.MolToSmiles(m) for m in mols]
     left, right = (m.GetConformer() for m in drawn)
