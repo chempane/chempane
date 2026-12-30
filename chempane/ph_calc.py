@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import math
 
+from chempane.calculator.working import Caution
 from chempane.ph_core import exact_ph
 
 PKW = 14.0
@@ -41,11 +42,11 @@ def _require_positive(value: float, name: str) -> float:
 def _range_notes(ph: float) -> list[str]:
     if 0.0 <= ph <= PKW:
         return []
-    return [
+    return [Caution(
         "A pH outside 0–14 is possible; this interval is not a physical limit. "
         "This is an ideal concentration-based result at 25 °C. In concentrated "
         "solutions, activities rather than concentrations determine the measured pH."
-    ]
+    )]
 
 
 def weak_acid_ph(
@@ -70,12 +71,12 @@ def weak_acid_ph(
 
     notes = _range_notes(ph)
     if not valid:
-        notes.append(
+        notes.append(Caution(
             f"The textbook approximation gives pH {ph_approx:.2f}, the exact "
             f"charge balance pH {ph:.2f}. The approximation assumes the acid is "
             "barely dissociated and water contributes nothing — at this "
             "concentration and pKa that no longer holds. Use the exact value."
-        )
+        ))
     if len(pkas) > 1:
         notes.append(
             "For a polyprotic acid only the first protolysis step matters here; "
@@ -130,10 +131,10 @@ def weak_base_ph(
 
     notes = _range_notes(ph)
     if not valid:
-        notes.append(
+        notes.append(Caution(
             f"The approximation gives pH {ph_approx:.2f}, the exact balance "
             f"pH {ph:.2f} — the assumption of little protonation fails here."
-        )
+        ))
 
     return {
         "ph": ph,
@@ -173,17 +174,17 @@ def buffer_ph(
 
     notes = _range_notes(ph)
     if abs(ph_hh - pka) > BUFFER_GOOD_RANGE:
-        notes.append(
+        notes.append(Caution(
             f"The ratio base : acid is {ratio:.3g} : 1, which puts the pH "
             f"{abs(ph_hh - pka):.2f} units away from the pKa. Beyond one unit "
             "(ratio 10 : 1) the buffer range is left and the capacity drops "
             "sharply — pick a pair whose pKa is closer to the target pH."
-        )
+        ))
     if total < 0.01:
-        notes.append(
+        notes.append(Caution(
             f"Total buffer concentration is only {total:.4g} mol/L. The pH is "
             "right, but such a dilute buffer is easily overwhelmed."
-        )
+        ))
 
     return {
         "ph": ph,
@@ -227,29 +228,29 @@ def buffer_recipe(
     notes = []
     distance = abs(target_ph - pka)
     if distance > BUFFER_MAX_RANGE:
-        notes.append(
+        notes.append(Caution(
             f"pH {target_ph:g} is {distance:.2f} units away from the pKa "
             f"{pka:g}. That is no longer a buffer — the ratio would be "
             f"{ratio:.4g} : 1. Choose a pair whose pKa is within one unit of "
             "the target pH."
-        )
+        ))
     elif distance > BUFFER_GOOD_RANGE:
-        notes.append(
+        notes.append(Caution(
             f"pH {target_ph:g} is {distance:.2f} units from the pKa. It works, "
             "but the capacity is already poor on one side."
-        )
+        ))
 
     # Das Rezept folgt Henderson-Hasselbalch. Gegenprobe mit der Ladungsbilanz:
     # bei verdünnten Puffern mit niedrigem pKa ist [H+] nicht mehr klein gegen c.
     if acid_concentration > 0 and base_concentration > 0:
         actual = exact_ph([pka], c_acid=total_concentration, c_na=base_concentration)
         if abs(actual - target_ph) > 0.1:
-            notes.append(
+            notes.append(Caution(
                 f"Mixed as written, the exact charge balance gives pH {actual:.2f}, "
                 f"not {target_ph:g}: Henderson-Hasselbalch assumes [H+] and [OH-] are "
                 "small against the buffer concentration, which fails here. Use a "
                 "higher total concentration or adjust with the pH meter."
-            )
+            ))
 
     result = {
         "target_ph": target_ph,

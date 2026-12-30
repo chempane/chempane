@@ -58,6 +58,7 @@ from chempane.payloads import (
     AnkiCard,
     AnkiDeckPayload,
     BatchPayload,
+    CalculationPayload,
     CalibrationAssay,
     DatabasePayload,
     DatabaseRow,
@@ -3120,6 +3121,11 @@ def generate_protein_or_antibody(name: str, formats: list[str] | None = None) ->
     raise _not_a_protein(name, mol, structure)
 
 
+def _calculation(w) -> CalculationPayload:
+    """Rechenweg (calculator.working.Working) als Payload: Daten fürs Panel, dazu der Text daraus."""
+    return CalculationPayload(**w.data())
+
+
 def _format_calculation(title: str, result_line: str, steps, notes) -> str:
     """Rechenweg als Markdown — Schritt für Schritt zum Abschreiben.
 
@@ -3676,7 +3682,7 @@ def calculate_content(
     return "\n".join(lines)
 
 
-@_tool()
+@_tool(structured_output=True, meta=_UI_META)
 def calculate_ph(
     topic: PhTopic,
     concentration: float = 0.0,
@@ -3691,7 +3697,7 @@ def calculate_ph(
     acid_molar_mass: float = 0.0,
     base_molar_mass: float = 0.0,
     drug_type: Literal["acid", "base"] = "acid",
-) -> str:
+) -> CalculationPayload:
     """Calculate pH, buffer composition and buffer recipes, with the working.
 
     Solves the exact charge balance — the same one that draws the titration
@@ -3736,14 +3742,26 @@ def calculate_ph(
         drug_type: "acid" or "base" ("ionisation").
     """
     from chempane import ph_calc
+    from chempane.calculator.working import Step, Working
 
-    def block(title: str, headline: str, rows: list[str], notes: list[str]) -> str:
-        lines = [f"# {title}", "", f"**{headline}**", ""]
-        lines.extend(rows)
+    def done(w: Working, notes: list[str]) -> CalculationPayload:
         if notes:
-            lines.append("\n## Worth knowing")
-            lines.extend(f"- {n}" for n in notes)
-        return "\n".join(lines)
+            w.raw("\n## Worth knowing")
+            for note in notes:
+                w.say(note, bullet=True)
+        return _calculation(w)
+
+    def approximation(w: Working, r: dict) -> None:
+        """Exakter Wert und Lehrbuchnäherung untereinander, wie bei Säure, Base und Puffer."""
+        exact = Step("pH", value=r["ph"], fmt="{:.2f}", title="Exact (charge balance)")
+        w.head("{pH.symbol} = {pH.shown}", pH=exact)
+        w.add("- {a.title}: **{a.symbol} = {a.shown}**", a=exact)
+        if topic == "buffer":
+            near = Step("pH", r["formula"], r["substitution"], r["ph_henderson_hasselbalch"], "{:.2f}", "Henderson-Hasselbalch")
+        else:
+            near = Step("pH", r["approx_formula"], r["approx_substitution"], r["ph_approx"], "{:.2f}",
+                        "Textbook approximation", warn=not r["approximation_valid"])
+        w.add("- {a.title}: {a.symbol} = {a.shown}\n  - Formula: `{a.formula}`\n  - Substituted: `{a.put}`", a=near)
 
     if topic == "weak_acid":
         if pka_values:
@@ -3753,20 +3771,11 @@ def calculate_ph(
             pka=pka,
             pka_values=pka_values or None,
         )
-        rows = [
-            f"- Exact (charge balance): **pH = {r['ph']:.2f}**",
-            f"- Textbook approximation: pH = {r['ph_approx']:.2f}",
-            f"  - Formula: `{r['approx_formula']}`",
-            f"  - Substituted: `{r['approx_substitution']}`",
-            f"- pOH = {r['poh']:.2f}",
-            f"- pKa used: {', '.join(f'{p:g}' for p in r['pka_values'])}",
-        ]
-        return block(
-            f"pH of {r['concentration']:g} mol/L weak acid",
-            f"pH = {r['ph']:.2f}",
-            rows,
-            r["notes"],
-        )
+        w = Working(f"pH of {r['concentration']:g} mol/L weak acid")
+        approximation(w, r)
+        w.add("- {a.symbol} = {a.shown}", a=Step("pOH", value=r["poh"], fmt="{:.2f}"))
+        w.add("- {a.title}: {a.shown}", a=Step(value=", ".join(f"{p:g}" for p in r["pka_values"]), title="pKa used"))
+        return done(w, r["notes"])
 
     if topic == "weak_base":
         r = ph_calc.weak_base_ph(
@@ -3774,37 +3783,22 @@ def calculate_ph(
             pkb=pkb,
             pka=pka,
         )
-        rows = [
-            f"- Exact (charge balance): **pH = {r['ph']:.2f}**",
-            f"- Textbook approximation: pH = {r['ph_approx']:.2f}",
-            f"  - Formula: `{r['approx_formula']}`",
-            f"  - Substituted: `{r['approx_substitution']}`",
-            f"- pOH = {r['poh']:.2f}",
-            f"- pKb = {r['pkb']:g}, pKa of the conjugate acid = "
-            f"{r['pka_conjugate']:g}",
-        ]
-        return block(
-            f"pH of {r['concentration']:g} mol/L weak base",
-            f"pH = {r['ph']:.2f}",
-            rows,
-            r["notes"],
-        )
+        w = Working(f"pH of {r['concentration']:g} mol/L weak base")
+        approximation(w, r)
+        w.add("- {a.symbol} = {a.shown}", a=Step("pOH", value=r["poh"], fmt="{:.2f}"))
+        w.add("- {a.symbol} = {a.shown}, {b.title} = {b.shown}", a=Step("pKb", value=r["pkb"], fmt="{:g}"),
+              b=Step(value=r["pka_conjugate"], fmt="{:g}", title="pKa of the conjugate acid"))
+        return done(w, r["notes"])
 
     if topic in ("strong_acid", "strong_base"):
         fn = ph_calc.strong_acid_ph if topic == "strong_acid" else ph_calc.strong_base_ph
         r = fn(concentration or 0)
-        rows = [
-            f"- pOH = {r['poh']:.2f}",
-            f"- Formula: `{r['formula']}`",
-            f"- Substituted: `{r['substitution']}`",
-        ]
-        kind = "strong acid" if topic == "strong_acid" else "strong base"
-        return block(
-            f"pH of {r['concentration']:g} mol/L {kind}",
-            f"pH = {r['ph']:.2f}",
-            rows,
-            r["notes"],
-        )
+        w = Working(f"pH of {r['concentration']:g} mol/L {topic.replace('_', ' ')}")
+        ph = Step("pH", r["formula"], r["substitution"], r["ph"], "{:.2f}")
+        w.head("{pH.symbol} = {pH.shown}", pH=ph)
+        w.add("- {a.symbol} = {a.shown}", a=Step("pOH", value=r["poh"], fmt="{:.2f}"))
+        w.add("- Formula: `{a.formula}`\n- Substituted: `{a.put}`", a=ph)
+        return done(w, r["notes"])
 
     if topic == "buffer":
         r = ph_calc.buffer_ph(
@@ -3812,16 +3806,12 @@ def calculate_ph(
             base_concentration=base_concentration or 0,
             pka=pka,
         )
-        rows = [
-            f"- Exact (charge balance): **pH = {r['ph']:.2f}**",
-            f"- Henderson-Hasselbalch: pH = {r['ph_henderson_hasselbalch']:.2f}",
-            f"  - Formula: `{r['formula']}`",
-            f"  - Substituted: `{r['substitution']}`",
-            f"- Ratio base : acid = {_g3(r['ratio'])} : 1",
-            f"- Buffer capacity β = {r['capacity']:.4f} mol/(L·pH)",
-            f"- Total concentration = {r['total_concentration']:g} mol/L",
-        ]
-        return block("Buffer pH", f"pH = {r['ph']:.2f}", rows, r["notes"])
+        w = Working("Buffer pH")
+        approximation(w, r)
+        w.add("- {a.title} = {a.shown}", a=Step(value=r["ratio"], shown=f"{_g3(r['ratio'])} : 1", title="Ratio base : acid"))
+        w.add("- {a.title} {a.symbol} = {a.shown}", a=Step("β", value=r["capacity"], fmt="{:.4f} mol/(L·pH)", title="Buffer capacity"))
+        w.add("- {a.title} = {a.shown}", a=Step(value=r["total_concentration"], fmt="{:g} mol/L", title="Total concentration"))
+        return done(w, r["notes"])
 
     if topic in ("ionisation", "buffer_recipe"):
         # pH 0 und pKa 0 sind gültige Angaben — "fehlt" ist hier None, nicht 0.
@@ -3834,23 +3824,20 @@ def calculate_ph(
 
     if topic == "ionisation":
         r = ph_calc.ionisation(pka=pka, ph=target_ph, kind=drug_type)
-        rows = [
-            f"- {r['formula']} → ratio = 10^({target_ph:g} − {pka:g}) = {_g3(r['ratio_ionised_to_unionised'])}"
-            if drug_type == "acid"
-            else f"- {r['formula']} → ratio = 10^({pka:g} − {target_ph:g}) = {_g3(r['ratio_ionised_to_unionised'])}",
-            f"- Charged: {r['fraction_ionised'] * 100:.2f} %",
-            f"- Uncharged: {r['fraction_unionised'] * 100:.2f} %",
-        ]
-        notes = [
+        high, low = (target_ph, pka) if drug_type == "acid" else (pka, target_ph)
+        ratio = r["ratio_ionised_to_unionised"]
+        charged = Step(value=r["fraction_ionised"] * 100, fmt="{:.2f} %", title="Charged")
+        uncharged = Step(value=r["fraction_unionised"] * 100, fmt="{:.2f} %", title="Uncharged")
+        w = Working("Ionisation")
+        w.head(f"{{a.title}} at pH {target_ph:g}: {{a.shown}}", a=uncharged)
+        w.add("- {a.formula} → {a.symbol} = {a.put} = {a.shown}",
+              a=Step("ratio", r["formula"], f"10^({high:g} − {low:g})", ratio, shown=_g3(ratio), title="Charged : uncharged"))
+        w.add("- {a.title}: {a.shown}", a=charged)
+        w.add("- {a.title}: {a.shown}", a=uncharged)
+        return done(w, [
             "Only the uncharged form crosses a lipid membrane easily; this is the ion-trapping logic.",
             "At pH = pKa exactly half is charged.",
-        ]
-        return block(
-            "Ionisation",
-            f"Uncharged at pH {target_ph:g}: {r['fraction_unionised'] * 100:.2f} %",
-            rows,
-            notes,
-        )
+        ])
 
     if topic == "buffer_recipe":
         r = ph_calc.buffer_recipe(
@@ -3861,34 +3848,27 @@ def calculate_ph(
             acid_molar_mass=acid_molar_mass or None,
             base_molar_mass=base_molar_mass or None,
         )
-        rows = [
-            f"- Ratio base : acid = {_g3(r['ratio'])} : 1 "
-            f"(from `ratio = 10^(pH − pKa)`)",
-            f"- Acid: {r['acid_concentration']:.4g} mol/L → "
-            f"**{r['acid_mol']:.4g} mol**"
-            + (
-                f" → **{r['acid_mass_g']:.3f} g**"
-                if "acid_mass_g" in r
-                else " (give acid_molar_mass for the mass)"
-            ),
-            f"- Base: {r['base_concentration']:.4g} mol/L → "
-            f"**{r['base_mol']:.4g} mol**"
-            + (
-                f" → **{r['base_mass_g']:.3f} g**"
-                if "base_mass_g" in r
-                else " (give base_molar_mass for the mass)"
-            ),
-            f"- Dissolve both in water and make up to {r['volume_ml']:g} mL.",
-            "- Check the pH with a meter and correct with a little acid or "
-            "base — the calculated ratio assumes ideal behaviour.",
-        ]
-        return block(
-            f"Buffer recipe for pH {r['target_ph']:g}",
-            f"{r['volume_ml']:g} mL of a {r['total_concentration']:g} mol/L buffer, "
-            f"pKa {r['pka']:g}",
-            rows,
-            r["notes"],
-        )
+        w = Working(f"Buffer recipe for pH {r['target_ph']:g}")
+        w.head("{v.shown} of a {c.shown} buffer, {k.symbol} {k.shown}",
+               v=Step(value=r["volume_ml"], fmt="{:g} mL", title="Volume"),
+               c=Step(value=r["total_concentration"], fmt="{:g} mol/L", title="Total concentration"),
+               k=Step("pKa", value=r["pka"], fmt="{:g}"))
+        w.results.clear()  # oben stehen die Mengen, nicht die Vorgaben
+        w.add("- {a.title} = {a.shown} (from `{a.formula}`)",
+              a=Step(formula="ratio = 10^(pH − pKa)", value=r["ratio"], shown=f"{_g3(r['ratio'])} : 1", title="Ratio base : acid"))
+        for part, name in (("acid", "Acid"), ("base", "Base")):
+            level = Step(value=r[f"{part}_concentration"], fmt="{:.4g} mol/L", title=name)
+            amount = Step(value=r[f"{part}_mol"], fmt="{:.4g} mol", title=f"{name}, amount")
+            if (mass := r.get(f"{part}_mass_g")) is not None:
+                w.add("- {c.title}: {c.shown} → **{n.shown}** → **{m.shown}**", results=("m",), c=level, n=amount,
+                      m=Step(value=mass, fmt="{:.3f} g", title=f"{name}, mass"))
+            else:
+                amount.note = f"give {part}_molar_mass for the mass"
+                w.add("- {c.title}: {c.shown} → **{n.shown}** ({n.note})", results=("n",), c=level, n=amount)
+        w.say(f"Dissolve both in water and make up to {r['volume_ml']:g} mL.", bullet=True)
+        w.say("Check the pH with a meter and correct with a little acid or "
+              "base — the calculated ratio assumes ideal behaviour.", bullet=True)
+        return done(w, r["notes"])
 
     raise ValueError(
         f"Unknown topic '{topic}' — pick one of: weak_acid, weak_base, "

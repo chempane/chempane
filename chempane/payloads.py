@@ -614,6 +614,50 @@ class PlotPayload(_PlotSvg):
     notes: list[str] = []
 
 
+class CalcStep(BaseModel):
+    """One step: heading or symbol, formula, substituted numbers, result as shown and as a number."""
+
+    id: str
+    title: str = ""
+    symbol: str = ""
+    formula: str = ""
+    substituted: str = ""
+    display: str = ""
+    value: float | None = None
+    unit: str = ""
+    note: str = ""
+    group: str = ""
+    warn: bool = False
+
+
+class CalcTable(BaseModel):
+    columns: list[str]
+    rows: list[list[str]]
+    title: str = ""
+    # Zeilen sind wählbar (IR-Banden); notes trägt dann einen Satz je Zeile, auch leer
+    pick: bool = False
+    notes: list[str] = []
+
+
+class CalcNote(BaseModel):
+    text: str
+    warn: bool = False
+
+
+class CalculationPayload(BaseModel):
+    """Worked calculation or prediction. `text` is the full answer in words."""
+
+    type: str = "calculation"
+    text: str
+    name: str
+    headline: str = ""
+    # Kennungen der Schritte, die oben als Ergebnis stehen
+    results: list[str] = []
+    steps: list[CalcStep] = []
+    tables: list[CalcTable] = []
+    notes: list[CalcNote] = []
+
+
 class Molecule3DPayload(BaseModel):
     """3D conformer for the interactive panel viewer (ball-and-stick)."""
 

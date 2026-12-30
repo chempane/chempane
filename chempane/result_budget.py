@@ -26,9 +26,10 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-from mcp.types import CallToolResult, TextContent
+from mcp.types import Annotations, CallToolResult, TextContent
 from pydantic import BaseModel
 
+from chempane.payloads import CalculationPayload
 from chempane.settings import CACHE_DIR_NAME
 
 # Zeichen je Kopie (kompaktes JSON). Zwei Kopien plus Hülle bleiben so unter
@@ -179,6 +180,26 @@ def _get(root: Any, path: tuple) -> Any:
     return root
 
 
+def calculation_result(payload: CalculationPayload) -> CallToolResult:
+    """Rechenergebnis: der Text wörtlich im ersten Block, die Daten fürs Panel daneben (W26).
+
+    Drei Kanäle, weil Hosts sie verschieden weitergeben (Belege: Claude outputs/W26/bericht.md):
+    - claude.ai gibt dem Modell den Textblock (gemessen 30.12.2026),
+    - Claude Code gibt dem Modell nur `structuredContent`; deshalb steht der Text auch dort (`text`),
+    - Desktop reicht dem Panel nach dem Neuladen eines Chats kein `structuredContent`; deshalb folgen
+      die Daten in einem zweiten Block, ohne den Text und für das Panel gekennzeichnet (`audience`).
+    """
+    data = {"type": payload.type, **payload.model_dump(mode="json", exclude_defaults=True)}
+    panel = {k: v for k, v in data.items() if k != "text"}
+    return CallToolResult(
+        content=[
+            TextContent(type="text", text=payload.text),
+            TextContent(type="text", text=_compact(panel), annotations=Annotations(audience=["user"])),
+        ],
+        structured_content=data,
+    )
+
+
 def tool_result(result: Any) -> Any:
     """Ein Panel-Tool-Ergebnis als CallToolResult mit beiden Kopien im Budget.
 
@@ -189,6 +210,8 @@ def tool_result(result: Any) -> Any:
     """
     if not isinstance(result, BaseModel):
         return result
+    if isinstance(result, CalculationPayload):
+        return calculation_result(result)
     payload = shape(result.model_dump(mode="json", by_alias=True))
     return CallToolResult(
         content=[TextContent(type="text", text=_compact(payload))],
