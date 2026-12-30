@@ -54,14 +54,14 @@ test("Kernwerte nehmen Formel und Molmasse des Servers, nicht die aus den Atomen
   unmount();
 });
 
-test("Zonen nach §2: Kopf → StageBar (Hinweis, Reset view) → 3D-Bühne → Kernwerte → Fuß", () => {
+test("Zonen nach §2: Kopf → StageBar (Hinweis, Reset view) → 3D-Bühne → Auswahl → Kernwerte → Fuß", () => {
   const { container, unmount } = render(React.createElement(Molecule3DView, { data: ETHANOL }));
   const panel = container.firstElementChild;
   assert.ok(panel.matches("article.panel.m3d-panel[data-fill]"), panel.outerHTML.slice(0, 120));
   const zones = [...panel.children].map((el) => el.classList.contains("panel-head") ? "head"
     : el.classList.contains("stage-bar") ? "bar" : el.classList.contains("stage") ? "stage"
-      : el.classList.contains("panel-facts") ? "facts" : el.classList.contains("panel-foot") ? "foot" : el.className);
-  assert.deepEqual(zones, ["head", "bar", "stage", "facts", "foot"]);
+      : el.classList.contains("select-panel") ? "select" : el.classList.contains("panel-facts") ? "facts" : el.classList.contains("panel-foot") ? "foot" : el.className);
+  assert.deepEqual(zones, ["head", "bar", "stage", "select", "facts", "foot"]);
   const stage = panel.querySelector(".stage");
   assert.ok(stage.classList.contains("stage-3d") && stage.classList.contains("m3d-stage"), "Bühne variant 3d mit Haken .m3d-stage");
   assert.ok(stage.querySelector("svg[aria-label='3D model, drag to rotate']"));

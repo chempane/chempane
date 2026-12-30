@@ -15,6 +15,7 @@ import { noteSentence } from "./selection.js";
 import { differences, inOrder, pointText } from "./plotPoints.js";
 import { spanText } from "../protein/residues.js";
 import { between, joined, namedParts } from "../protein/selection.js";
+import { atomText, COMPUTED } from "./measure3d.js";
 
 // Längere Namen passen nicht in einen Knopf (320 px), der Satz trägt sie trotzdem.
 const MAX_LABEL_NAME = 24;
@@ -259,6 +260,30 @@ const ENERGY_SHAPE = {
   sn2: "SN2: one concerted step",
   e2: "E2: one concerted step",
 };
+
+// --- 3D-Molekül (W24) ---------------------------------------------------------------
+
+const QUESTION_3D = {
+  distance: (m) => (m.bonded ? "Is this a typical length for this bond, and what determines it?" : "What does this distance say about the shape of the molecule?"),
+  angle: (m) => (m.bonded ? "What determines this angle at the middle atom?" : "What does this angle say about the shape of the molecule?"),
+  "torsion angle": (m) => (m.bonded ? "Which conformation is this around the middle bond, and why is it favourable or not?" : "What does this torsion angle say about the shape of the molecule?"),
+};
+
+/** `ids` = gewählte Atome, `value` = measure3d.measure. Der Wert ist gerechnet; der Satz sagt es. */
+export function atoms3dFollowUps(data, ids = [], value = null) {
+  if (!data.atoms?.length) return [];
+  const who = ref(data);
+  const count = " Atoms are numbered from 1 in the order of the model's atom list, not by IUPAC rules.";
+  const own = !ids.length ? [] : !value ? [{ id: "atoms", label: "Explain this atom",
+    text: `Explain the atom ${atomText(data, ids[0])} in the 3D model of ${who}: what is the geometry around it, and why?${count}` }]
+    : [{ id: "atoms", label: `Explain this ${value.kind}`,
+      text: `In the 3D model of ${who}, the ${value.kind} ${ids.map((i) => atomText(data, i)).join("–")} is `
+        + (value.value ? `${value.value} ${COMPUTED} (calculated, not experimental). ${QUESTION_3D[value.kind](value)}`
+          : `not defined ${COMPUTED}, because three of the atoms lie on one line. What does that say about the shape of the molecule?`) + count }];
+  return [...own,
+    { id: "shape", label: "Explain the shape", text: `Explain the 3D shape of ${who}: the geometry at its key atoms and what causes it.` },
+    ...(canUseTool(data, "generate_molecule") ? [{ id: "draw", label: "Draw the structural formula", text: `Draw the structural formula of ${who}.` }] : [])];
+}
 
 // --- Laborgrafiken und Protein -----------------------------------------------------
 
