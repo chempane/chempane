@@ -3,9 +3,10 @@
 // beschreibt das Format). Hier steht die Rechnung dazu, ohne DOM-Layout, damit sie sich
 // prüfen lässt: Zeigerposition → x-Wert → y-Wert je Kurve → Position des Punkts.
 
+import { NS as SVG_NS, SVG_FONT } from "./svgNames.js";
+
 export const READOUT_ID = "chempane-readout";
 export const LAYER_ID = "chempane-readout-layer";
-const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** Liest die Kurvendaten aus dem SVG-Element; null, wenn es keine trägt oder sie kaputt sind. */
 export function parseReadout(svgEl) {
@@ -227,10 +228,10 @@ export function drawPoint(svgEl, readout, point, note = "") {
     // Zur Mitte hin, damit der Text in der Achsenfläche bleibt
     const left = spot.x > (x0 + x1) / 2;
     add("text", { x: (spot.x + (left ? -8 : 8)).toFixed(2), y: Math.max(y0 + 12, spot.y - 8).toFixed(2), "text-anchor": left ? "end" : "start",
-      "font-size": 11, "font-weight": 600, "font-family": "'DejaVu Sans', Arial, Helvetica, sans-serif", class: "plot-note-label" }, note);
+      "font-size": 11, "font-weight": 600, "font-family": SVG_FONT, class: "plot-note-label" }, note);
   }
   // Rechts über der Achse: Titel und Legendenzeile stehen links, dort ist Platz.
-  add("text", { x: x1, y: y0 - 7, "text-anchor": "end", "font-size": 11, "font-family": "'DejaVu Sans', Arial, Helvetica, sans-serif", class: "plot-readout" }, text);
+  add("text", { x: x1, y: y0 - 7, "text-anchor": "end", "font-size": 11, "font-family": SVG_FONT, class: "plot-readout" }, text);
   return text;
 }
 

@@ -43,9 +43,10 @@ function cartoonEngine() {
   };
 }
 
-// Das MCP-SDK importiert Zods vollständiges englisches Fehlerwörterbuch.
-// Diese drei Formate kommen in unseren Schemata nicht vor. Nur ihre
-// Anzeigenamen entfernen, der Validator und Zods Fallback bleiben unverändert.
+// Das MCP-SDK importiert Zods vollständiges englisches Fehlerwörterbuch. Diese Formate kommen in den Schemata von
+// SDK und Panel nicht vor (gezählt 30.12.2026: benutzt sind url, email, datetime, date, duration). Nur ihre
+// Anzeigenamen entfallen; der Validator bleibt, und ohne Namen nennt Zod das Format selbst.
+const UNUSED = "emoji|uuid|uuidv4|uuidv6|nanoid|guid|cuid|cuid2|ulid|xid|ksuid|time|ipv4|ipv6|mac|cidrv4|cidrv6|base64|base64url|json_string|e164|currency_code|credit_card|iban|jwt|template_literal";
 function panelLocale() {
   return {
     name: "panel-locale",
@@ -53,8 +54,8 @@ function panelLocale() {
     enforce: "pre",
     transform(code, id) {
       if (!id.endsWith("/zod/v4/locales/en.js")) return null;
-      const labels = /^ +(?:currency_code|credit_card|iban): "[^"]+",\r?$/gm;
-      if (code.match(labels)?.length !== 3) {
+      const labels = new RegExp(`^ +(?:${UNUSED}): "[^"]+",\\r?$`, "gm");
+      if (code.match(labels)?.length !== UNUSED.split("|").length) {
         this.error("Zod locale changed. Review the panel format labels.");
       }
       return { code: code.replace(labels, ""), map: null };

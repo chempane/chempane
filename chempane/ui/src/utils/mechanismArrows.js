@@ -2,9 +2,10 @@
 // (chempane/mechanism_arrows.py), die Lage steht in data-geometry. Beides gehört nicht ins DOM: Im Übungsmodus
 // verriete es den verdeckten Schritt. Deshalb liest das Panel aus dem Payload und setzt das SVG ohne Block ein.
 
+import { NS } from "./svgNames.js";
+
 const DESC = /<desc id="chempane-arrows">([^<]*)<\/desc>/;
 const GEOMETRY = / data-geometry='([^']*)'/;
-const NS = "http://www.w3.org/2000/svg";
 const LAYER = "mech-pick";
 const pair = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
 

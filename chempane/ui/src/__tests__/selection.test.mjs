@@ -724,3 +724,57 @@ test("Auswahl-Texte versprechen keine Frage: Hinweis der DC-Platte und Tooltip d
   assert.doesNotMatch(tlc, /to ask about it/);
   assert.doesNotMatch(sel, /included in your question/);
 });
+
+// --- Strukturvergleich (W25) ------------------------------------------------------------------------
+
+const COMPARE_POINTS = { v: 1, plot: "comparison", between: ["salicylic acid", "aspirin"], scale: 2, points: [
+  { id: "diff1", kind: "difference", label: "OH → OCOCH₃", text: "on an aromatic carbon", at: [300, 100], also: [100, 60] },
+  { id: "diff2", kind: "difference", label: "difference 2", text: "marked: nothing left, 2 atoms right", at: [240, 160] }] };
+const comparison = (points = COMPARE_POINTS) => ({ type: "plot", name: "salicylic acid vs. aspirin", subtitle: "Structure comparison — differences highlighted", files: {}, svg: plotSvg(points) });
+
+test("Vergleich: Knopf markiert beide Zeichnungen, Zeile, Satz und Kontext nennen den Unterschied und beide Moleküle", async () => {
+  const p = plot(PlotView, comparison());
+  assert.equal(p.status(), "Pick a difference to ask about it");
+  assert.equal(p.container.querySelector('[role="group"][aria-label="Differences"]') !== null, true);
+  await click(p.chip("OH → OCOCH₃"));
+  const layer = p.container.querySelector("#chempane-points-layer");
+  const at = [...layer.querySelectorAll("circle")].map((c) => [Number(c.getAttribute("cx")), Number(c.getAttribute("cy"))]);
+  assert.deepEqual([layer.getAttribute("transform"), at], ["scale(2)", [[150, 50], [50, 30]]], "Ringe im doppelten Maßstab, eine Stelle je Zeichnung");
+  assert.equal(p.status(), "OH → OCOCH₃ · on an aromatic carbon");
+  assert.match(await p.ask(), /^Explain this difference between salicylic acid \(left\) and aspirin \(right\): OH → OCOCH₃ \(on an aromatic carbon\)\. What does it change/);
+  assert.match(await p.context(), /Selected by the user: OH → OCOCH₃ \(on an aromatic carbon\)$/);
+  await click(p.chip("difference 2"));
+  assert.equal(p.status(), "OH → OCOCH₃, difference 2", "keine Differenz zwischen Unterschieden");
+  assert.match(await p.ask(), /^Explain these differences between .* and difference 2 \(marked: nothing left, 2 atoms right\)/);
+  await p.escape();
+  assert.deepEqual([marked(p.container), p.status()], [[], "Pick a difference to ask about it"]);
+  assert.equal(textOf(p.question()), "Explain the differences");
+});
+
+test("Vergleich: Klick in jede der beiden Zeichnungen wählt denselben Unterschied, erneut löst", async () => {
+  const p = plot(PlotView, comparison());
+  await p.tap(104, 58);
+  assert.deepEqual([...new Set(marked(p.container))], ["diff1"]);
+  await p.tap(298, 104);
+  assert.deepEqual(marked(p.container), []);
+  await p.tap(20, 180);
+  assert.deepEqual(marked(p.container), []);
+});
+
+test("Vergleich: Fremdtext in Molekülnamen bleibt Text", async () => {
+  const evil = '<img src=x onerror="alert(1)">';
+  const p = plot(PlotView, comparison({ ...COMPARE_POINTS, between: [evil, "aspirin"], points: [{ ...COMPARE_POINTS.points[0], label: evil }] }));
+  await click(p.container.querySelector("button.select-chip"));
+  assert.equal(p.container.querySelector("img"), null);
+  assert.deepEqual(written(p.container), [evil]);
+  assert.ok((await p.ask()).includes(`between ${evil} (left)`));
+});
+
+test("Vergleich ohne Datenblock (alter Chat, gleiche oder unverwandte Moleküle): keine Knöpfe, die allgemeine Frage bleibt", async () => {
+  const p = plot(PlotView, comparison(null));
+  assert.equal(p.container.querySelector("button.select-chip"), null);
+  assert.equal(p.container.querySelector(".selection-status"), null);
+  assert.equal(textOf(p.question()), "Explain the differences");
+  await p.tap(300, 100);
+  assert.equal(p.container.querySelector("#chempane-points-layer"), null);
+});

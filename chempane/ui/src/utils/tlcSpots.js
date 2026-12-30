@@ -2,7 +2,8 @@
 // Die Flecken tragen im SVG keine Kennung (matplotlib nummeriert nur patch_5, patch_6, …). Ihr Ort gilt deshalb
 // nur, wenn Anzahl, Bahn und Rf-Wert jedes Flecks zu den Achsen des Bildes passen; sonst null, und die Auswahl
 // bleibt in der Knopfzeile. Sicher würde es mit einer Kennung je Fleck (tlc.py: set_gid).
-const NS = "http://www.w3.org/2000/svg";
+import { NS, SVG_FONT } from "./svgNames.js";
+
 export const TLC_LAYER = "chempane-selection-layer";
 
 /** Rf ist ein Verhältnis und steht im Protokoll immer zweistellig. */
@@ -107,7 +108,7 @@ function measure(svgEl, layer, [a, b], text, color) {
 // Schrift auf der hellen Platte, in beiden Themen gleich
 function write(layer, attrs, text, color) {
   const el = layer.ownerDocument.createElementNS(NS, "text");
-  const all = { ...attrs, "font-size": 11, "font-weight": 600, "font-family": "'DejaVu Sans', Arial, Helvetica, sans-serif",
+  const all = { ...attrs, "font-size": 11, "font-weight": 600, "font-family": SVG_FONT,
     style: `fill: ${color}; stroke: #fbfaf6; stroke-width: 3; paint-order: stroke` };
   for (const [k, v] of Object.entries(all)) el.setAttribute(k, String(v));
   el.textContent = text;

@@ -76,9 +76,6 @@
    darunter kostet ~52 px — die Bühne gibt einen Teil davon ab, damit das Panel im Chat unter 640 px bleibt. */
 .panel > .stage.plot-svg[data-plot-kind="tlc"] { height: calc(var(--plot-max-h) - 24px); }
 .stage.plot-svg[data-plot-kind="tlc"] > svg { height: 100%; max-height: none; }
-/* matplotlib-Titel wiederholt den Panel-Titel (B8): in der Anzeige aus, sobald der Renderer die Marke setzt.
-   Heute setzt er sie nicht — die Regel ist vorbereitet, der Export behält den Titel ohnehin. */
-.plot-svg[data-svg-source="matplotlib"] [data-plot-title] { display: none; }
 
 /* Fill (Seitenpanel, Vollbild): die Bühne nimmt den Rest (frame.css), das SVG füllt sie ohne Rand.
    Die Selektoren übertreffen die alten aus styles.css (inset 8 px, schmal 4 px). */

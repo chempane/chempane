@@ -396,6 +396,12 @@ function pointsQuestion(plot, list) {
 export function pointFollowUps(data, { block, chosen } = {}, note = "") {
   if (!block || !chosen?.length) return [];
   const list = inOrder(block, chosen), many = list.length > 1;
+  const said = joined(list.slice(0, 60).map((p) => pointText(block, p)));
+  if (block.between) {
+    const [a, b] = block.between, which = many ? "these differences" : "this difference";
+    return [{ id: "points", label: `Explain ${which}`,
+      text: `Explain ${which} between ${a} (left) and ${b} (right): ${said}.${noteSentence(note, many)} What does it change in the properties of the compounds?` }];
+  }
   const spectrum = block.plot.startsWith("spectrum_");
   const type = spectrum ? `${SPECTRUM_NAMES[data.spectrum_type] || ""} spectrum`.trim() : PLOT_NAMES[block.plot] || "plot";
   // Spektren sind immer schematisch, beim Energieprofil sagt es der Block
@@ -403,7 +409,7 @@ export function pointFollowUps(data, { block, chosen } = {}, note = "") {
   const delta = differences(block, chosen);
   const word = spectrum ? "signal" : "point";
   return [{ id: "points", label: many ? `Compare these ${list.length === 2 ? "two " : ""}${word}s` : `Explain this ${word}`,
-    text: `${many ? "Compare" : "Explain"} ${joined(list.slice(0, 60).map((p) => pointText(block, p)))} in ${where}.`
+    text: `${many ? "Compare" : "Explain"} ${said} in ${where}.`
       + (delta.length ? ` ${delta.join(", ")}${block.delta.some((d) => d.of === "y") ? ` from ${list[0].label} to ${list[1].label}` : ""}.` : "")
       + (block.schematic ? " The diagram carries no energy values." : "")
       + `${noteSentence(note, many)} ${pointsQuestion(block.plot, list)}` }];

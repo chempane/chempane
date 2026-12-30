@@ -10,8 +10,8 @@
 //                                        Reihe: waagerechter Pfeil (forward/equilibrium/retro)
 //                                        Spalte: senkrechter Pfeil, reversible = ⇌
 import { extractSvgPixelSize } from "./svgToPng.js";
+import { NS } from "./svgNames.js";
 
-const NS = "http://www.w3.org/2000/svg";
 const FONT = 'font-family="Helvetica, Arial, sans-serif"';
 const INK = "#222222";
 const MUTED = "#555555";

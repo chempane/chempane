@@ -6,7 +6,8 @@
 //     des Panels; im <img> gäbe es keine, die Kuhle würde schwarz. Deshalb mit
 //     den berechneten Werten des Elements ersetzen (leer → unverändert lassen).
 //  3. Feste Maße — die Kuhle hat nur eine viewBox und ein Inline-Style mit 100 %.
-const NS = "http://www.w3.org/2000/svg";
+
+import { NS } from "./svgNames.js";
 
 export function serializeLiveSvg(el) {
   if (!el) return "";

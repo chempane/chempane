@@ -84,11 +84,11 @@ export default function PlotSelection({ selection: s, aside = null, tight = fals
   const details = !narrow && !s.block?.schematic && points.every((p) => p.text.length <= SHORT);
   const ids = s.chosen.map((p) => p.id);
   const hint = !points.length ? "Click the curve to mark a value, arrow keys move it"
-    : points.length === 1 ? "Pick the point to mark it" : "Pick a point, or two to compare them";
+    : s.block.between ? "Pick a difference to ask about it" : points.length === 1 ? "Pick the point to mark it" : "Pick a point, or two to compare them";
   return (
     <div className={`select-panel plot-select${points.length ? " has-points" : ""}`}>
       {points.length > 0 && (
-        <SelectChips label="Points in the diagram" limit={narrow ? 2 : 10} color={HIGHLIGHT_COLOR} selected={ids} onPreview={s.preview}
+        <SelectChips label={s.block.between ? "Differences" : "Points in the diagram"} limit={narrow ? 2 : 10} color={HIGHLIGHT_COLOR} selected={ids} onPreview={s.preview}
           items={points.map((p) => ({ id: p.id, label: p.label, detail: details && p.label !== p.text ? p.text : "" }))}
           onToggle={(id) => s.choose(toggled(ids, id))} />
       )}

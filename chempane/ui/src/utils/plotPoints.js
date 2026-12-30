@@ -2,12 +2,14 @@
 // (chempane/plot_points.py beschreibt das Format). Hier steht, was sich ohne Layout prüfen lässt:
 // lesen, treffen, Differenz und Spanne. Fehlt der Block oder ist er kaputt, gibt es keine Punkte.
 
+import { NS, SVG_FONT } from "./svgNames.js";
+
 export const POINTS_ID = "chempane-points";
 export const POINTS_LAYER = "chempane-points-layer";
-const NS = "http://www.w3.org/2000/svg";
 const MAX_POINTS = 200;
 
 const finite = (v) => typeof v === "number" && Number.isFinite(v);
+const pair = (v) => Array.isArray(v) && v.length === 2 && v.every(finite);
 const axisOf = (a) => ({ name: String(a?.name ?? ""), unit: String(a?.unit ?? "") });
 
 /** Liest den Block aus dem SVG-Text; null, wenn er fehlt, neuer ist als diese Fassung oder nicht stimmt. */
@@ -20,22 +22,28 @@ export function parsePoints(svg) {
     const { points } = data;
     if (data.v !== 1 || !Array.isArray(points) || !points.length || points.length > MAX_POINTS) return null;
     const ok = points.every((p) => [p?.id, p?.label, p?.text].every((t) => typeof t === "string" && t)
-      && Array.isArray(p.at) && p.at.length === 2 && p.at.every(finite));
+      && pair(p.at) && (p.also === undefined || pair(p.also)));
     if (!ok || new Set(points.map((p) => p.id)).size !== points.length) return null;
     return { plot: String(data.plot ?? ""), x: axisOf(data.x), y: axisOf(data.y), schematic: data.schematic === true,
+      // Strukturvergleich (comparison_points.py): die Namen beider Strukturen, und das Bild ist größer angelegt
+      between: Array.isArray(data.between) && data.between.length === 2 ? data.between.map(String) : null, scale: data.scale > 0 ? data.scale : 1,
       delta: Array.isArray(data.delta) ? data.delta.filter((d) => d && typeof d.symbol === "string") : [], points };
   } catch {
     return null;
   }
 }
 
+/** Ein Unterschied liegt in beiden Zeichnungen. */
+const spots = (p) => (p.also ? [p.at, p.also] : [p.at]);
+
 /** Der nächste Punkt im Umkreis `reach` (SVG-Einheiten). `bars`: Der ganze Balken unter dem Punkt zählt mit (MS). */
 export function pointAt(block, { x, y }, reach, bars = false) {
   let best = null, least = reach;
   for (const p of block?.points || []) {
-    const dy = bars && y > p.at[1] ? 0 : y - p.at[1];
-    const d = Math.hypot(x - p.at[0], dy);
-    if (d <= least) { least = d; best = p; }
+    for (const [px, py] of spots(p)) {
+      const d = Math.hypot(x - px, bars && y > py ? 0 : y - py);
+      if (d <= least) { least = d; best = p; }
+    }
   }
   return best;
 }
@@ -107,7 +115,7 @@ export function pointsStatus(block, chosen) {
     const [p] = chosen;
     return p.label === p.text ? p.text : `${p.label} · ${p.text}`;
   }
-  if (chosen.length > 2) return [`${chosen.length} points selected`, span(block, chosen)].filter(Boolean).join(" · ");
+  if (chosen.length > 2) return [`${chosen.length} ${block.between ? "differences" : "points"} selected`, span(block, chosen)].filter(Boolean).join(" · ");
   // Ein Vorzeichen braucht eine Richtung: „Reactants → TS1 · ΔE 85 kJ/mol“
   const names = inOrder(block, chosen).map((p) => p.label).join(block.schematic || block.delta.some((d) => d.of === "y") ? " → " : ", ");
   return [names, ...differences(block, chosen), block.schematic && "schematic, no energy values"].filter(Boolean).join(" · ");
@@ -163,8 +171,11 @@ export function drawPoints(svgEl, block, { chosen = [], preview = null, note = "
     if (text) el.textContent = text;
     return layer.appendChild(el);
   };
-  const taken = writtenBoxes(svgEl), curve = curvePoints(svgEl);
-  const [, , width = Infinity, height = Infinity] = (svgEl.getAttribute("viewBox") || "").split(/[\s,]+/).map(Number);
+  // Ringe und Schrift sind für 720 Einheiten Breite bemessen; größere Bilder vergrößern die ganze Ebene
+  const k = block.scale, own = (at) => at.map((v) => v / k);
+  if (k !== 1) layer.setAttribute("transform", `scale(${k})`);
+  const taken = writtenBoxes(svgEl).map((b) => ({ x0: b.x0 / k, x1: b.x1 / k, y0: b.y0 / k, y1: b.y1 / k })), curve = curvePoints(svgEl);
+  const [, , width = Infinity, height = Infinity] = (svgEl.getAttribute("viewBox") || "").split(/[\s,]+/).map((v) => v / k);
   const write = (places, text, extra = {}) => {
     const fits = ([x, y, anchor]) => {
       const b = boxOf(x, y, anchor, text);
@@ -178,24 +189,24 @@ export function drawPoints(svgEl, block, { chosen = [], preview = null, note = "
     const [x, y, anchor] = free.find(clear) || free[0] || places[0];
     taken.push(boxOf(x, y, anchor, text));
     add("text", { x: x.toFixed(2), y: y.toFixed(2), "text-anchor": anchor, "font-size": 11, "font-weight": 600,
-      "font-family": "'DejaVu Sans', Arial, Helvetica, sans-serif", ...extra }, text);
+      "font-family": SVG_FONT, ...extra }, text);
   };
   for (const p of preview && !chosen.includes(preview) ? [...chosen, preview] : chosen) {
-    add("circle", { cx: p.at[0], cy: p.at[1], r: 7, fill: "none", "stroke-width": 2,
+    for (const [cx, cy] of spots(p).map(own)) add("circle", { cx, cy, r: 7, fill: "none", "stroke-width": 2,
       ...(chosen.includes(p) ? { "data-point": p.id } : { "stroke-dasharray": "3 3" }) });
   }
   const only = block.delta.length === 1 && block.delta[0].of;
   const delta = only ? differences(block, chosen)[0] : "";
   // Namen zeigen voneinander weg, ein einzelner zur Mitte: So gehört jeder sichtbar zu seinem Ring
-  const mean = chosen.reduce((sum, p) => sum + p.at[0], 0) / (chosen.length || 1);
+  const mean = chosen.reduce((sum, p) => sum + p.at[0], 0) / k / (chosen.length || 1);
   const around = ([x, y]) => {
     const side = (Math.abs(x - mean) < 1 ? x > width / 2 : x < mean) ? [[-11, "end"], [11, "start"]] : [[11, "start"], [-11, "end"]];
     return [...side.flatMap(([dx, a]) => [[x + dx, y - 9, a], [x + dx, y + 18, a]]),
       [x, y - 22, "middle"], [x, y + 30, "middle"], ...side.map(([dx, a]) => [x + 2 * dx, y - 34, a])];
   };
   chosen.forEach((p, i) => {
-    const own = note && !delta && i === chosen.length - 1;
-    write(around(p.at), own ? (chosen.length === 1 ? note : `${p.label} · ${note}`) : p.label, { "data-point-label": p.id });
+    const noted = note && !delta && i === chosen.length - 1;
+    write(around(own(p.at)), noted ? (chosen.length === 1 ? note : `${p.label} · ${note}`) : p.label, { "data-point-label": p.id });
   });
   if (delta) {
     const [[ax, ay], [bx, by]] = chosen.map((p) => p.at);

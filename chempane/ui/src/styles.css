@@ -9,8 +9,6 @@
   --accent: #23796d;
   --font-mono: 'SF Mono', ui-monospace, 'Cascadia Code', monospace;
   --font: var(--font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif);
-  --radius: 10px;
-  --shadow: 0 1px 3px rgba(0,0,0,0.04), 0 0 0 1px var(--border);
   --copy-success: #16a34a;
   --copy-success-bg: rgba(22,163,74,0.08);
   /* 3D-Kuhle und Kugelfarben (Design-Kritik 07.11.): hell wie bisher, H etwas dunkler, damit es auf heller Kuhle sichtbar bleibt. */
@@ -37,7 +35,6 @@
     --fg: var(--color-text-primary, #e2eae5);
     --fg-muted: var(--color-text-secondary, #aab9af);
     --border: var(--color-border-primary, #404d45);
-    --shadow: none;
     --copy-success: #4ade80;
     --copy-success-bg: rgba(74,222,128,0.1);
     /* 3D-Kuhle dunkel: Lichtfleck bis Rand in Panelnähe, Randschimmer statt Kante; C heller. */
@@ -116,7 +113,6 @@
     --fg: var(--color-text-primary, #e2eae5);
     --fg-muted: var(--color-text-secondary, #aab9af);
     --border: var(--color-border-primary, #404d45);
-    --shadow: none;
     --copy-success: #4ade80;
     --copy-success-bg: rgba(74,222,128,0.1);
     /* 3D-Kuhle dunkel: Lichtfleck bis Rand in Panelnähe, Randschimmer statt Kante; C heller. */
@@ -260,7 +256,7 @@ svg { display: block; max-width: 100%; max-height: 100%; }
 @media (prefers-reduced-motion: reduce) { .seg-spinner { animation-duration: 2.4s; } }
 
 /* Hostschrift: native Einbettung ohne Netzfont, klare Stufen fuer Stoffnamen und Daten. */
-:root { --radius-sm: var(--radius-s); --radius-md: var(--radius-m); --shadow-card: none; } /* Panel-Umbau A: Aliase für B/C (MechanismView, ReactionView, ScopeView, .plot-svg), entfallen mit ihnen. */
+:root { --radius-md: var(--radius-m); } /* Panel-Umbau A: Aliase für B/C (MechanismView, ReactionView, ScopeView, .plot-svg), entfallen mit ihnen. */
 #root { max-width: 1000px; margin-inline: auto; min-width: 0; }
 button, a { -webkit-tap-highlight-color: transparent; }
 button { font: inherit; }
@@ -426,6 +422,5 @@ button:active { filter: brightness(0.92); }
 /* Nur für Bedienungshilfen: bleibt im Baum (kein display:none). */
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
 
-:root { --card-paper: var(--paper); } /* §3: Alias von --paper (C nutzt ihn noch) */
 /* Paket A: die Stereo-Farbe ist eine Datenfarbe (Leuchten der Atome), bleibt deshalb hier und nicht in frame.css. */
 :root { --stereo-color: #d6336c; }

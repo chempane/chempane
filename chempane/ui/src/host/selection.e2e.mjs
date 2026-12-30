@@ -34,8 +34,8 @@ requests.get = requests.post = get
 P, M, S, T = "generate_protein_or_antibody", "generate_molecule", "generate_spectrum", "generate_tlc"
 TI, SP, PK, DR, CA, EN = ("generate_titration_curve", "generate_species_distribution", "generate_pk_curve", "generate_dose_response",
                           "generate_calibration_curve", "generate_energy_profile")
-D3, ME, RX = "generate_3d", "generate_mechanism", "generate_reaction"
-host = remote.create_remote_server((P, M, S, T, TI, SP, PK, DR, CA, EN, D3, ME, RX))
+D3, ME, RX, CM = "generate_3d", "generate_mechanism", "generate_reaction", "compare_molecules"
+host = remote.create_remote_server((P, M, S, T, TI, SP, PK, DR, CA, EN, D3, ME, RX, CM))
 STD = {"concentrations": [1, 2, 5, 10, 20], "signals": [0.052, 0.101, 0.255, 0.498, 1.004], "substance": "Caffeine", "x_label": "Concentration [mg/L]"}
 SIX = [0.9, 1.6, 2.0, 2.7, 6.2, 10.3]
 IR = [{"position": 2985, "intensity": 0.4, "label": "C-H"}, {"position": 1741, "intensity": 0.95, "label": "C=O"}, {"position": 1240, "intensity": 0.9, "label": "C-O"}]
@@ -73,6 +73,12 @@ CASES = {
   "ester": (ME, {"reaction_type": "ester_hydrolysis_base", "substrates": ["CC(=O)OC", "[OH-]"], "current_step": 1}),
   "combustion": (RX, {"reactants": ["CCC", "O=O"], "products": ["O=C=O", "O"], "name": "Combustion of propane"}),
   "combustion5": (RX, {"reactants": ["CCC", "O=O"], "products": ["O=C=O", "O"], "name": "Combustion of propane", "coefficients": [1, 5, 3, 4]}),
+  "aspirin": (CM, {"structures": ["OC(=O)c1ccccc1O", "CC(=O)Oc1ccccc1C(=O)O"], "labels": ["salicylic acid", "aspirin"]}),
+  "steroids": (CM, {"structures": ["C[C@]12CCC(=O)C=C1CC[C@@H]1[C@@H]2CC[C@]2(C)[C@@H](O)CC[C@@H]12", "C[C@]12CC[C@H]3[C@@H](CCc4cc(O)ccc34)[C@@H]1CC[C@@H]2O"], "labels": ["testosterone", "estradiol"]}),
+  "xylene": (CM, {"structures": ["Cc1ccccc1C", "Cc1ccc(C)cc1"], "labels": ["o-xylene", "p-xylene"]}),
+  "codeine": (CM, {"structures": ["CN1CC[C@]23c4c5ccc(O)c4O[C@H]2[C@@H](O)C=C[C@H]3[C@H]1C5", "CN1CC[C@]23c4c5ccc(OC)c4O[C@H]2[C@@H](O)C=C[C@H]3[C@H]1C5"], "labels": ["morphine", "codeine"]}),
+  "alanines": (CM, {"structures": ["C[C@H](N)C(=O)O", "C[C@@H](N)C(=O)O"], "labels": ["L-alanine", "D-alanine"]}),
+  "same": (CM, {"structures": ["CCO", "CCO"], "labels": ["ethanol", "alcohol"]}),
 }
 out = {"html": remote.remote_app_ui(), "results": {}}
 for key, (tool, args) in CASES.items():
@@ -165,8 +171,9 @@ async function pictures(key, name, act) {
 try {
   check(html.length < 720000, `gehostete Panelseite unter 720 kB (${Math.round(html.length / 1000)} kB)`);
 
-  // TEIL=w22 lässt W24 aus, TEIL=w24 läuft allein: für Umgebungen mit kurzer Laufzeit je Aufruf
-  if (process.env.TEIL !== "w24") {
+  // TEIL=w22 lässt W24 aus, TEIL=w24 und TEIL=w25 laufen allein: für Umgebungen mit kurzer Laufzeit je Aufruf
+  const part = (name) => !process.env.TEIL || process.env.TEIL === name;
+  if (part("w22")) {
   // --- Protein ---------------------------------------------------------------------------------------
   {
     const p = await open("lysozyme");
@@ -461,7 +468,7 @@ try {
     await p.page.mouse.move(2, 2);
   });
   }
-  if (process.env.TEIL !== "w22") {
+  if (part("w24")) {
   // --- 3D-Molekül (W24) ------------------------------------------------------------------------------------
   const centre = async (loc) => { const b = await loc.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
   const ball = (p, i) => p.f.locator(`circle[data-atom="${i}"]`);
@@ -598,6 +605,64 @@ try {
     await p.close();
   }
   await pictures("combustion5", "reaktion", async (p) => { await p.f.locator('[data-select="reactants:1"]').click(); await p.page.mouse.move(2, 2); });
+  }
+
+  if (part("w25")) {
+  // Vergleich: jede Markierung im Bild ist eine Fläche (Atom) oder ein Balken (Bindung) in der Farbe des Servers
+  const spotsOf = (p, id) => p.f.evaluate((want) => {
+    const svg = document.querySelector(".plot-svg svg"), m = svg.getScreenCTM();
+    const q = JSON.parse(document.querySelector("#chempane-points").textContent).points.find((x) => x.id === want);
+    const rings = [...document.querySelectorAll(`#chempane-points-layer circle[data-point="${want}"]`)].map((c) => { const b = c.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2, b.width]; });
+    const spots = [q.at, q.also].filter(Boolean).map(([x, y]) => [x * m.a + m.e, y * m.d + m.f]);
+    const middle = svg.getBoundingClientRect(); return { rings, spots, middle: middle.x + middle.width / 2 };
+  }, id);
+  const COMPARED = [
+    ["aspirin", ["diff1"], "salicylic acid", /OH → OCOCH₃/],
+    ["codeine", ["diff1"], "morphine", /OH → OCH₃/],
+    ["xylene", ["diff1", "diff2"], "o-xylene", /o-xylene \(left\) and p-xylene \(right\)/],
+    ["steroids", ["diff1"], "testosterone", /testosterone \(left\) and estradiol \(right\): difference 1 \(marked: 1 atom left, 7 bonds right\)/],
+  ];
+  for (const [key, ids, left, asked] of COMPARED) {
+    const p = await open(key);
+    await p.fit();
+    const cold = await p.height();
+    check(cold <= 700, `${key}: Panel im Chat höchstens 700 px (${cold})`);
+    check(await p.status() === "Pick a difference to ask about it", `${key}: Hinweis nennt, was zu tun ist`);
+    for (const id of ids) {
+      await p.f.locator(`[data-select="${id}"]`).click();
+      const { rings, spots, middle } = await spotsOf(p, id);
+      check(rings.length === spots.length && rings.every(([x, y], i) => Math.hypot(x - spots[i][0], y - spots[i][1]) < 1), `${key} ${id}: je Zeichnung ein Ring am gemeldeten Ort`);
+      check(spots.length < 2 || (spots[0][0] - middle) * (spots[1][0] - middle) < 0, `${key} ${id}: die Ringe liegen in beiden Hälften`);
+    }
+    console.log(`Zeile ${key}: ${await p.status()}`);
+    check(await p.height() === cold, `${key}: die Auswahl verschiebt das Panel nicht (${cold} → ${await p.height()})`);
+    const log = await p.ask();
+    check(both(log, new RegExp(left)) && asked.test(log[1][1]) && !/Δ/.test(log[1][1]), `${key}: Kontext vor Nachricht, Satz nennt beide und keine Differenz`);
+    console.log(`Satz ${key}: ${log[1][1]}`);
+    await p.f.locator("body").press("Escape");
+    check(await p.f.locator("#chempane-points-layer").count() === 0, `${key}: Escape löst`);
+    // Klick ins Bild, links wie rechts
+    const { spots } = await spotsOf(p, ids[0]);
+    const frame = await (await p.f.frameElement()).boundingBox();
+    for (const [x, y] of spots) {
+      await p.page.mouse.click(frame.x + x + 4, frame.y + y - 3);
+      await p.page.waitForTimeout(80);
+      check(await p.f.locator(`[data-select="${ids[0]}"][aria-pressed="true"]`).count() === 1, `${key}: Klick bei ${x < frame.width / 2 ? "links" : "rechts"} wählt ${ids[0]}`);
+      await p.f.locator("body").press("Escape");
+    }
+    await p.f.locator(`[data-select="${ids[0]}"]`).focus();
+    await p.page.keyboard.press("Enter");
+    check(await p.f.locator(`[data-select="${ids[0]}"][aria-pressed="true"]`).count() === 1 && p.errors.length === 0, `${key}: Tastatur wählt, keine Skriptfehler`);
+    await p.close();
+  }
+  for (const key of ["alanines", "same"]) {
+    const p = await open(key);
+    check(await p.f.locator("button.select-chip").count() === 0 && await p.f.locator(".selection-status").count() === 0 && p.errors.length === 0, `${key}: kein benannter Unterschied, keine Knöpfe, kein Fehler`);
+    await p.close();
+  }
+  await pictures("aspirin", "vergleich-aspirin", async (p) => { await p.f.locator('[data-select="diff1"]').click(); await p.fit(); await p.page.mouse.move(2, 2); });
+  await pictures("steroids", "vergleich-steroide", async (p) => { await p.f.locator('[data-select="diff1"]').click(); await p.fit(); await p.page.mouse.move(2, 2); });
+  await pictures("xylene", "vergleich-xylol", async (p) => { for (const id of ["diff1", "diff2"]) await p.f.locator(`[data-select="${id}"]`).click(); await p.fit(); await p.page.mouse.move(2, 2); });
   }
 } finally {
   await browser.close();
