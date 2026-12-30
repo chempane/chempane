@@ -4,7 +4,10 @@ import ExpandButton, { useCanExpand } from "./components/ExpandButton";
 import { fileEntries } from "./components/PanelFooter";
 import { Button, Hint, Icon, Panel, PanelFoot, PanelHead, Stage } from "./components/Panel";
 import ContinueRow from "./components/ContinueRow";
+import { SelectChips, SelectionStatus, useEscape } from "./components/Selection";
+import { HIGHLIGHT_COLOR } from "./protein/viewTools.js";
 import { useModelContextReport } from "./ModelContext";
+import { listSpecies, speciesStatus } from "./utils/reactionSpecies.js";
 import { reactionFollowUps } from "./utils/followUps.js";
 import { reactionContext } from "./utils/modelContext.js";
 import { composeSvg } from "./utils/composeSvg";
@@ -150,11 +153,16 @@ function Coefficient({ value }) {
   );
 }
 
-function MoleculeCard({ molecule }) {
+function MoleculeCard({ molecule, id, picked, preview, onPick }) {
   return (
     <>
     <Coefficient value={molecule.coefficient} />
     <div
+      className="rxn-species"
+      data-species={id}
+      data-picked={picked ? "" : undefined}
+      data-preview={preview ? "" : undefined}
+      onClick={() => onPick(id)}
       style={{
         display: "flex",
         flexDirection: "column",
@@ -186,13 +194,14 @@ function MoleculeCard({ molecule }) {
   );
 }
 
-function MoleculeGroup({ molecules }) {
+function MoleculeGroup({ molecules, side, selection }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
       {molecules.map((mol, i) => (
         <React.Fragment key={i}>
           {i > 0 && <Plus />}
-          <MoleculeCard molecule={mol} />
+          <MoleculeCard molecule={mol} id={`${side}:${i}`} picked={selection.id === `${side}:${i}`}
+            preview={selection.hovered === `${side}:${i}`} onPick={selection.pick} />
         </React.Fragment>
       ))}
     </div>
@@ -380,7 +389,15 @@ export default function ReactionView({ data: initial }) {
   const [applying, setApplying] = useState(false);
   const [failed, setFailed] = useState(false);
   const data = applied || initial;
-  const { flush } = useModelContextReport(reactionContext(data), data.name || "reaction");
+  // Auswahl (W24): ein Platz in der Gleichung; er gilt für dieses Ergebnis, vor und nach „Apply coefficients“
+  const [state, setState] = useState(null);
+  const [hovered, setHovered] = useState(null);
+  const species = listSpecies(data);
+  const chosen = (state?.of === initial && species.find((s) => s.id === state.id)) || null;
+  const pick = (id) => setState(chosen?.id === id ? null : { of: initial, id });
+  useEscape(Boolean(chosen), () => setState(null));
+  const selection = { id: chosen?.id, hovered, pick };
+  const { flush } = useModelContextReport(reactionContext(data, chosen), data.name || "reaction");
   const canExpand = useCanExpand();
   const handleUndo = useCallback(() => {
     setApplied(null);
@@ -420,16 +437,23 @@ export default function ReactionView({ data: initial }) {
       <ScaledRow canStack={[...reactants, ...products].some(isLarge)}>
         {(stacked) => (
           <>
-            {reactants.length > 0 && <MoleculeGroup molecules={reactants} />}
+            {reactants.length > 0 && <MoleculeGroup molecules={reactants} side="reactants" selection={selection} />}
             <ReactionArrow kind={data.arrow} above={conditions} below={conditionsBelow} vertical={stacked} />
-            {products.length > 0 && <MoleculeGroup molecules={products} />}
+            {products.length > 0 && <MoleculeGroup molecules={products} side="products" selection={selection} />}
           </>
         )}
       </ScaledRow>
+      {species.length > 0 && (
+        <div className="select-panel plot-select">
+          <SelectChips label="Compounds in the reaction" color={HIGHLIGHT_COLOR} selected={chosen ? [chosen.id] : []} onToggle={pick} onPreview={setHovered}
+            items={species.map((s) => ({ id: s.id, label: s.name }))} />
+          <SelectionStatus text={speciesStatus(chosen)} hint="Pick a compound to ask about its role" color={HIGHLIGHT_COLOR} onClear={() => setState(null)} />
+        </div>
+      )}
       <BalanceRow balance={data.balance} onApply={data.request && canUseTool(data, "generate_reaction") ? handleApply : null}
         onUndo={applied ? handleUndo : null} applying={applying} failed={failed} />
       {/* Fuß (E3): Dateien und Export folgen der gezeigten Gleichung (nach Apply die neue). */}
-      <ContinueRow actions={reactionFollowUps(data)} flush={flush} />
+      <ContinueRow actions={reactionFollowUps(data, chosen)} flush={flush} />
       <PanelFoot files={fileEntries(data.files)}>
         {(reactants.length > 0 || products.length > 0) &&
           <ExportPngButton size="sm" getSvg={() => reactionSvg(data)} filename={name || "reaction"}

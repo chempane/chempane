@@ -16,6 +16,7 @@ import { differences, inOrder, pointText } from "./plotPoints.js";
 import { spanText } from "../protein/residues.js";
 import { between, joined, namedParts } from "../protein/selection.js";
 import { atomText, COMPUTED } from "./measure3d.js";
+import { equationText } from "./reactionSpecies.js";
 
 // Längere Namen passen nicht in einen Knopf (320 px), der Satz trägt sie trotzdem.
 const MAX_LABEL_NAME = 24;
@@ -203,7 +204,26 @@ export function mechanismFromReactionName(name) {
   return null;
 }
 
-export function reactionFollowUps(data) {
+const ROLE_QUESTION = {
+  reactant: "What happens to it in this reaction", product: "How is it formed in this reaction",
+  target: "Why is it cut like this", precursor: "What does it contribute to the target",
+};
+
+/** Ein gewählter Stoff (reactionSpecies.listSpecies): Rolle und Koeffizient wie gezeichnet. */
+function speciesFollowUps(data, s) {
+  const cond = [data.conditions, data.conditions_below].filter(Boolean).join("; ");
+  const open = data.balance && !data.balance.balanced ? " The equation is not balanced as drawn." : "";
+  return [
+    { id: "species", label: "Explain its role",
+      text: `In the reaction ${data.name ? `"${data.name}" ` : ""}(${equationText(data)}${cond ? `; ${cond}` : ""}), ${s.name} is ${s.role === "target" ? "the" : "a"} ${s.role} with the coefficient ${s.coefficient}.${open} `
+        + `${ROLE_QUESTION[s.role]}, and what does its coefficient say?` },
+    ...(canUseTool(data, "generate_molecule") ? [{ id: "draw", label: "Draw this compound",
+      text: `Draw ${s.name}${s.input && s.input !== s.name ? ` (${s.input})` : ""}.` }] : []),
+  ];
+}
+
+export function reactionFollowUps(data, species = null) {
+  if (species) return [...speciesFollowUps(data, species), ...reactionFollowUps(data)];
   const { left, right } = sides(data);
   const equation = `${left.join(" + ")} → ${right.join(" + ")}`;
   const actions = [];
