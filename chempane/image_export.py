@@ -27,6 +27,7 @@ from rdkit import Chem, RDConfig
 from rdkit.Chem.Draw import rdMolDraw2D
 from rdkit.Geometry import Point2D, Point3D
 
+from chempane import comparison_points, plot_points
 from chempane.generator import coordination_drawing
 from chempane.render_style import apply_style, get_style
 from chempane.svg_renderer import BOND_LINE_WIDTH
@@ -1028,15 +1029,22 @@ def _comparison_highlights(mols, *, mcs_timeout=None, matches=None):
 
 
 def _comparison_plan(mols, mcs_timeout=None, notes=None):
+    return _comparison_parts(mols, mcs_timeout, notes)[:2]
+
+
+def _comparison_parts(mols, mcs_timeout=None, notes=None):
+    """(Strukturen, Markierungen, Zuordnung); ohne vollständige Suche ist die Zuordnung None."""
     matches = _comparison_matches(mols, mcs_timeout)
+    complete = matches
     if isinstance(matches, _Incomplete):
+        complete = None
         if notes is not None:
             notes.append("Search incomplete (time limit). Check differences manually.")
         if not any(matches):
-            return mols, ([[] for _ in mols], [[] for _ in mols])
+            return mols, ([[] for _ in mols], [[] for _ in mols]), None
     if len(mols) == 2:
         mols = [_independent_layout(m) for m in mols]
-    return _aligned_pair(mols, matches), _comparison_highlights(mols, matches=matches)
+    return _aligned_pair(mols, matches), _comparison_highlights(mols, matches=matches), complete
 
 
 def _draw_comparison(drawer, mols, labels, highlights=None) -> None:
@@ -1076,14 +1084,33 @@ def render_comparison_svg(
     panel: tuple[int, int] = CMP_PANEL,
     *, mcs_timeout: int | None = None, notes: list[str] | None = None,
 ) -> str:
-    mols, highlights = _comparison_plan(mols, mcs_timeout, notes)
+    mols, highlights, matches = _comparison_parts(mols, mcs_timeout, notes)
     drawer = rdMolDraw2D.MolDraw2DSVG(panel[0] * len(mols), panel[1], *panel)
     _draw_comparison(drawer, mols, _rdkit_labels(labels), highlights)
     svg = drawer.GetDrawingText()
-    if all(label.isascii() for label in labels or []):
+    if not all(label.isascii() for label in labels or []):
+        svg = _overlay_svg_legends(svg, labels, _comparison_legend_slots(mols, panel, highlights))
+    return _name_differences(svg, drawer, mols, labels, highlights, matches, panel)
+
+
+def _name_differences(svg, drawer, mols, labels, highlights, matches, panel) -> str:
+    """Hängt die Unterschiede als benannte Punkte ans SVG (comparison_points); die Zeichnung bleibt, wie sie ist."""
+    if len(mols) != 2 or matches is None or not any(map(any, highlights)):
         return svg
-    slots = _comparison_legend_slots(mols, panel, highlights)
-    return _overlay_svg_legends(svg, labels, slots)
+    # Der Zeichner kennt nur die Orte der letzten Struktur. Die erste kommt aus einer Probe mit vertauschten
+    # Plätzen: gleicher Maßstab, um eine Panelbreite verschoben.
+    probe = rdMolDraw2D.MolDraw2DSVG(panel[0] * 2, panel[1], *panel)
+    _draw_comparison(probe, mols[::-1], _rdkit_labels(labels)[::-1] if labels else None, [h[::-1] for h in highlights])
+
+    def places(source, mol, shift):
+        points = [source.GetDrawCoords(i) for i in range(mol.GetNumAtoms())]
+        return [(p.x - shift, p.y) for p in points]
+
+    points = comparison_points.differences(
+        mols, matches, highlights, [places(probe, mols[0], panel[0]), places(drawer, mols[1], 0)])
+    return plot_points.insert(svg, {
+        "v": plot_points.VERSION, "plot": "comparison", **({"between": list(labels)} if labels else {}), "scale": 2, "points": points,
+    }) if points else svg
 
 
 def _comparison_legend_slots(mols, panel, highlights=None):

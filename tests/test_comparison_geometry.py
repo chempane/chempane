@@ -123,13 +123,14 @@ def test_comparison_drawing(monkeypatch, left, right, reverse):
     draw = rdMolDraw2D.MolDraw2DSVG.DrawMolecules
 
     def capture(self, prepared, **kwargs):
-        drawn.extend(prepared)
+        drawn.append(prepared)
         return draw(self, prepared, **kwargs)
 
     monkeypatch.setattr(rdMolDraw2D.MolDraw2DSVG, "DrawMolecules", capture)
     render_comparison_svg(originals, mcs_timeout=1)
-    assert len(drawn) == 2
-    for original, prepared in zip(originals, drawn):
+    pictures = drawn[0]  # was danach kommt, misst nur Orte für die benannten Unterschiede (W25)
+    assert len(pictures) == 2
+    for original, prepared in zip(originals, pictures):
         assert _read_drawing(prepared) == Chem.MolToSmiles(original)
         low, high, gap = _bounds(Chem.RemoveHs(prepared))
         assert low >= 0.75

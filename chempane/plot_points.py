@@ -106,14 +106,19 @@ def block(fig) -> dict | None:
 def embed(svg: str, fig) -> str:
     """Hängt den Block hinter das `<svg>`-Tag und einen vorhandenen Readout; ohne Punkte unverändert."""
     data = block(fig)
+    return svg if data is None else insert(svg, data)
+
+
+def insert(svg: str, data: dict) -> str:
+    """Der Block im SVG. RDKit deklariert iso-8859-1, dort stehen Sonderzeichen als JSON-Escape."""
     start = svg.find("<svg")
     end = svg.find(">", start)
-    if data is None or start < 0 or end < 0:
+    if start < 0 or end < 0:
         return svg
     end += 1
     if svg.startswith("<desc", end):
         end = svg.index("</desc>", end) + len("</desc>")
-    text = escape(json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")))
+    text = escape(json.dumps(data, ensure_ascii="iso-8859-1" in svg[:start], allow_nan=False, separators=(",", ":")))
     return f'{svg[:end]}<desc id="{DESC_ID}">{text}</desc>{svg[end:]}'
 
 
