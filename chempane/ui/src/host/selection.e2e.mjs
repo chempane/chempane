@@ -511,7 +511,8 @@ try {
     check((await pressed(p)).join() === "O1,H2", "3D: Tastatur mit Tab, Enter und Leertaste");
     await p.close();
   }
-  await pictures("cyclohexane3d", "3d-torsion", async (p) => { for (const i of [0, 1, 2, 3]) await p.f.locator(`[data-select="${i}"]`).click(); await p.page.mouse.move(2, 2); });
+  // Schmal stehen drei Atome da, die übrigen hinter „Show all“; Gewähltes bleibt nach „Show fewer“ stehen
+  await pictures("cyclohexane3d", "3d-torsion", async (p) => { await p.f.locator(".select-more").click(); for (const i of [0, 1, 2, 3]) await p.f.locator(`[data-select="${i}"]`).click(); await p.f.locator(".select-more").click(); await p.page.mouse.move(2, 2); });
   await pictures("water3d", "3d-winkel", async (p) => { for (const i of [1, 0, 2]) await p.f.locator(`[data-select="${i}"]`).click(); await p.page.mouse.move(2, 2); });
 
   // --- Mechanismus (W24) -----------------------------------------------------------------------------------
