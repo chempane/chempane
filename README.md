@@ -26,7 +26,7 @@ curves.
 <p align="center"><sub>Prompt: <i>"Draw thalidomide"</i>. Left: skeletal formula, all hydrogens, the (S) isomer, the data sheet. Right: the same molecule in 3D, turned by dragging.</sub></p>
 <p align="center"><sub>If chempane saves you time, a ⭐ on GitHub helps other students and chemists find it.</sub></p>
 
-- **Interactive, not a picture.** 14 of the 19 tools open a panel in the chat: switch views, pin a functional group, step through a mechanism, rotate a protein.
+- **Interactive, not a picture.** 14 of the 19 tools open a panel in the chat: switch views, pin a functional group, step through a mechanism, rotate a protein. Pick two equivalence points, bands, TLC spots or energy levels to see the difference between them, then ask Claude about them.
 - **Drawn on your machine.** Installed locally, RDKit draws every molecule on your computer. When drawing from SMILES, only the InChIKey, a hash, is looked up by default (see [name handling](#what-leaves-your-machine)). The hosted plugin and connector draw on the chempane server instead and send no standalone SMILES to a chemistry database.
 - **Made for studying.** A Study tab that covers name and groups, follow-up buttons that ask Claude about what you see, and Anki cards with the structure on the front.
 - **Checked before it ships.** About 12,700 tests, 67 inputs pinned to their InChIKey, browser host checks, and a scripted Claude Desktop probe of the hosted connector.
