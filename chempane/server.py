@@ -3987,20 +3987,24 @@ def calculate_pharmacokinetics(
     elif topic == "oral" and tau_h is None:
         dose = need("dose_mg", dose_mg)
         ka = need("ka_per_h", ka_per_h)
-        tm = val("tmax", pk.tmax(ka, ke), "h", "ln(ka/ke) / (ka − ke)", f"ln({g(ka)}/{g(ke)}) / ({g(ka)} − {g(ke)})")
+        same = pk.gleich_schnell(ka, ke)
+        tm = (val("tmax", pk.tmax(ka, ke), "h", "1/ke", f"1 / {g(ke)}") if same
+              else val("tmax", pk.tmax(ka, ke), "h", "ln(ka/ke) / (ka − ke)", f"ln({g(ka)}/{g(ke)}) / ({g(ka)} − {g(ke)})"))
         cm = val("Cmax", pk.cmax(dose, f, vd, ke, ka), "mg/L", "C(tmax)")
         w.head("{c.symbol} = {c.shown} at {t.symbol} = {t.shown}", c=cm, t=tm)
         parameters()
         working()
         w.add(full, s=tm)
-        w.add(rule, s=Step("C(t)", "F·D·ka / (Vd·(ka − ke)) · (e^(−ke·t) − e^(−ka·t))"))
+        w.add(rule, s=Step("C(t)", "F·D·ka·t·e^(−ke·t) / Vd" if same else "F·D·ka / (Vd·(ka − ke)) · (e^(−ke·t) − e^(−ka·t))"))
         w.add("- {s.symbol} = {s.formula} = {s.shown}", s=cm)
         w.add(full, s=val("AUC", pk.auc_inf(dose, f, cl), "mg·h/L", "F·D / CL", f"{g(f)}·{g(dose)} / {g(cl)}"))
         if time_h is not None:
             w.add(short, s=val(f"C({g(time_h)} h)", pk.c_oral(dose, f, vd, ke, ka, time_h), "mg/L"))
-        if ka <= ke * 1.0000001:
+        if same:
+            notes.append(Caution("ka = ke is a limiting case with its own formulas for tmax and C(t)."))
+        elif ka < ke:
             notes.append(Caution(
-                "ka ≤ ke is the flip-flop case: the slow step is absorption, so the terminal slope shows ka, not ke."))
+                "ka < ke is the flip-flop case: the slow step is absorption, so the terminal slope shows ka, not ke."))
     elif topic in ("oral", "steady_state"):
         dose = need("dose_mg", dose_mg)
         tau = need("tau_h", tau_h)
@@ -4017,7 +4021,7 @@ def calculate_pharmacokinetics(
         if topic == "oral" or ka_per_h is not None:
             ka = need("ka_per_h", ka_per_h)
             tm, peak, trough = pk.oral_steady_state(dose, f, vd, ke, ka, tau)
-            same = ka == ke
+            same = pk.gleich_schnell(ka, ke)
             working("Single dose")
             w.add("- {f.symbol} = {f.shown} · {d.symbol} = {d.shown} · {k.symbol} = {k.shown}",
                   f=val("F", f, ""), d=val("D", dose, "mg"), k=val("ka", ka, "/h"))

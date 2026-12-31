@@ -19,6 +19,7 @@ Fachliche Festlegungen:
 from __future__ import annotations
 
 import io
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
@@ -231,7 +232,7 @@ def _plate_title(title: str) -> str:
     """
     if not title:
         return "TLC plate"
-    return title if title.lower().startswith("tlc:") else f"TLC: {title}"
+    return title if re.match(r"tlc\b", title, re.IGNORECASE) else f"TLC: {title}"
 
 
 def _caption(solvent: str, detection: str) -> str:

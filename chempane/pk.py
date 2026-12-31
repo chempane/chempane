@@ -82,6 +82,11 @@ def c_iv(dose: float, vd: float, ke: float, t: float) -> float:
     return dose / vd * math.exp(-ke * t)
 
 
+def gleich_schnell(ka: float, ke: float) -> bool:
+    """Gilt der Grenzfall ka = ke? Die allgemeinen Formeln wären dort 0/0."""
+    return abs(ka - ke) < 1e-9 * max(ka, ke)
+
+
 def c_oral(dose: float, f: float, vd: float, ke: float, ka: float, t: float) -> float:
     """Orale Gabe, Resorption und Elimination erster Ordnung.
 
@@ -91,7 +96,7 @@ def c_oral(dose: float, f: float, vd: float, ke: float, ka: float, t: float) -> 
     _positiv(dose=dose, f=f, vd=vd, ke=ke, ka=ka)
     if t < 0:
         raise ValueError("The time t must not be negative.")
-    if abs(ka - ke) < 1e-9 * max(ka, ke):
+    if gleich_schnell(ka, ke):
         return f * dose * ka * t * math.exp(-ke * t) / vd
     return f * dose * ka / (vd * (ka - ke)) * (math.exp(-ke * t) - math.exp(-ka * t))
 
@@ -99,7 +104,7 @@ def c_oral(dose: float, f: float, vd: float, ke: float, ka: float, t: float) -> 
 def tmax(ka: float, ke: float) -> float:
     """Zeit des Konzentrationsmaximums nach oraler Gabe: ln(ka/ke)/(ka−ke)."""
     _positiv(ka=ka, ke=ke)
-    if abs(ka - ke) < 1e-9 * max(ka, ke):
+    if gleich_schnell(ka, ke):
         return 1 / ke
     return math.log(ka / ke) / (ka - ke)
 

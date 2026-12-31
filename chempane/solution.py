@@ -314,14 +314,19 @@ def dilution(
 
     solvent_ml = v2_ml - v1_ml
     factor = c1 / c2
+    symbol, solved, unit = {
+        "c1": ("c₁", c1, "mol/L"), "v1_ml": ("V₁", v1_ml, "mL"),
+        "c2": ("c₂", c2, "mol/L"), "v2_ml": ("V₂", v2_ml, "mL"),
+    }[unknown]
 
     steps = [
         _step(
             "Dilution law",
             "c₁ · V₁ = c₂ · V₂",
             f"{c1:.4g} mol/L · {v1_ml:.4g} mL = {c2:.4g} mol/L · {v2_ml:.4g} mL",
-            f"solved for {unknown.replace('_ml', '')}",
+            f"{symbol} = {solved:.4g} {unit}",
             "The amount of substance does not change on dilution.",
+            solved, unit,
         ),
         _step(
             "Solvent to add",

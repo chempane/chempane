@@ -10,6 +10,12 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 - Calculations and spectrum predictions open in a panel, locally and on the hosted connector: `calculate_ph`, `calculate_solution`, `calculate_content`, `calculate_lab`, `calculate_pharmacokinetics` and `predict_spectrum`. The panel shows the result, warnings above the working, and one button per step with formula, substituted numbers and value; expected IR bands are rows to pick. "Continue in chat" asks about the picked step and quotes its numbers. The text Claude reads is unchanged. The structured output of these six tools changed from a single `result` string to steps, tables and notes, with the same text in `text`.
 
+### Fixed
+
+- `calculate_solution` with `dilution` names the value it solved for ("V₁ = 10 mL") instead of "solved for v1".
+- `calculate_pharmacokinetics` with `oral` and ka = ke shows the formulas of this limiting case (tmax = 1/ke) instead of 0/0, and no longer calls it flip-flop.
+- TLC plates whose title already starts with "TLC" no longer repeat it ("TLC: TLC of …").
+
 ## [0.16.0] — 2026-12-31
 
 ### Added
