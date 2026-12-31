@@ -38,6 +38,19 @@ test("Jeder Schritt mit Formel, Zahlen und Ergebnis steht im Panel", () => {
   assert.equal(v.$("h2, .panel-title").textContent, d.name);
 });
 
+test("Ein reiner Formelschritt zeigt und meldet kein undefined", async () => {
+  for (const key of ["mixture", "ttest"]) {
+    const d = data(key), v = mount(d), s = d.steps.find((x) => !x.display);
+    await click(v.step(s.formula));
+    assert.doesNotMatch(textOf(v.container), /undefined|: Clear/);
+    assert.ok(textOf(v.$(".calc-step[aria-pressed=true]")).includes(s.title || s.symbol));
+    v.$$("button").filter((b) => /Explain this step/.test(textOf(b))).forEach((b) => b.click());
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    assert.ok(v.log.length > 0);
+    for (const [, text] of v.log) assert.doesNotMatch(text, /undefined/);
+  }
+});
+
 test("Warnungen stehen vor dem Rechenweg und vollständig", () => {
   const d = data("buffer"), v = mount(d);
   const warn = v.$(".calc-warnings");

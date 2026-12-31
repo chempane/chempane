@@ -7,7 +7,7 @@ import { useModelContextReport } from "./ModelContext";
 import { HIGHLIGHT_COLOR } from "./protein/viewTools.js";
 import { calculationFollowUps } from "./utils/followUps.js";
 import { genericContext } from "./utils/modelContext.js";
-import { bands, equation, label, quote } from "./utils/calculation.js";
+import { bands, equation, formula, label, quote, summary } from "./utils/calculation.js";
 
 // Rechenwerkzeuge und Spektrenvorhersage (W26): Ergebnis, Warnungen, Rechenweg. Jeder Schritt ist ein Knopf; die
 // Frage nennt Formel und eingesetzte Zahlen. Alle Zahlen kommen fertig vom Server, das Panel rechnet nichts.
@@ -28,7 +28,7 @@ function Group({ title, steps, chosen, onPick }) {
           <strong className="calc-value">{s.title ? equation(s) : s.display}</strong>
           {/* Zwanzig Messungen haben eine Formel: Sie steht einmal */}
           <span className="calc-math">
-            {s.formula && s.formula !== shown[i - 1]?.formula && <span>{s.formula}</span>}
+            {s.formula && s.formula !== shown[i - 1]?.formula && <span>{formula(s)}</span>}
             {s.substituted && <span className="is-put">{s.substituted}</span>}
           </span>
           {s.note && <span className={`calc-note${s.warn ? " is-warn" : ""}`}>{s.note}</span>}
@@ -78,7 +78,7 @@ export default function CalculationView({ data }) {
 
   const results = (data.results || []).map((r) => steps.find((s) => s.id === r)).filter(Boolean);
   // Der Ergebnissatz steht nur da, wenn er mehr sagt als die Werte darüber
-  const more = /\d/.test(results.reduce((rest, s) => rest.replace(s.display, ""), data.headline || ""));
+  const more = /\d/.test(results.reduce((rest, s) => rest.replace(s.display || "", ""), data.headline || ""));
   const groups = [];
   // Ein Ergebnis ohne Rechenweg steht schon oben und ist dort wählbar
   const bare = (s) => results.includes(s) && !s.formula && !s.substituted && !s.note;
@@ -94,7 +94,7 @@ export default function CalculationView({ data }) {
           {results.map((s) => (
             <button key={s.id} type="button" className="calc-result" data-select={bare(s) ? s.id : undefined} aria-pressed={s.id === id} onClick={() => pick(s.id)}>
               <span className={`calc-label${s.warn ? " is-warn" : ""}`}>{s.title || s.symbol}</span>
-              <strong className={s.value === undefined && s.display.length > 16 ? "is-text" : undefined}>{s.title ? equation(s) : s.display}</strong>
+              <strong className={s.value === undefined && s.display?.length > 16 ? "is-text" : undefined}>{s.title ? equation(s) : s.display}</strong>
             </button>
           ))}
         </div>
@@ -104,7 +104,7 @@ export default function CalculationView({ data }) {
       {tables.map((t, i) => <CalcTable key={i} table={t} chosen={id} onPick={pick} />)}
       {groups.map((g, i) => <Group key={i} {...g} chosen={id} onPick={pick} />)}
       {(steps.length > 0 || rows.length > 0) && (
-        <SelectionStatus text={chosen ? chosen.short || `${label(chosen)}: ${equation(chosen)}` : ""} color={HIGHLIGHT_COLOR}
+        <SelectionStatus text={chosen ? chosen.short || summary(chosen) : ""} color={HIGHLIGHT_COLOR}
           hint={rows.length ? "Pick a band to ask about it" : "Pick a result or step to ask about it"} onClear={() => setState(null)} />
       )}
       {notes.some((n) => !n.warn) && <div className="calc-notes">{notes.filter((n) => !n.warn).map((n, i) => <p key={i}>{n.text}</p>)}</div>}

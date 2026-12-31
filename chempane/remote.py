@@ -2099,7 +2099,7 @@ def _panel_result(fn, tools: tuple[str, ...], cls=None, max_chars: int | None = 
     def wrapper(*args, **kwargs):
         payload = fn(*args, **kwargs)
         if isinstance(payload, CalculationPayload):
-            return calculation_result(payload)  # größter Fall rund die Hälfte der Grenze (tests/test_remote_tools.py)
+            return calculation_result(payload, defer=False)  # größter Fall rund die Hälfte der Grenze (tests/test_remote_tools.py)
         if cls is not None:
             payload = cls(**payload.model_dump())
         payload.remoteTools = list(tools)

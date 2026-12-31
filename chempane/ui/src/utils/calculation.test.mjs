@@ -17,6 +17,16 @@ test("Beschriftung und Gleichung: das Zeichen steht genau einmal", () => {
   assert.equal(label({}), "Result");
 });
 
+test("Ein Schritt ohne Ergebnis nennt nur seine Formel, nie undefined", () => {
+  const bare = ["mixture", "ttest"].flatMap((k) => R[k].structuredContent.steps.filter((s) => !s.display).map((s) => [R[k].structuredContent, s]));
+  assert.equal(bare.length, 2);
+  for (const [data, s] of bare) {
+    assert.equal(equation(s), "");
+    assert.ok(quote(s).endsWith(")"), quote(s));
+    for (const a of calculationFollowUps(data, s)) assert.doesNotMatch(a.text, /undefined|: \./);
+  }
+});
+
 test("Der Satz zum Schritt nennt Formel, eingesetzte Zahlen und Ergebnis", () => {
   const step = buffer.steps.find((s) => s.title === "Henderson-Hasselbalch");
   const [ask, change] = calculationFollowUps(buffer, step);

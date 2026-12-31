@@ -17,7 +17,6 @@
   ],
   "structuredContent": {
    "type": "calculation",
-   "text": "# Buffer pH\n\n**pH = 6.46**\n\n- Exact (charge balance): **pH = 6.46**\n- Henderson-Hasselbalch: pH = 6.46\n  - Formula: `pH = pKa + log([A⁻] / [HA])`\n  - Substituted: `pH = 4.76 + log(0.05 / 0.001)`\n- Ratio base : acid = 50 : 1\n- Buffer capacity β = 0.0023 mol/(L·pH)\n- Total concentration = 0.051 mol/L\n\n## Worth knowing\n- The ratio base : acid is 50 : 1, which puts the pH 1.70 units away from the pKa. Beyond one unit (ratio 10 : 1) the buffer range is left and the capacity drops sharply — pick a pair whose pKa is closer to the target pH.",
    "name": "Buffer pH",
    "headline": "pH = 6.46",
    "results": [
@@ -67,7 +66,8 @@
      "text": "The ratio base : acid is 50 : 1, which puts the pH 1.70 units away from the pKa. Beyond one unit (ratio 10 : 1) the buffer range is left and the capacity drops sharply — pick a pair whose pKa is closer to the target pH.",
      "warn": true
     }
-   ]
+   ],
+   "text": "# Buffer pH\n\n**pH = 6.46**\n\n- Exact (charge balance): **pH = 6.46**\n- Henderson-Hasselbalch: pH = 6.46\n  - Formula: `pH = pKa + log([A⁻] / [HA])`\n  - Substituted: `pH = 4.76 + log(0.05 / 0.001)`\n- Ratio base : acid = 50 : 1\n- Buffer capacity β = 0.0023 mol/(L·pH)\n- Total concentration = 0.051 mol/L\n\n## Worth knowing\n- The ratio base : acid is 50 : 1, which puts the pH 1.70 units away from the pKa. Beyond one unit (ratio 10 : 1) the buffer range is left and the capacity drops sharply — pick a pair whose pKa is closer to the target pH."
   },
   "isError": false,
   "resultType": "complete"
@@ -90,7 +90,6 @@
   ],
   "structuredContent": {
    "type": "calculation",
-   "text": "# Titration\n\n## Individual measurements\n\n**Measurement 1**\n- Formula: `w = (F · T · (V − V_blank)) / m · 100%`\n- Substituted: `w = (18.02 · 1.0000 · (13.8 − 0.0)) / 250.0 · 100%`\n- Result: **99.47 %**\n- F = 18.02 mg/mL is the equivalence factor from the Ph. Eur.: the mg of substance that 1 mL of volumetric solution corresponds to. T = 1.0000 is the titer, the correction factor of that solution. V_blank = 0.0 mL is subtracted from every reading.\n\n**Measurement 2**\n- Formula: `w = (F · T · (V − V_blank)) / m · 100%`\n- Substituted: `w = (18.02 · 1.0000 · (13.81 − 0.0)) / 250.0 · 100%`\n- Result: **99.54 %**\n\n**Measurement 3**\n- Formula: `w = (F · T · (V − V_blank)) / m · 100%`\n- Substituted: `w = (18.02 · 1.0000 · (13.79 − 0.0)) / 250.0 · 100%`\n- Result: **99.40 %**\n\n**Measurement 4**\n- Formula: `w = (F · T · (V − V_blank)) / m · 100%`\n- Substituted: `w = (18.02 · 1.0000 · (13.8 − 0.0)) / 250.0 · 100%`\n- Result: **99.47 %**\n\n**Measurement 5**\n- Formula: `w = (F · T · (V − V_blank)) / m · 100%`\n- Substituted: `w = (18.02 · 1.0000 · (13.82 − 0.0)) / 250.0 · 100%`\n- Result: **99.61 %**\n\n**Measurement 6**\n- Formula: `w = (F · T · (V − V_blank)) / m · 100%`\n- Substituted: `w = (18.02 · 1.0000 · (13.78 − 0.0)) / 250.0 · 100%`\n- Result: **99.33 %**\n\n**Measurement 7**\n- Formula: `w = (F · T · (V − V_blank)) / m · 100%`\n- Substituted: `w = (18.02 · 1.0000 · (13.8 − 0.0)) / 250.0 · 100%`\n- Result: **99.47 %**\n\n**Measurement 8**\n- Formula: `w = (F · T · (V − V_blank)) / m · 100%`\n- Substituted: `w = (18.02 · 1.0000 · (15.2 − 0.0)) / 250.0 · 100%`\n- Result: **109.56 %**\n\n## Outlier check (Grubbs)\n- Formula: `G = |x − x̄| / s`\n- Substituted: `G = |109.6 − 100.7| / 3.569`\n- Result: **G = 2.47415**, G_crit = 2.12665 (n = 8)\n- G = 2.47415 > G_crit = 2.12665 (n = 8, α = 0.05): 109.6 is flagged for review as a possible outlier. No value was removed. Document the reason for any exclusion.\n\n## Mean and spread\n- Mean: **100.73 %**\n- Standard deviation s: 3.569 %\n- RSD: 3.54 %\n- Recovery against the declared 100 %: 100.73 %\n\n## t-test against 100 %\n- Formula: `t = |x̄ − µ| / (s / √n)`\n- Result: **t = 0.580**, t_crit = 2.365 (df = 7, α = 0.05)\n- Verdict: no significant difference from the declared content.\n\n> The mean, spread and t-test above still include the flagged value. Decide whether to exclude it, then run this again with the remaining measurements — and document both runs.",
    "name": "Titration",
    "results": [
     "s11",
@@ -257,7 +256,8 @@
      "text": "The mean, spread and t-test above still include the flagged value. Decide whether to exclude it, then run this again with the remaining measurements — and document both runs.",
      "warn": true
     }
-   ]
+   ],
+   "text": "# Titration\n\n## Individual measurements\n\n**Measurement 1**\n- Formula: `w = (F · T · (V − V_blank)) / m · 100%`\n- Substituted: `w = (18.02 · 1.0000 · (13.8 − 0.0)) / 250.0 · 100%`\n- Result: **99.47 %**\n- F = 18.02 mg/mL is the equivalence factor from the Ph. Eur.: the mg of substance that 1 mL of volumetric solution corresponds to. T = 1.0000 is the titer, the correction factor of that solution. V_blank = 0.0 mL is subtracted from every reading.\n\n**Measurement 2**\n- Formula: `w = (F · T · (V − V_blank)) / m · 100%`\n- Substituted: `w = (18.02 · 1.0000 · (13.81 − 0.0)) / 250.0 · 100%`\n- Result: **99.54 %**\n\n**Measurement 3**\n- Formula: `w = (F · T · (V − V_blank)) / m · 100%`\n- Substituted: `w = (18.02 · 1.0000 · (13.79 − 0.0)) / 250.0 · 100%`\n- Result: **99.40 %**\n\n**Measurement 4**\n- Formula: `w = (F · T · (V − V_blank)) / m · 100%`\n- Substituted: `w = (18.02 · 1.0000 · (13.8 − 0.0)) / 250.0 · 100%`\n- Result: **99.47 %**\n\n**Measurement 5**\n- Formula: `w = (F · T · (V − V_blank)) / m · 100%`\n- Substituted: `w = (18.02 · 1.0000 · (13.82 − 0.0)) / 250.0 · 100%`\n- Result: **99.61 %**\n\n**Measurement 6**\n- Formula: `w = (F · T · (V − V_blank)) / m · 100%`\n- Substituted: `w = (18.02 · 1.0000 · (13.78 − 0.0)) / 250.0 · 100%`\n- Result: **99.33 %**\n\n**Measurement 7**\n- Formula: `w = (F · T · (V − V_blank)) / m · 100%`\n- Substituted: `w = (18.02 · 1.0000 · (13.8 − 0.0)) / 250.0 · 100%`\n- Result: **99.47 %**\n\n**Measurement 8**\n- Formula: `w = (F · T · (V − V_blank)) / m · 100%`\n- Substituted: `w = (18.02 · 1.0000 · (15.2 − 0.0)) / 250.0 · 100%`\n- Result: **109.56 %**\n\n## Outlier check (Grubbs)\n- Formula: `G = |x − x̄| / s`\n- Substituted: `G = |109.6 − 100.7| / 3.569`\n- Result: **G = 2.47415**, G_crit = 2.12665 (n = 8)\n- G = 2.47415 > G_crit = 2.12665 (n = 8, α = 0.05): 109.6 is flagged for review as a possible outlier. No value was removed. Document the reason for any exclusion.\n\n## Mean and spread\n- Mean: **100.73 %**\n- Standard deviation s: 3.569 %\n- RSD: 3.54 %\n- Recovery against the declared 100 %: 100.73 %\n\n## t-test against 100 %\n- Formula: `t = |x̄ − µ| / (s / √n)`\n- Result: **t = 0.580**, t_crit = 2.365 (df = 7, α = 0.05)\n- Verdict: no significant difference from the declared content.\n\n> The mean, spread and t-test above still include the flagged value. Decide whether to exclude it, then run this again with the remaining measurements — and document both runs."
   },
   "isError": false,
   "resultType": "complete"
@@ -280,7 +280,6 @@
   ],
   "structuredContent": {
    "type": "calculation",
-   "text": "# Expected IR bands for `CCOC(C)=O`\n\n| Wavenumber [cm⁻¹] | Group | Intensity | Shape |\n|---|---|---|---|\n| 3000–2850 | C–H (alkane, sp³) | strong | sharp |\n| 1750–1735 | C=O (ester) | strong | sharp |\n| 1300–1000 | C–O (ester) | strong | two bands |\n\n## What to look at first\n- **C–H (alkane, sp³)** — Below 3000 — present in almost every organic compound.\n- **C=O (ester)** — Higher than a ketone — the ester oxygen pulls electron density. Conjugation can lower this band and ring strain can raise it.",
    "name": "Expected IR bands for CCOC(C)=O",
    "tables": [
     {
@@ -317,7 +316,8 @@
       ""
      ]
     }
-   ]
+   ],
+   "text": "# Expected IR bands for `CCOC(C)=O`\n\n| Wavenumber [cm⁻¹] | Group | Intensity | Shape |\n|---|---|---|---|\n| 3000–2850 | C–H (alkane, sp³) | strong | sharp |\n| 1750–1735 | C=O (ester) | strong | sharp |\n| 1300–1000 | C–O (ester) | strong | two bands |\n\n## What to look at first\n- **C–H (alkane, sp³)** — Below 3000 — present in almost every organic compound.\n- **C=O (ester)** — Higher than a ketone — the ester oxygen pulls electron density. Conjugation can lower this band and ring strain can raise it."
   },
   "isError": false,
   "resultType": "complete"
@@ -340,7 +340,6 @@
   ],
   "structuredContent": {
    "type": "calculation",
-   "text": "# Weighing for 250 mL of 0.1 mol/L <img src=x onerror=alert(1)>\n\n**Weigh 1.0000 g of <img src=x onerror=alert(1)> and make up to 250 mL to get 0.1 mol/L.**\n\n## Calculation\n\n**1. Molar mass**\n- Formula: `M (given)`\n- Substituted: `M = 40 g/mol`\n- Result: **40 g/mol**\n- Taken from the input, not from a formula.\n\n**2. Amount of substance**\n- Formula: `n = c · V`\n- Substituted: `n = 0.1 mol/L · 0.25 L`\n- Result: **0.025 mol**\n- 250 mL = 0.25 L.\n\n**3. Weighed portion**\n- Formula: `m = n · M`\n- Substituted: `m = 0.025 mol · 40.0000 g/mol`\n- Result: **1.0000 g**",
    "name": "Weighing for 250 mL of 0.1 mol/L <img src=x onerror=alert(1)>",
    "headline": "Weigh 1.0000 g of <img src=x onerror=alert(1)> and make up to 250 mL to get 0.1 mol/L.",
    "results": [
@@ -376,7 +375,123 @@
      "value": 1.0,
      "unit": "g"
     }
-   ]
+   ],
+   "text": "# Weighing for 250 mL of 0.1 mol/L <img src=x onerror=alert(1)>\n\n**Weigh 1.0000 g of <img src=x onerror=alert(1)> and make up to 250 mL to get 0.1 mol/L.**\n\n## Calculation\n\n**1. Molar mass**\n- Formula: `M (given)`\n- Substituted: `M = 40 g/mol`\n- Result: **40 g/mol**\n- Taken from the input, not from a formula.\n\n**2. Amount of substance**\n- Formula: `n = c · V`\n- Substituted: `n = 0.1 mol/L · 0.25 L`\n- Result: **0.025 mol**\n- 250 mL = 0.25 L.\n\n**3. Weighed portion**\n- Formula: `m = n · M`\n- Substituted: `m = 0.025 mol · 40.0000 g/mol`\n- Result: **1.0000 g**"
+  },
+  "isError": false,
+  "resultType": "complete"
+ },
+ "mixture": {
+  "content": [
+   {
+    "type": "text",
+    "text": "# UV/Vis mixture\n\nLeast squares A = 1 cm × ε × c, residual norm = 0 (below numerical precision). Original (c × 1, column order): **0.001, 0.002, 0.003 mol/L**."
+   },
+   {
+    "type": "text",
+    "text": "{\"type\":\"calculation\",\"name\":\"UV/Vis mixture\",\"results\":[\"s3\"],\"steps\":[{\"id\":\"s1\",\"title\":\"Least squares\",\"symbol\":\"A\",\"formula\":\"1 cm × ε × c\"},{\"id\":\"s2\",\"symbol\":\"residual norm\",\"display\":\"0 (below numerical precision)\"},{\"id\":\"s3\",\"symbol\":\"Original\",\"display\":\"0.001, 0.002, 0.003 mol/L\",\"note\":\"c × 1, column order\"}]}",
+    "annotations": {
+     "audience": [
+      "user"
+     ]
+    }
+   }
+  ],
+  "structuredContent": {
+   "type": "calculation",
+   "name": "UV/Vis mixture",
+   "results": [
+    "s3"
+   ],
+   "steps": [
+    {
+     "id": "s1",
+     "title": "Least squares",
+     "symbol": "A",
+     "formula": "1 cm × ε × c"
+    },
+    {
+     "id": "s2",
+     "symbol": "residual norm",
+     "display": "0 (below numerical precision)"
+    },
+    {
+     "id": "s3",
+     "symbol": "Original",
+     "display": "0.001, 0.002, 0.003 mol/L",
+     "note": "c × 1, column order"
+    }
+   ],
+   "text": "# UV/Vis mixture\n\nLeast squares A = 1 cm × ε × c, residual norm = 0 (below numerical precision). Original (c × 1, column order): **0.001, 0.002, 0.003 mol/L**."
+  },
+  "isError": false,
+  "resultType": "complete"
+ },
+ "ttest": {
+  "content": [
+   {
+    "type": "text",
+    "text": "# One-sample t-test\n\nSE = SD / √n = 1 / √3. Mean − fixed reference = 10 − (7) = 3.\n\nt = difference / SE = 3 / 0.57735 = 5.19615. **Reject H0** (zero mean difference, two-sided α = 0.05, critical |t| = 4.30265).\n\nDifference 95% CI = 3 ± 4.30265 × 0.57735 = [0.515862, 5.48414] (df = 2).\n\nAssumes independent observations or pairs and approximate normality of the samples or pair differences. Non-rejection does not establish equivalence."
+   },
+   {
+    "type": "text",
+    "text": "{\"type\":\"calculation\",\"name\":\"One-sample t-test\",\"results\":[\"s4\",\"s3\"],\"steps\":[{\"id\":\"s1\",\"symbol\":\"SE\",\"formula\":\"SD / √n\",\"substituted\":\"1 / √3\"},{\"id\":\"s2\",\"symbol\":\"Mean − fixed reference\",\"substituted\":\"10 − (7)\",\"display\":\"3\",\"value\":3.0},{\"id\":\"s3\",\"symbol\":\"t\",\"formula\":\"difference / SE\",\"substituted\":\"3 / 0.57735\",\"display\":\"5.19615\",\"value\":5.196152422706631},{\"id\":\"s4\",\"title\":\"Verdict\",\"display\":\"Reject H0\",\"note\":\"zero mean difference, two-sided α = 0.05, critical |t| = 4.30265\"},{\"id\":\"s5\",\"symbol\":\"95% CI\",\"substituted\":\"3 ± 4.30265 × 0.57735\",\"display\":\"[0.515862, 5.48414]\",\"note\":\"df = 2\"}],\"notes\":[{\"text\":\"Assumes independent observations or pairs and approximate normality of the samples or pair differences. Non-rejection does not establish equivalence.\"}]}",
+    "annotations": {
+     "audience": [
+      "user"
+     ]
+    }
+   }
+  ],
+  "structuredContent": {
+   "type": "calculation",
+   "name": "One-sample t-test",
+   "results": [
+    "s4",
+    "s3"
+   ],
+   "steps": [
+    {
+     "id": "s1",
+     "symbol": "SE",
+     "formula": "SD / √n",
+     "substituted": "1 / √3"
+    },
+    {
+     "id": "s2",
+     "symbol": "Mean − fixed reference",
+     "substituted": "10 − (7)",
+     "display": "3",
+     "value": 3.0
+    },
+    {
+     "id": "s3",
+     "symbol": "t",
+     "formula": "difference / SE",
+     "substituted": "3 / 0.57735",
+     "display": "5.19615",
+     "value": 5.196152422706631
+    },
+    {
+     "id": "s4",
+     "title": "Verdict",
+     "display": "Reject H0",
+     "note": "zero mean difference, two-sided α = 0.05, critical |t| = 4.30265"
+    },
+    {
+     "id": "s5",
+     "symbol": "95% CI",
+     "substituted": "3 ± 4.30265 × 0.57735",
+     "display": "[0.515862, 5.48414]",
+     "note": "df = 2"
+    }
+   ],
+   "notes": [
+    {
+     "text": "Assumes independent observations or pairs and approximate normality of the samples or pair differences. Non-rejection does not establish equivalence."
+    }
+   ],
+   "text": "# One-sample t-test\n\nSE = SD / √n = 1 / √3. Mean − fixed reference = 10 − (7) = 3.\n\nt = difference / SE = 3 / 0.57735 = 5.19615. **Reject H0** (zero mean difference, two-sided α = 0.05, critical |t| = 4.30265).\n\nDifference 95% CI = 3 ± 4.30265 × 0.57735 = [0.515862, 5.48414] (df = 2).\n\nAssumes independent observations or pairs and approximate normality of the samples or pair differences. Non-rejection does not establish equivalence."
   },
   "isError": false,
   "resultType": "complete"

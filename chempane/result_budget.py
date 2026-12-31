@@ -35,6 +35,8 @@ from chempane.settings import CACHE_DIR_NAME
 # Zeichen je Kopie (kompaktes JSON). Zwei Kopien plus Hülle bleiben so unter
 # 120.000 — mit Abstand zu Desktops ~150.000 und zu den 100.000 Zeichen Text.
 BUDGET = 55_000
+# So viel behält ein Rechenergebnis mit sehr langem Text für Titel, Ergebnis und Hinweise
+_MIN_BUDGET = 3_000
 # Rohzeichen je Nachlade-Stück; JSON-Escapes (\n, \") machen daraus etwas mehr.
 PART_SIZE = 50_000
 # Kleineres lohnt das Zurückhalten nicht. Listen dürfen kleiner sein (die
@@ -131,7 +133,7 @@ def _recall(token: str) -> str | None:
         return None
 
 
-def shape(payload: dict) -> dict:
+def shape(payload: dict, budget: int = BUDGET) -> dict:
     """Die Nutzlast, die beide Kopien tragen: unverändert oder mit Platzhaltern.
 
     Zuerst Zeichenketten (Platzhalter ""), erst wenn das nicht reicht Listen
@@ -139,7 +141,7 @@ def shape(payload: dict) -> dict:
     Prüfung gegen das outputSchema. Das Panel setzt in umgekehrter Reihenfolge
     zurück, damit eine nachgeladene Liste die in ihr nachgeladenen Texte aufnimmt.
     """
-    if _wire(payload) <= BUDGET:
+    if _wire(payload) <= budget:
         return payload
     shaped = deepcopy(payload)
     candidates = [(p, v) for p, v in _walk(shaped) if p != ("type",)]
@@ -166,7 +168,7 @@ def shape(payload: dict) -> dict:
         _set(shaped, path, "" if isinstance(value, str) else [])
         paths.append(list(path))
         parts.append(text)
-        if measured() <= BUDGET:
+        if measured() <= budget:
             break
     if not paths:
         return payload
@@ -180,7 +182,7 @@ def _get(root: Any, path: tuple) -> Any:
     return root
 
 
-def calculation_result(payload: CalculationPayload) -> CallToolResult:
+def calculation_result(payload: CalculationPayload, defer: bool = True) -> CallToolResult:
     """Rechenergebnis: der Text wörtlich im ersten Block, die Daten fürs Panel daneben (W26).
 
     Drei Kanäle, weil Hosts sie verschieden weitergeben (Belege: Claude outputs/W26/bericht.md):
@@ -188,9 +190,16 @@ def calculation_result(payload: CalculationPayload) -> CallToolResult:
     - Claude Code gibt dem Modell nur `structuredContent`; deshalb steht der Text auch dort (`text`),
     - Desktop reicht dem Panel nach dem Neuladen eines Chats kein `structuredContent`; deshalb folgen
       die Daten in einem zweiten Block, ohne den Text und für das Panel gekennzeichnet (`audience`).
+
+    Lange Messreihen halten Schritte und Tabellen zurück, das Panel lädt sie nach (`shape`). Der Text bleibt immer
+    ganz: Claude antwortet daraus. `defer=False` für den gehosteten Server, ihm fehlt `load_panel_part`.
     """
     data = {"type": payload.type, **payload.model_dump(mode="json", exclude_defaults=True)}
     panel = {k: v for k, v in data.items() if k != "text"}
+    if defer:
+        # Der Text steht zweimal da, einmal je Kopie: Er zählt zum Budget jeder Kopie, wird aber nie gekürzt
+        panel = shape(panel, max(BUDGET - len(json.dumps(payload.text)), _MIN_BUDGET))
+        data = {**panel, "text": payload.text}
     return CallToolResult(
         content=[
             TextContent(type="text", text=payload.text),

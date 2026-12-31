@@ -13,7 +13,7 @@ import pytest
 
 from chempane import remote, server
 from chempane.calculator.working import Caution, Step, Working
-from chempane.result_budget import calculation_result
+from chempane.result_budget import calculation_result, load_part
 
 FAELLE = json.loads((Path(__file__).parent / "__fixtures__" / "rechentexte.json").read_text(encoding="utf-8"))
 IDS = [f"{f['tool']}-{(f['kw'].get('analysis') or f['kw']).get('method') or f['kw'].get('topic')}" for f in FAELLE]
@@ -97,6 +97,45 @@ def test_drei_kanaele_tragen_text_und_daten():
     assert daten.annotations.audience == ["user"] and text.annotations is None
     assert r.structured_content["type"] == "calculation"
     assert type(p)(**r.structured_content) == p  # leere Felder dürfen fehlen
+
+
+def _titration(n):
+    return server.calculate_content("titration", [250.0] * n, [13.8 + i / 1000 for i in range(n)], factor_mg_per_ml=18.02)
+
+
+@pytest.mark.parametrize("n", [140, 200, 300])
+def test_lange_messreihe_bleibt_unter_der_desktop_grenze_und_ist_vollstaendig_nachladbar(n):
+    """Codex-Befund 31.12.2026: 200 Messungen ergaben 172.224 Zeichen, Desktop zeigt dann kein Panel."""
+    p = _titration(n)
+    r = calculation_result(p)
+    assert len(r.model_dump_json(by_alias=True)) < 120_000
+    assert r.content[0].text == p.text == r.structured_content["text"]
+    voll = dict(r.structured_content)
+    assert json.loads(r.content[1].text) == {k: v for k, v in voll.items() if k != "text"}
+    vermerk = voll.pop("_deferred")
+    assert voll["name"] == p.name and voll["results"] == p.results  # lesbar bleibt, was oben steht
+    block, offset = "", 0
+    while offset is not None:
+        teil = load_part(vermerk["token"], offset)
+        block, offset = block + teil["text"], teil["next"]
+    for pfad, wert in reversed(list(zip(vermerk["paths"], json.loads(block)))):
+        ziel = voll
+        for schritt in pfad[:-1]:
+            ziel = ziel[schritt]
+        ziel[pfad[-1]] = wert if isinstance(ziel[pfad[-1]], str) else json.loads(wert)
+    assert type(p)(**voll) == p
+
+
+def test_gehostet_wird_nichts_zurueckgehalten():
+    """Dem gehosteten Server fehlt load_panel_part; seine Eingabegrenzen halten das Ergebnis klein."""
+    assert "_deferred" not in calculation_result(_titration(200), defer=False).structured_content
+
+
+def test_eine_berechnete_null_bleibt_eine_zahl():
+    p = server.calculate_solution("dilution", stock_concentration=1, final_concentration=1, final_volume_ml=250)
+    assert _wert(p, "Solvent to add") == 0
+    [s] = [s for s in calculation_result(p).structured_content["steps"] if s.get("title") == "Solvent to add"]
+    assert s["value"] == 0 and s["unit"] == "mL"
 
 
 def test_lokal_und_gehostet_antworten_gleich():
@@ -208,6 +247,9 @@ PANEL_FAELLE = {
     "bands": ("predict_spectrum", dict(topic="ir_bands", structure="CCOC(C)=O")),
     "hostile": ("calculate_solution", dict(topic="weigh_in", substance="<img src=x onerror=alert(1)>", molar_mass_g=40,
                                            concentration=0.1, volume_ml=250)),
+    # Schritte nur mit Formel, ohne Ergebnis: „Least squares“ (Titel und Zeichen), „SE“ (Zeichen, Zahlen)
+    "mixture": ("calculate_lab", next(f["kw"] for f in FAELLE if f["kw"].get("analysis", {}).get("method") == "uv_multicomponent")),
+    "ttest": ("calculate_lab", next(f["kw"] for f in FAELLE if f["kw"].get("analysis", {}).get("method") == "one_sample_t")),
 }
 
 

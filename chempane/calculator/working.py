@@ -152,7 +152,8 @@ class Working:
             found = {"id": s.id, "title": s.title, "symbol": s.symbol, "formula": s.formula, "substituted": s.put,
                      "display": s.shown, "value": number, "unit": s.unit if number is not None else "", "note": s.note,
                      "group": s.group, "warn": s.warn}
-            return {k: v for k, v in found.items() if v not in ("", None, False)}
+            # Kein `v in ("", None, False)`: 0 == False, eine berechnete Null fiele heraus
+            return {k: v for k, v in found.items() if v != "" and v is not None and v is not False}
 
         results = []
         for s in self.results:
