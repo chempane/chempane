@@ -156,7 +156,7 @@
     "bereit": "svg"
   },
   "calculate_ph": {
-    "prompt": "Welchen pH hat ein Puffer aus 0,1 M Essigsäure und 0,05 M Natriumacetat (pKa 4,76)?",
+    "prompt": "Rechne mit chempane: Welchen pH hat ein Puffer aus 0,1 M Essigsäure und 0,05 M Natriumacetat (pKa 4,76)?",
     "args": {
       "topic": "buffer",
       "acid_concentration": 0.1,

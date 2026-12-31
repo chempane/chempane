@@ -215,6 +215,8 @@ final class StufeB: ProbeFall {
   func test_generate_energy_profile() throws { try XCTSkipUnless(hosted); lauf("generate_energy_profile") }
   func test_generate_pk_curve() throws { try XCTSkipUnless(hosted); lauf("generate_pk_curve") }
   func test_generate_dose_response() throws { try XCTSkipUnless(hosted); lauf("generate_dose_response") }
+  func test_calculate_ph() { lauf("calculate_ph") }
+  func test_predict_spectrum() { lauf("predict_spectrum") }
   func test_generate_molecule() { lauf("generate_molecule") }
   func test_compare_molecules() { lauf("compare_molecules") }
   func test_batch_generate() { lauf("batch_generate") }

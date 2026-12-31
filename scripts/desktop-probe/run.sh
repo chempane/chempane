@@ -23,7 +23,7 @@ CHECK
   if [ "$#" -eq 0 ]; then
     set -- generate_molecule generate_reaction generate_energy_profile generate_titration_curve \
       generate_species_distribution generate_spectrum generate_tlc generate_calibration_curve \
-      generate_pk_curve generate_dose_response
+      generate_pk_curve generate_dose_response calculate_ph predict_spectrum
   fi
 fi
 TOOLS=("$@"); TOOL="${TOOLS[*]:-}"; TOOL="${TOOL// /+}"

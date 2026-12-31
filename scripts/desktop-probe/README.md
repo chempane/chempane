@@ -9,14 +9,14 @@ scripts/desktop-probe/run.sh B            # Checkpoints am vorhandenen Chat, kei
 scripts/desktop-probe/run.sh B generate_molecule generate_3d   # einzelne Tools
 ```
 
-Für den gehosteten Connector die zehn Panel-Werkzeuge explizit auswählen.
-Die sechs Textwerkzeuge liefern keine WebView. Für den Test nur den gehosteten
+Für den gehosteten Connector die zwölf Werkzeuge mit Checkpoints explizit auswählen.
+Für den Test nur den gehosteten
 Connector verwenden. Ein gleichnamiger lokaler Server macht die Zuordnung unsicher.
 
 ```bash
 tools=(generate_molecule generate_reaction generate_energy_profile generate_titration_curve
        generate_species_distribution generate_spectrum generate_tlc generate_calibration_curve
-       generate_pk_curve generate_dose_response)
+       generate_pk_curve generate_dose_response calculate_ph predict_spectrum)
 PROBE_HOSTED=1 scripts/desktop-probe/run.sh A "${tools[@]}"
 PROBE_HOSTED=1 scripts/desktop-probe/run.sh B "${tools[@]}"
 ```

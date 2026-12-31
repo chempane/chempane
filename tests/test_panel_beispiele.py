@@ -11,6 +11,8 @@ import asyncio
 import json
 from pathlib import Path
 
+import pytest
+
 from chempane.server import create_server
 
 DATEI = Path(__file__).resolve().parents[1] / "evals" / "panel-beispiele.json"
@@ -44,3 +46,13 @@ def test_beispiel_hat_argumente_und_prompt_oder_einen_grund_zum_auslassen():
 def test_schreibende_fremdwirkung_bleibt_draussen():
     # export_anki_deck ändert Notizen in einem laufenden Anki — nie aus einem Testlauf
     assert "auslassen" in _beispiele()["export_anki_deck"]
+
+
+@pytest.mark.parametrize("stufe", ["A", "B"])
+def test_jeder_desktop_checkpoint_hat_eine_testmethode(stufe):
+    """Ohne Methode läuft kein Test: xcodebuild meldet dann Erfolg mit 0 Tests (W26, 31.12.2026)."""
+    probe = Path(__file__).parent.parent / "scripts" / "desktop-probe"
+    plan = json.loads((probe / "checkpoints.json").read_text(encoding="utf-8"))
+    quelle = (probe / "Tests" / f"Stufe{stufe}.swift").read_text(encoding="utf-8")
+    fehlt = [n for n, p in plan.items() if isinstance(p, dict) and "schritte" in p and f'lauf("{n}")' not in quelle]
+    assert not fehlt
