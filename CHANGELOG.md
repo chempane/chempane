@@ -6,6 +6,10 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Calculations and spectrum predictions open in a panel, locally and on the hosted connector: `calculate_ph`, `calculate_solution`, `calculate_content`, `calculate_lab`, `calculate_pharmacokinetics` and `predict_spectrum`. The panel shows the result, warnings above the working, and one button per step with formula, substituted numbers and value; expected IR bands are rows to pick. "Continue in chat" asks about the picked step and quotes its numbers. The text Claude reads is unchanged. The structured output of these six tools changed from a single `result` string to steps, tables and notes, with the same text in `text`.
+
 ## [0.16.0] — 2026-12-31
 
 ### Added
@@ -23,8 +27,6 @@ this project uses [Semantic Versioning](https://semver.org/).
 - 3D models, mechanisms and reactions let the user pick a part and ask about it. 3D model: tap atoms in order; two give the distance in Å, three the angle, four the torsion angle, always labelled "in this computed conformer". Dragging still rotates and never picks an atom. Mechanism: a curved arrow, named by where its electrons start and end (for example "lone pair on O⁻ → C"); in practice mode nothing about a covered step is in the page. Reaction: a compound with its role and its coefficient as drawn, also after "Apply coefficients" and "Undo", plus "Draw this compound". The arrow texts travel as a `<desc id="chempane-arrows">` block in the step SVG; the drawings do not change.
 
 - Comparing two structures names what differs and lets the user pick it: "OH → OCOCH₃" for salicylic acid and aspirin. A button or a click in either drawing rings the place in both, and "Continue in chat" asks about this difference with both compound names. Everything attached to the same shared atom is one difference. A name appears only where it follows from the structures; otherwise it reads "difference 1" with the number of marked atoms and bonds. Pairs that differ only in stereochemistry, identical compounds and comparisons of three or four structures stay as they were.
-
-- Calculations and spectrum predictions open in a panel, locally and on the hosted connector: `calculate_ph`, `calculate_solution`, `calculate_content`, `calculate_lab`, `calculate_pharmacokinetics` and `predict_spectrum`. The panel shows the result, warnings above the working, and one button per step with formula, substituted numbers and value; expected IR bands are rows to pick. "Continue in chat" asks about the picked step and quotes its numbers. The text Claude reads is unchanged. The structured output of these six tools changed from a single `result` string to steps, tables and notes, with the same text in `text`.
 
 - The hosted connector adds `compare_molecules` for two structures and `generate_mechanism` for reaction steps with curved arrows. Two starter prompts compare alcohols and show an SN2 mechanism.
 
