@@ -906,12 +906,17 @@
     },
     "name": "generate_titration_curve",
     "outputSchema": {
-      "description": "Rendered diagram from the hosted server (no files).",
+      "description": "Computed curve from the hosted server; the panel can redraw it with changed values.",
       "properties": {
         "files": {
           "additionalProperties": {
             "type": "string"
           },
+          "default": {},
+          "type": "object"
+        },
+        "inputs": {
+          "additionalProperties": true,
           "default": {},
           "type": "object"
         },
@@ -952,7 +957,7 @@
       "required": [
         "name"
       ],
-      "title": "RemotePlotPayload",
+      "title": "RemoteCurvePayload",
       "type": "object"
     },
     "title": "Plot a titration curve"
@@ -1005,12 +1010,17 @@
     },
     "name": "generate_species_distribution",
     "outputSchema": {
-      "description": "Rendered diagram from the hosted server (no files).",
+      "description": "Computed curve from the hosted server; the panel can redraw it with changed values.",
       "properties": {
         "files": {
           "additionalProperties": {
             "type": "string"
           },
+          "default": {},
+          "type": "object"
+        },
+        "inputs": {
+          "additionalProperties": true,
           "default": {},
           "type": "object"
         },
@@ -1051,7 +1061,7 @@
       "required": [
         "name"
       ],
-      "title": "RemotePlotPayload",
+      "title": "RemoteCurvePayload",
       "type": "object"
     },
     "title": "Plot a species distribution"
@@ -2403,12 +2413,17 @@
     },
     "name": "generate_pk_curve",
     "outputSchema": {
-      "description": "Rendered diagram from the hosted server (no files).",
+      "description": "Computed curve from the hosted server; the panel can redraw it with changed values.",
       "properties": {
         "files": {
           "additionalProperties": {
             "type": "string"
           },
+          "default": {},
+          "type": "object"
+        },
+        "inputs": {
+          "additionalProperties": true,
           "default": {},
           "type": "object"
         },
@@ -2449,7 +2464,7 @@
       "required": [
         "name"
       ],
-      "title": "RemotePlotPayload",
+      "title": "RemoteCurvePayload",
       "type": "object"
     },
     "title": "Plot a concentration-time curve"
@@ -2519,12 +2534,17 @@
     },
     "name": "generate_dose_response",
     "outputSchema": {
-      "description": "Rendered diagram from the hosted server (no files).",
+      "description": "Computed curve from the hosted server; the panel can redraw it with changed values.",
       "properties": {
         "files": {
           "additionalProperties": {
             "type": "string"
           },
+          "default": {},
+          "type": "object"
+        },
+        "inputs": {
+          "additionalProperties": true,
           "default": {},
           "type": "object"
         },
@@ -2565,7 +2585,7 @@
       "required": [
         "name"
       ],
-      "title": "RemotePlotPayload",
+      "title": "RemoteCurvePayload",
       "type": "object"
     },
     "title": "Plot a dose-response curve"

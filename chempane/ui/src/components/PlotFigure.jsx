@@ -104,7 +104,8 @@ const PICK_REACH = 14;
 // onMark(text, release, via): festgehaltene Ablesung, wie man sie löst und woher sie kam (click, key, tool) ·
 // note: eigene Beschriftung am Punkt · decorate(svgEl): zeichnet eine Auswahl ins eingesetzte SVG ·
 // onPick({x, y}, reach): Klick in SVG-Koordinaten, true = er galt einem Punkt und nicht der Kurve (W22, W23)
-export default function PlotFigure({ svg, kind = "", onMark, note = "", decorate, onPick }) {
+// stale: Die Kurve passt nicht mehr zu den Werten am Regler (W27)
+export default function PlotFigure({ svg, kind = "", onMark, note = "", decorate, onPick, stale = false }) {
   const ref = useRef(null);
   useReadout(ref, svg, onMark, note, onPick);
   useEffect(() => { decorate?.(ref.current?.querySelector("svg")); }, [svg, decorate]);
@@ -120,6 +121,7 @@ export default function PlotFigure({ svg, kind = "", onMark, note = "", decorate
       data-plot-kind={kind || "plot"}
       style={w && h ? { "--plot-aspect": (h / w).toFixed(4) } : undefined}
       data-pickable={onPick ? "" : undefined}
+      data-stale={stale ? "" : undefined}
       dangerouslySetInnerHTML={{ __html: svg }}
     />
   );

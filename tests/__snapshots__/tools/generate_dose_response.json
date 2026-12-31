@@ -57,12 +57,17 @@
   },
   "name": "generate_dose_response",
   "outputSchema": {
-    "description": "Generic rendered diagram (titration curve, species distribution, …).",
+    "description": "Computed curve whose input values the panel can change.",
     "properties": {
       "files": {
         "additionalProperties": {
           "type": "string"
         },
+        "default": {},
+        "type": "object"
+      },
+      "inputs": {
+        "additionalProperties": true,
         "default": {},
         "type": "object"
       },
@@ -92,7 +97,7 @@
     "required": [
       "name"
     ],
-    "title": "PlotPayload",
+    "title": "CurvePayload",
     "type": "object"
   },
   "title": "Plot a dose-response curve"

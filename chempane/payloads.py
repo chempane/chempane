@@ -614,6 +614,14 @@ class PlotPayload(_PlotSvg):
     notes: list[str] = []
 
 
+class CurvePayload(PlotPayload):
+    """Computed curve whose input values the panel can change."""
+
+    # Werkzeug, Argumente und änderbare Felder (chempane/plot_inputs.py). Eigene Klasse, damit Kalibriergerade,
+    # Energieprofil und Vergleich ihr Schema behalten. Leer: Das Panel zeigt keine Regler (alte Chats).
+    inputs: dict[str, Any] = {}
+
+
 class CalcStep(BaseModel):
     """One step: heading or symbol, formula, substituted numbers, result as shown and as a number."""
 

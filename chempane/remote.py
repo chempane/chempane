@@ -56,6 +56,7 @@ from chempane.generator import generate_2d, stereo_fixed_by_cage
 from chempane.payloads import (
     CalculationPayload,
     CalibrationAssay,
+    CurvePayload,
     FunctionalGroup,
     MechanismPayload,
     Molecule3DPayload,
@@ -242,6 +243,13 @@ class RemoteMechanismPayload(MechanismPayload):
 
 class RemotePlotPayload(PlotPayload):
     """Rendered diagram from the hosted server (no files)."""
+
+    remote: bool = True
+    remoteTools: list[str] = []
+
+
+class RemoteCurvePayload(CurvePayload):
+    """Computed curve from the hosted server; the panel can redraw it with changed values."""
 
     remote: bool = True
     remoteTools: list[str] = []
@@ -1109,7 +1117,7 @@ def remote_generate_titration_curve(
     v_acid_ml: float,
     c_titrant: float,
     indicator: dict | None = None,
-) -> RemotePlotPayload:
+) -> RemoteCurvePayload:
     """Draw a titration curve: weak (or polyprotic) acid against a strong base.
 
     Computes pH against titrant volume from the exact charge balance on the server
@@ -1134,14 +1142,14 @@ def remote_generate_titration_curve(
         if "name" in indicator:
             indicator = {**indicator, "name": name}
     payload, _ = _titration_figure(substance, pka_values, c_acid, v_acid_ml, c_titrant, indicator)
-    return _remote(RemotePlotPayload, payload)
+    return _remote(RemoteCurvePayload, payload)
 
 
 def remote_generate_species_distribution(
     substance: str,
     pka_values: list[float],
     labels: list[str] | None = None,
-) -> RemotePlotPayload:
+) -> RemoteCurvePayload:
     """Draw the species distribution of an acid over pH (Henderson-Hasselbalch).
 
     Plots the fraction α of every protonation species against pH with the pKa
@@ -1160,7 +1168,7 @@ def remote_generate_species_distribution(
     if labels is not None and len(labels) > MAX_PKA_VALUES + 1:
         raise ValueError(f"At most {MAX_PKA_VALUES + 1} species labels; got {len(labels)}.")
     payload = _species_figure(substance, pka_values, labels)
-    return _remote(RemotePlotPayload, payload)
+    return _remote(RemoteCurvePayload, payload)
 
 
 def remote_predict_spectrum(
@@ -1430,7 +1438,7 @@ def remote_generate_pk_curve(
     mec_mg_per_l: float | None = None,
     mtc_mg_per_l: float | None = None,
     drug: str = "",
-) -> RemotePlotPayload:
+) -> RemoteCurvePayload:
     """Draw plasma concentration over time for a dose (one-compartment model).
 
     A single dose, or repeated doses every tau_h hours with the build-up to
@@ -1460,7 +1468,7 @@ def remote_generate_pk_curve(
         dose_mg, vd_l, ke_per_h, half_life_h, clearance_l_per_h, ka_per_h,
         bioavailability, tau_h, mec_mg_per_l, mtc_mg_per_l, drug,
     )
-    return _remote(RemotePlotPayload, payload)
+    return _remote(RemoteCurvePayload, payload)
 
 
 def remote_generate_dose_response(
@@ -1471,7 +1479,7 @@ def remote_generate_dose_response(
     antagonist_concentration: float | None = None,
     antagonist_kb: float | None = None,
     drug: str = "",
-) -> RemotePlotPayload:
+) -> RemoteCurvePayload:
     """Draw a dose-response curve of an agonist, optionally with a competitive antagonist.
 
     Response against the logarithm of the concentration (Hill equation) with
@@ -1496,7 +1504,7 @@ def remote_generate_dose_response(
     unit = _check_text(unit, "unit", MAX_SHORT_TEXT)
     drug = _check_text(drug, "drug")
     payload, _ = _dose_response_figure(ec50, unit, emax, hill, antagonist_concentration, antagonist_kb, drug)
-    return _remote(RemotePlotPayload, payload)
+    return _remote(RemoteCurvePayload, payload)
 
 
 def remote_calculate_solution(

@@ -68,14 +68,14 @@ def _table_tools() -> set[str]:
 
 
 def test_tooltabelle_nennt_genau_die_mvp_tools():
-    erwartet = set(_tools("mvp")) - {"save_png", "load_panel_part"}
+    erwartet = set(_tools("mvp")) - {"save_png", "load_panel_part", "redraw_plot"}
     tabelle = _table_tools()
     assert not erwartet - tabelle, f"registriert, aber ohne README-Zeile: {sorted(erwartet - tabelle)}"
     assert not tabelle - erwartet, f"README-Zeile ohne MVP-Tool: {sorted(tabelle - erwartet)}"
 
 
 def test_panel_tools_sind_im_toolabschnitt_erklaert():
-    for tool in ("save_png", "load_panel_part"):
+    for tool in ("save_png", "load_panel_part", "redraw_plot"):
         assert tool in _tools("mvp")
         assert f"`{tool}`" in _section("## Tools", "\n## ")
 

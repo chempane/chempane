@@ -76,7 +76,7 @@ def test_server_profile_follows_the_new_env_var(monkeypatch):
     monkeypatch.delenv("CHEMDRAW_PROFILE", raising=False)
     monkeypatch.setenv("CHEMPANE_PROFILE", "pharma")
     tools = asyncio.run(create_server().list_tools())
-    assert len(tools) == 10
+    assert len(tools) == 11
     assert {t.name for t in tools} == {t.name for t in asyncio.run(create_server("pharma").list_tools())}
 
 

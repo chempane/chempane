@@ -2736,3 +2736,4 @@ try {
 // W21: Claudes Werkzeuge in der gehosteten Proteinansicht (eigener Lauf, ohne Netz)
 await import("./protein-tools.e2e.mjs");
 await import("./selection.e2e.mjs");
+await import("./plot-inputs.e2e.mjs");

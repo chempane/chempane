@@ -40,6 +40,7 @@ OFFLINE = {
     "calculate_pharmacokinetics", "save_png",
     # liest nur den Zwischenspeicher des Servers (result_budget.py)
     "load_panel_part",
+    "redraw_plot",
 }
 # Ändert beim Wiederholen Fremdes: ein Re-Export aktualisiert vorhandene Karten
 # (per „open“/AnkiConnect auch in der Anki-Sammlung des Nutzers).
@@ -113,7 +114,7 @@ def test_vault_tools_are_annotated_too():
         assert hints == {"readOnlyHint": True, "openWorldHint": False}, name
 
 
-APP_ONLY = {"save_png", "load_panel_part"}
+APP_ONLY = {"save_png", "load_panel_part", "redraw_plot"}
 
 
 @pytest.mark.parametrize("profile", ["mvp", "full"])

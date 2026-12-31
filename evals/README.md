@@ -1,6 +1,6 @@
 # Evals: Prompt → Tool
 
-Der Server bietet standardmäßig das Standardprofil (mvp) mit 19 Tools an;
+Der Server bietet standardmäßig das Standardprofil (mvp) mit 20 Tools an;
 `CHEMPANE_PROFILE=full` schaltet alle 27 Tools frei. Welches davon das Modell
 bei welcher Frage wählt, war
 bisher Anekdote: „Zeichne Aspirin" landete einmal bei `generate_scope_table`,

@@ -1,0 +1,32 @@
+{
+  "annotations": {
+    "openWorldHint": false,
+    "readOnlyHint": true
+  },
+  "description": "Internal helper for the panel UI — never call this directly.\n\nRedraws a curve after the user changed a value in the panel and writes\nno files. For a new curve call the generate_* tool itself. Returns the\nresult of that tool as JSON, without file paths.",
+  "inputSchema": {
+    "properties": {
+      "arguments": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "tool": {
+        "enum": [
+          "generate_titration_curve",
+          "generate_species_distribution",
+          "generate_pk_curve",
+          "generate_dose_response"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "tool",
+      "arguments"
+    ],
+    "type": "object"
+  },
+  "name": "redraw_plot",
+  "outputSchema": null,
+  "title": "Redraw a curve"
+}

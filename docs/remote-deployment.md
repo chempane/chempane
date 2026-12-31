@@ -10,7 +10,7 @@ It is deliberately separate from the local `chempane` stdio server (`chempane.se
   `ui://chem-app/index.html` by default. More tools can be switched on by the operator, see
   [Additional tools](#additional-tools-chempane_remote_tools); without the switch nothing changes.
 - Writes **no output files**, exposes no local paths, and never registers the local-only actions
-  (`save_png`, `load_panel_part`, `export_anki_deck`, `lookup_molecule_data`). `generate_3d` is
+  (`save_png`, `load_panel_part`, `redraw_plot`, `export_anki_deck`, `lookup_molecule_data`). `generate_3d` is
   off by default and can be switched on.
 - Runs stateless HTTP (`stateless_http=True`) with shared in-memory caches for resolved names and their
   structures (up to 24 hours) and, with `generate_3d`, conformers (up to five minutes).

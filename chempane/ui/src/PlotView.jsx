@@ -1,14 +1,16 @@
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
 import ExportPngButton from "./components/ExportPngButton";
 import ExpandButton, { useCanExpand } from "./components/ExpandButton";
 import { fileEntries } from "./components/PanelFooter";
 import ContinueRow from "./components/ContinueRow";
 import PlotFigure from "./components/PlotFigure";
+import PlotInputs, { InputsToggle, usePlotInputs } from "./components/PlotInputs";
 import PlotSelection, { usePlotSelection } from "./components/PlotSelection";
 import { Button, Facts, Hint, Panel, PanelFoot, PanelHead, PanelState } from "./components/Panel";
 import { useModelContextReport } from "./ModelContext";
 import { plotFollowUps } from "./utils/followUps.js";
 import { canUseTool } from "./utils/remoteTools.js";
+import { changeFollowUps, drawGhost, inputsContext, noteFacts } from "./utils/plotInputs.js";
 import { READOUT_ID } from "./utils/plotReadout.js";
 import { genericContext } from "./utils/modelContext.js";
 
@@ -20,32 +22,26 @@ export function noteParts(note) {
     .map((text, i) => (i % 2 ? <strong key={i}>{text}</strong> : text));
 }
 
-// „t½ = 6 h · CL = 4.62 L/h“: jedes Stück „Name = Wert“ mit kurzem Namen ist ein Kernwert
-// (Spezifikation §5.8: Notizen als Facts-Zeile). Ein Satz („Signal 0.47 → 4.616 (x = …)“,
-// „90 % of steady state after …“) bleibt ganz — er wird ein Hinweis, nie halb zerlegt.
-const FACT = /^([^=→()]{1,24}?)\s+=\s+(.+)$/;
-
 /** Notizen → { facts: [{label, value}], sentences: [note] } */
 export function splitNotes(notes) {
   const facts = [];
   const sentences = [];
   for (const note of notes || []) {
-    const pieces = String(note ?? "").split(" · ").map((p) => FACT.exec(p.trim()));
-    // Ein Satz nach dem Wert gehört zum Hinweis. Dezimalpunkte bleiben erlaubt.
-    if (pieces.every(match => match && !/[.!?]\s+\S/.test(match[2]))) {
-      for (const [, label, value] of pieces) facts.push({ label, value: noteParts(value), key: `${facts.length}:${label}` });
-    } else {
-      sentences.push(note);
-    }
+    const found = noteFacts(note);
+    if (found) for (const { label, value } of found) facts.push({ label, value: noteParts(value), key: `${facts.length}:${label}` });
+    else sentences.push(note);
   }
   return { facts, sentences };
 }
 
-export default function PlotView({ data }) {
-  const selection = usePlotSelection(data);
-  const { flush } = useModelContextReport(genericContext("plot", data) + selection.context, data.name || "plot");
+export default function PlotView({ data: initial }) {
+  const inputs = usePlotInputs(initial), { data, changes } = inputs;
+  const selection = usePlotSelection(data, initial);
+  const { flush } = useModelContextReport(genericContext("plot", data) + inputsContext(data, inputs.fields, changes) + selection.context, data.name || "plot");
+  const { axes } = inputs, { decorate } = selection.figure;
+  const draw = useCallback((svgEl) => { drawGhost(svgEl, axes); decorate(svgEl); }, [axes, decorate]);
   const [expandedFor, setExpandedFor] = useState(null);
-  const expanded = expandedFor === data;
+  const expanded = expandedFor === initial;
   const canExpand = useCanExpand();
   if (!data.svg) {
     return (
@@ -75,15 +71,16 @@ export default function PlotView({ data }) {
     <Panel kind="plot" fill className={fold && expanded ? "plot-panel values-open" : "plot-panel"}
       style={{ "--plot-notes": lines }}>
       <PanelHead title={data.name} subtitle={data.subtitle} expand={canExpand ? <ExpandButton /> : null} />
-      <PlotFigure svg={data.svg} {...selection.figure} />
-      <PlotSelection selection={selection} tight={Boolean(data.notes?.length)} aside={fold && (
+      <PlotFigure svg={data.svg} {...selection.figure} decorate={draw} stale={inputs.stale} />
+      <PlotSelection selection={selection} tight={Boolean(data.notes?.length)} aside={<><InputsToggle inputs={inputs} />{fold && (
         <Button className="plot-toggle" icon={expanded ? "chevron-down" : "chevron-right"}
-          aria-expanded={expanded} onClick={() => setExpandedFor(expanded ? null : data)}>
+          aria-expanded={expanded} onClick={() => setExpandedFor(expanded ? null : initial)}>
           Key values ({data.notes.length})
         </Button>
-      )} />
+      )}</>} />
+      <PlotInputs inputs={inputs} />
       {fold ? expanded && <div className="plot-values"><div className="plot-values-list">{notes}</div></div> : notes}
-      <ContinueRow actions={plotFollowUps(data, selection)} flush={flush} />
+      <ContinueRow actions={changeFollowUps(plotFollowUps(data, selection), data, changes, inputs.compared)} flush={flush} />
       <PanelFoot files={fileEntries(data.files)}>
         <ExportPngButton svg={data.svg} filename={data.name || "plot"} size="sm"
           allowServerSave={canUseTool(data, "save_png")} />

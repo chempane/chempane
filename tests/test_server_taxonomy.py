@@ -16,10 +16,10 @@ danebenzufallen:
 * Rechnen         — Zahl plus Rechenweg
 * Anki            — Kartendecks
 
-Außerhalb der Bereiche stehen genau zwei Tools des Panels: `save_png`, der
+Außerhalb der Bereiche stehen genau drei Tools des Panels: `save_png`, der
 Server-Teil des Export-Knopfes, und seit 12.11.2026 `load_panel_part`, über das
 das Panel die zurückgehaltenen Bilder eines großen Ergebnisses nachlädt
-(result_budget.py). Beide MÜSSEN registriert bleiben (sonst kann die UI sie
+(result_budget.py), und seit 31.12.2026 `redraw_plot` für geänderte Kurvenwerte. Alle MÜSSEN registriert bleiben (sonst kann die UI sie
 nicht aufrufen), dürfen aber nie vom Modell von sich aus benutzt werden —
 deshalb wird hier auch geprüft, dass ihre Beschreibung sie als intern ausweist.
 """
@@ -75,7 +75,7 @@ RECHNEN = {
 ANKI = {"export_anki_deck"}
 
 # Kein Bereich, sondern Infrastruktur des Panels.
-INTERN = {"save_png", "load_panel_part"}
+INTERN = {"save_png", "load_panel_part", "redraw_plot"}
 
 FAMILIES = {
     "Zeichnen": ZEICHNEN,
@@ -148,8 +148,12 @@ def test_tool_count_stays_reviewable():
     gibt es weder Substrate noch Mechanismus, nur Energieniveaus.
     Am 17.12.2026 auf 27 für calculate_lab. Ein gemeinsames Werkzeug für
     Messverfahren ohne Monographiefaktor, Einwaage oder Diagramm.
+    Am 31.12.2026 auf 28 für `redraw_plot` (W27): wieder Infrastruktur des Panels. Ein Wert, den
+    der Nutzer am Regler ändert, darf die Datei aus Claudes Aufruf nicht überschreiben. Eine
+    Kennzeichnung im Aufruf ginge unbemerkt verloren (das SDK verwirft unbekannte Argumente ohne
+    Fehler); ein Werkzeug ohne Schreibcode kann es nicht.
     """
-    assert len(_registered()) <= 27
+    assert len(_registered()) <= 28
 
 
 # --- Entfernte Tools --------------------------------------------------------

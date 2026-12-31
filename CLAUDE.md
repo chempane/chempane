@@ -88,8 +88,8 @@ One-time frontend setup: `cd chempane/ui && npm install && npx playwright instal
 `handshake.sh` sits **outside** the gate because its first run downloads the MCP
 Inspector. It is the only check that starts the server the way Claude Desktop
 does — the absolute command out of `claude_desktop_config.json` — and asserts
-the numbers the Python side predicts per registered connector (default MVP: 19 tools, 16 with a panel; pharma: 10, 8;
-full profile: 27 tools, 24 with a panel).
+the numbers the Python side predicts per registered connector (default MVP: 20 tools, 16 with a panel; pharma: 11, 8;
+full profile: 28 tools, 24 with a panel).
 The host test runs the panel in a sandboxed iframe against the real server. The Desktop check covers model routing and host-specific behavior.
 
 The gate is built against two failure modes that cost more than a real test
@@ -159,9 +159,10 @@ a tested promise in `tests/test_server_taxonomy.py`:
 | Calculate | calculate_solution · calculate_content · calculate_lab · calculate_ph · calculate_pharmacokinetics | a number **and** the working behind it |
 | Anki | export_anki_deck | flashcard decks |
 
-Outside the areas sit exactly two panel tools: `save_png`, the server half of the
-panel's export button, and `load_panel_part` (12.11.2026), which fetches the parts a
-large result held back (see "Result size" below). They stay registered because the UI
+Outside the areas sit exactly three panel tools: `save_png`, the server half of the
+panel's export button, `load_panel_part` (12.11.2026), which fetches the parts a
+large result held back (see "Result size" below), and `redraw_plot` (31.12.2026), which redraws a
+curve with changed values and cannot write files. They stay registered because the UI
 calls them by name, and their descriptions mark them internal so the model never calls
 them on its own — saving a picture is the user's click.
 
@@ -176,7 +177,7 @@ calibration curve, → 20 for the spectrum prediction, → 21 for pharmacokineti
 tool search: 0 of 8 protein requests reached the server without one, → 25 for the internal
 `load_panel_part`, panel infrastructure like `save_png` rather than a candidate for requests, → 26 for
 `generate_energy_profile`: no other tool draws energy against reaction coordinate, and a parameter of
-`generate_mechanism` would be invisible to Desktop's name-only routing, → 27 for `calculate_lab`, which accepts raw laboratory measurements rather than a monograph factor).
+`generate_mechanism` would be invisible to Desktop's name-only routing, → 27 for `calculate_lab`, which accepts raw laboratory measurements rather than a monograph factor, → 28 for the internal `redraw_plot`).
 
 **Delimit in both directions.** The tool that fails to exclude a case is the
 one that wins it. `generate_titration_curve` therefore points at
@@ -383,7 +384,7 @@ the panel jumps at 360 px. `calculations.json` for the panel tests is written by
 **Tool titles, annotations and prompts live next to the registration.** `_TOOL_LABELS` in `server.py` gives
 every tool a human `title` and honest `ToolAnnotations` (a tool that writes under the output folder is not
 read-only; `export_anki_deck` is destructive because it updates notes in Anki); a new tool needs an entry, and
-`tests/test_tool_annotations.py` lists the writing tools explicitly. `save_png` and `load_panel_part` carry
+`tests/test_tool_annotations.py` lists the writing tools explicitly. `save_png`, `load_panel_part` and `redraw_plot` carry
 `_meta.ui.visibility: ["app"]` without a `resourceUri`, so they stay registered and counted but are not panel
 tools.
 

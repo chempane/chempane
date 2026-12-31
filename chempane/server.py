@@ -5,16 +5,18 @@ import json
 import re
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
+from pydantic import ConfigDict, ValidationError, create_model
 from rdkit import Chem
 from rdkit.Chem import Descriptors, rdMolDescriptors
 from rdkit.Chem.inchi import MolToInchiKey
 
-from chempane.arg_errors import BoundedErrorServer, check_finite
+from chempane import plot_inputs
+from chempane.arg_errors import BoundedErrorServer, check_finite, summarise
 from chempane.calculator.lab import LabRequest
 from chempane.cdxml_writer import write_cdxml
 from chempane.condition_text import subscript_formulas
@@ -60,6 +62,7 @@ from chempane.payloads import (
     BatchPayload,
     CalculationPayload,
     CalibrationAssay,
+    CurvePayload,
     DatabasePayload,
     DatabaseRow,
     DatabaseSource,
@@ -294,6 +297,8 @@ MVP_TOOLS = frozenset({
     "generate_reaction", "lookup_molecule_data", "save_png",
     # M2 (12.11.2026): das Panel lädt zurückgehaltene große Teile nach (result_budget.py).
     "load_panel_part",
+    # W27 (31.12.2026): Werte an Titrations- und Spezieskurve im Panel ändern, ohne Dateien zu schreiben.
+    "redraw_plot",
     # Lernweg Molekül → Anki (21.10.2026): der Panel-Knopf „Add to Anki" und
     # der Chat-Weg „mach mir Karten zu …" brauchen dasselbe Tool.
     "export_anki_deck",
@@ -395,8 +400,8 @@ Single structures, reactions, mechanisms, spectra, TLC plates, pH values and
 pH curves, proteins and Anki decks come from the chempane connector, not from
 this one.
 
-Drawing tools write their files themselves — never call save_png or
-load_panel_part, they belong to the panel.
+Drawing tools write their files themselves — never call save_png,
+load_panel_part or redraw_plot, they belong to the panel.
 """
 
 # Nur die Auswahlhinweise unterscheiden sich. Parameter und Schemata bleiben
@@ -639,6 +644,7 @@ _TOOL_LABELS: dict[str, tuple[str, ToolAnnotations]] = {
     # Intern (Export-Knopf des Panels)
     "save_png": ("Save panel image", _hints(writes=True, online=False, idempotent=False)),
     "load_panel_part": ("Load panel content", _hints(writes=False, online=False, idempotent=True)),
+    "redraw_plot": ("Redraw a curve", _hints(writes=False, online=False)),
     # Optional, nur mit CHEMPANE_VAULT_PATH
     "search_vault": ("Search the notes vault", _hints(writes=False, online=False)),
     "read_vault_entry": ("Read a notes vault entry", _hints(writes=False, online=False)),
@@ -2006,7 +2012,7 @@ def generate_titration_curve(
     v_acid_ml: float,
     c_titrant: float,
     indicator: dict | None = None,
-) -> PlotPayload:
+) -> CurvePayload:
     """Draw a titration curve: weak (or polyprotic) acid vs. strong base.
 
     Computes pH against titrant volume from the exact charge balance and
@@ -2044,6 +2050,22 @@ def generate_titration_curve(
     return payload
 
 
+def _drawable(figure):
+    """Extreme Werte sprengen die Fließkommazahl: ein Satz, mit dem man etwas anfangen kann, statt „Error executing tool“.
+
+    Aufgefallen an den Reglern (W27): Hill-Koeffizient 100, [B] 1e300, tau 1e-300."""
+
+    @functools.wraps(figure)
+    def wrapper(*args, **kwargs):
+        try:
+            return figure(*args, **kwargs)
+        except (OverflowError, ZeroDivisionError) as exc:
+            raise ValueError("These values are too extreme to draw. Choose values closer together.") from exc
+
+    return wrapper
+
+
+@_drawable
 def _titration_figure(substance, pka_values, c_acid, v_acid_ml, c_titrant, indicator):
     """Titrationskurve ohne Dateien: Payload und die Zeichenargumente fürs PNG.
 
@@ -2080,11 +2102,15 @@ def _titration_figure(substance, pka_values, c_acid, v_acid_ml, c_titrant, indic
         indicator=indicator,
     )
     svg = render_titration_svg(**kwargs)
-    payload = PlotPayload(
+    payload = CurvePayload(
         name=substance,
         subtitle="Titration curve with indicator" if indicator else "Titration curve",
         svg=svg,
         notes=_titration_notes(pka_values, c_acid, v_acid_ml, c_titrant, indicator),
+        inputs=plot_inputs.describe(
+            "generate_titration_curve", substance=substance, pka_values=pka_values, c_acid=c_acid,
+            v_acid_ml=v_acid_ml, c_titrant=c_titrant, indicator=indicator,
+        ),
     )
     return payload, kwargs
 
@@ -2380,7 +2406,7 @@ def generate_species_distribution(
     substance: str,
     pka_values: list[float],
     labels: list[str] | None = None,
-) -> PlotPayload:
+) -> CurvePayload:
     """Draw the species distribution of an acid over pH (Henderson-Hasselbalch).
 
     Plots the fraction α of every protonation species against pH with the
@@ -2413,17 +2439,21 @@ def generate_species_distribution(
     return payload
 
 
-def _species_figure(substance, pka_values, labels) -> PlotPayload:
+@_drawable
+def _species_figure(substance, pka_values, labels) -> CurvePayload:
     """Speziesverteilung ohne Dateien (geteilt mit chempane.remote)."""
     from chempane.ph_plots import render_species_svg
 
     _check_pka_values(pka_values)
     svg = render_species_svg(pka_values, labels, substance)  # prüft auch die Zahl der Labels
-    return PlotPayload(
+    return CurvePayload(
         name=substance,
         subtitle="Species distribution over pH",
         svg=svg,
         notes=_species_notes(pka_values, labels),
+        inputs=plot_inputs.describe(
+            "generate_species_distribution", substance=substance, pka_values=pka_values, labels=labels,
+        ),
     )
 
 
@@ -2496,7 +2526,7 @@ def generate_pk_curve(
     mec_mg_per_l: float | None = None,
     mtc_mg_per_l: float | None = None,
     drug: str = "",
-) -> PlotPayload:
+) -> CurvePayload:
     """Draw plasma concentration over time for a dose (one-compartment model).
 
     A single dose, or repeated doses every tau_h hours with the build-up to
@@ -2564,6 +2594,7 @@ def _oral_pk_notes(dose, f, vd, ke, cl, ka, tau):
     ]
 
 
+@_drawable
 def _pk_figure(dose_mg, vd_l, ke_per_h, half_life_h, clearance_l_per_h, ka_per_h,
                bioavailability, tau_h, mec_mg_per_l, mtc_mg_per_l, drug):
     """Panel, Zeichenargumente und unverändertes Datei-SVG (geteilt mit chempane.remote)."""
@@ -2610,11 +2641,16 @@ def _pk_figure(dose_mg, vd_l, ke_per_h, half_life_h, clearance_l_per_h, ka_per_h
             f"R = {_g3(pk.accumulation(ke, tau_h))} · 90 % of steady state after "
             f"{_g3(pk.time_to_fraction_ss(ke, 0.9))} h (plotted: {n} doses)"
         )
-    payload = PlotPayload(
+    payload = CurvePayload(
         name=name,
         subtitle="Plasma concentration over time (one-compartment model)",
         svg=svg,
         notes=notes,
+        inputs=plot_inputs.describe(
+            "generate_pk_curve", dose_mg=dose_mg, vd_l=vd_l, ke_per_h=ke_per_h, half_life_h=half_life_h,
+            clearance_l_per_h=clearance_l_per_h, ka_per_h=ka_per_h, bioavailability=bioavailability, tau_h=tau_h,
+            mec_mg_per_l=mec_mg_per_l, mtc_mg_per_l=mtc_mg_per_l, drug=drug,
+        ),
     )
     return payload, kwargs, file_svg
 
@@ -2628,7 +2664,7 @@ def generate_dose_response(
     antagonist_concentration: float | None = None,
     antagonist_kb: float | None = None,
     drug: str = "",
-) -> PlotPayload:
+) -> CurvePayload:
     """Draw a dose-response curve of an agonist, optionally with a competitive antagonist.
 
     Response against the logarithm of the concentration (Hill equation) with
@@ -2669,6 +2705,7 @@ def generate_dose_response(
     return payload
 
 
+@_drawable
 def _dose_response_figure(ec50, unit, emax, hill, antagonist_concentration, antagonist_kb, drug):
     """Dosis-Wirkungs-Kurve ohne Dateien: Payload und Zeichenargumente (geteilt mit chempane.remote)."""
     from chempane import pk
@@ -2694,11 +2731,15 @@ def _dose_response_figure(ec50, unit, emax, hill, antagonist_concentration, anta
             f"Competitive antagonist: dose ratio r = {_g3(r)} (= 1 + [B]/KB) → EC50 shifts to "
             f"{_g3(ec50 * r)} {unit}, Emax unchanged (pA2-type shift, Schild slope 1)"
         )
-    payload = PlotPayload(
+    payload = CurvePayload(
         name=name,
         subtitle="Response over log concentration (Hill equation)",
         svg=svg,
         notes=notes,
+        inputs=plot_inputs.describe(
+            "generate_dose_response", ec50=ec50, unit=unit, emax=emax, hill=hill,
+            antagonist_concentration=antagonist_concentration, antagonist_kb=antagonist_kb, drug=drug,
+        ),
     )
     return payload, kwargs
 
@@ -5687,6 +5728,40 @@ def load_panel_part(token: str, offset: int = 0) -> str:
     from chempane.result_budget import load_part
 
     return json.dumps(load_part(token, offset), ensure_ascii=False)
+
+
+CurveTool = Literal[
+    "generate_titration_curve", "generate_species_distribution", "generate_pk_curve", "generate_dose_response",
+]
+
+
+@_tool(meta=_APP_ONLY_META, structured_output=False)
+def redraw_plot(tool: CurveTool, arguments: dict[str, Any]) -> str:
+    """Internal helper for the panel UI — never call this directly.
+
+    Redraws a curve after the user changed a value in the panel and writes
+    no files. For a new curve call the generate_* tool itself. Returns the
+    result of that tool as JSON, without file paths.
+    """
+    from chempane.result_budget import shape
+
+    # Dieselbe Typprüfung wie beim Aufruf des Werkzeugs, aus dessen Signatur
+    curve, draw = {
+        "generate_titration_curve": (generate_titration_curve, lambda **a: _titration_figure(**a)[0]),
+        "generate_species_distribution": (generate_species_distribution, _species_figure),
+        "generate_pk_curve": (generate_pk_curve, lambda **a: _pk_figure(**a)[0]),
+        "generate_dose_response": (generate_dose_response, lambda **a: _dose_response_figure(**a)[0]),
+    }[tool]
+    parameters = inspect.signature(curve).parameters.values()
+    model = create_model(tool, __config__=ConfigDict(extra="forbid"), **{
+        p.name: (p.annotation, ... if p.default is p.empty else p.default) for p in parameters
+    })
+    try:
+        checked = model(**arguments)
+    except ValidationError as exc:
+        raise ValueError(summarise(tool, exc, model.model_json_schema())) from None
+    payload = draw(**{p.name: getattr(checked, p.name) for p in parameters})
+    return json.dumps(shape(payload.model_dump(mode="json")), ensure_ascii=False, separators=(",", ":"))
 
 
 if vault_enabled():

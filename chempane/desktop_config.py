@@ -3,12 +3,12 @@
 
 Zwei Einträge aus demselben Paket (Entscheidung 06.11.2026, Welle 3):
     chempane         CHEMPANE_PROFILE=mvp     (Standardprofil, 18 Tools)
-    chempane-pharma  CHEMPANE_PROFILE=pharma  (Zusatz-Tools, 10 Tools)
+    chempane-pharma  CHEMPANE_PROFILE=pharma  (Zusatz-Tools, 11 Tools)
 Bis 0.11.3 hießen sie chemdraw und chemdraw-pharma (Umbenennung 22.11.2026); der
 Installer ersetzt die alten Einträge und nimmt zusätzliche env-Werte des Nutzers mit.
 Seit 16.11.2026 ergänzen sich beide: `pharma` hat genau, was das Vollprofil
-über `mvp` hinaus hat (7), dazu die zwei Panel-Helfer save_png und
-load_panel_part, die das Modell nicht sieht. Vorher lieferte der Pharma-Konnektor
+über `mvp` hinaus hat (7), dazu die drei Panel-Helfer save_png,
+load_panel_part und redraw_plot, die das Modell nicht sieht. Vorher lieferte der Pharma-Konnektor
 das Vollprofil (25), und mit beiden Konnektoren sah das Modell 18 Tools
 doppelt. Ein Eintrag mit `full` wird beim Installieren umgeschrieben; von Hand
 bleibt CHEMPANE_PROFILE=full gültig (ein Konnektor mit allem).

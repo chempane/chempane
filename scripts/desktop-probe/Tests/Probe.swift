@@ -10,7 +10,7 @@ let toolNamen = [
   "generate_mechanism", "generate_3d", "generate_protein_or_antibody", "lookup_molecule_data",
   "generate_spectrum", "generate_tlc", "generate_titration_curve", "generate_energy_profile",
   "generate_species_distribution", "export_anki_deck",
-  "lookup", "predict_spectrum", "calculate_ph", "save_png", "load_panel_part",
+  "lookup", "predict_spectrum", "calculate_ph", "save_png", "load_panel_part", "redraw_plot",
 ] + pharmaTools
 /// Tools, die nur der zweite Konnektor `chempane-pharma` liefert (Profil pharma, seit 16.11.2026).
 let pharmaTools = [

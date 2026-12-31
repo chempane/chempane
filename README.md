@@ -26,7 +26,7 @@ curves.
 <p align="center"><sub>Prompt: <i>"Draw thalidomide"</i>. Left: skeletal formula, all hydrogens, the (S) isomer, the data sheet. Right: the same molecule in 3D, turned by dragging.</sub></p>
 <p align="center"><sub>If chempane saves you time, a ⭐ on GitHub helps other students and chemists find it.</sub></p>
 
-- **Interactive, not a picture.** 14 of the 19 tools open a panel in the chat: switch views, pin a functional group, step through a mechanism, rotate a protein. Pick two equivalence points, bands, TLC spots or energy levels to see the difference between them. Tap atoms in a 3D model for a distance or an angle, pick a curved arrow in a mechanism, or the group that differs between two structures. Then ask Claude about it.
+- **Interactive, not a picture.** 16 of the 20 tools open a panel in the chat: switch views, pin a functional group, step through a mechanism, rotate a protein. Pick two equivalence points, bands, TLC spots or energy levels to see the difference between them. Tap atoms in a 3D model for a distance or an angle, pick a curved arrow in a mechanism, or the group that differs between two structures. Then ask Claude about it.
 - **Drawn on your machine.** Installed locally, RDKit draws every molecule on your computer. When drawing from SMILES, only the InChIKey, a hash, is looked up by default (see [name handling](#what-leaves-your-machine)). The hosted plugin and connector draw on the chempane server instead and send no standalone SMILES to a chemistry database.
 - **Made for studying.** A Study tab that covers name and groups, follow-up buttons that ask Claude about what you see, and Anki cards with the structure on the front.
 - **Checked before it ships.** About 13,700 tests, 67 inputs pinned to their InChIKey, browser host checks, and a scripted Claude Desktop probe of the hosted connector.
@@ -201,8 +201,8 @@ together they offer every tool, none of them twice.
 
 | Connector | Profile | Tools | Contents |
 |---|---|---|---|
-| `chempane` | `mvp` (default) | 19, 16 with a panel | the five areas in the [tool table](#tools) |
-| `chempane-pharma` | `pharma` | 10, 8 with a panel | substrate-scope figure, calibration curve, pharmacology curves, and calculators for solutions, content determination, [quantitative analysis](https://github.com/chempane/chempane/blob/main/docs/tools.md#quantitative-laboratory-methods) and pharmacokinetics (eight tools), plus the panel's two internal helpers |
+| `chempane` | `mvp` (default) | 20, 16 with a panel | the five areas in the [tool table](#tools) |
+| `chempane-pharma` | `pharma` | 11, 8 with a panel | substrate-scope figure, calibration curve, pharmacology curves, and calculators for solutions, content determination, [quantitative analysis](https://github.com/chempane/chempane/blob/main/docs/tools.md#quantitative-laboratory-methods) and pharmacokinetics (eight tools), plus the panel's two internal helpers |
 
 The extension route ships them as two bundles (`chemdraw-mcp-<version>.mcpb`,
 `chemdraw-mcp-pharma-<version>.mcpb`); `chempane-install` writes both entries
@@ -216,7 +216,7 @@ update an existing entry. Details:
 
 ## Tools
 
-The default profile registers 19 tools, 14 of them with an interactive panel.
+The default profile registers 20 tools, 16 of them with an interactive panel.
 Files go to `~/chempane-output/`; an existing `~/ChemDraw-Output/` stays in use. See [upgrading](https://github.com/chempane/chempane/blob/main/docs/configuration.md#upgrading-from-chemdraw-mcp) for old commands, environment variables and connector permissions.
 
 | Area | Tool | Example prompt |
@@ -239,11 +239,12 @@ Files go to `~/chempane-output/`; an existing `~/ChemDraw-Output/` stays in use.
 | **Calculate** | `calculate_ph` | *"What is the pH of 0.1 M acetic acid, pKa 4.76?"* |
 | **Anki** | `export_anki_deck` | *"Make Anki cards with the structures of aspirin, ibuprofen and paracetamol"* |
 
-The other two tools belong to the panel and are never called by the model on
-its own: `save_png` is the server half of the export button, and
+The other three tools belong to the panel and are never called by the model on
+its own: `save_png` is the server half of the export button,
 `load_panel_part` fetches the images of a large result (a big molecule, a long
 batch) piece by piece, so that the result stays small enough for Claude Desktop
-to display.
+to display, and `redraw_plot` redraws a curve after you changed a value in the
+panel, without writing a file.
 Every tool in detail, with its options and limits:
 [docs/tools.md](https://github.com/chempane/chempane/blob/main/docs/tools.md).
 

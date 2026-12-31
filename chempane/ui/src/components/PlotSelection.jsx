@@ -12,25 +12,28 @@ import { differences, drawPoints, parsePoints, pointAt, pointText, pointsStatus 
 // So kurz, dass der Wert neben dem Namen in den Knopf passt, sonst steht er nur in der Statuszeile
 const SHORT = 18;
 
-export function usePlotSelection(data) {
+/** `key`: Eine Auswahl gilt für diese Kurve, auch nachdem das Panel sie mit anderen Werten neu gezeichnet hat (W27). */
+export function usePlotSelection(data, key = data) {
   const block = useMemo(() => parsePoints(data.svg), [data.svg]);
   const readable = Boolean(data.svg?.includes(`id="${READOUT_ID}"`));
-  const [state, setState] = useState(null); // { data, note, reading: { text, release } } oder { data, note, ids }
+  const [state, setState] = useState(null); // { key, data, note, reading: { text, release } } oder { key, data, note, ids }
   const [hovered, setHovered] = useState(null);
-  const mine = state?.data === data ? state : null;
-  const reading = mine?.reading || null;
-  const ids = mine?.ids || [];
-  const note = mine?.note || "", own = cleanNote(note);
+  // Punkte überstehen das Neuzeichnen, wenn es sie noch gibt. Ablesung und eigene Beschriftung galten den alten Werten.
+  const same = state?.data === data ? state : null;
+  const reading = same?.reading || null;
+  const picked = (state?.key === key && state.ids) || [];
+  const ids = same ? picked : picked.filter((id) => block?.points.some((p) => p.id === id));
+  const note = same?.note || "", own = cleanNote(note);
 
   // PlotFigure meldet jede Ablesung und jedes Lösen. Pfeiltasten rücken denselben Punkt zurecht, ein Klick oder
   // Claude setzt einen neuen: Die eigene Beschriftung galt dem alten.
   const mark = useCallback((text, release, via) => setState((s) => {
     const old = s?.data === data ? s : null;
     if (!text) return old?.reading ? null : s;
-    return { data, reading: { text, release }, note: via === "key" && old?.reading ? old.note : "" };
-  }), [data]);
+    return { key, data, reading: { text, release }, note: via === "key" && old?.reading ? old.note : "" };
+  }), [data, key]);
   const choose = (next) => {
-    setState(next.length ? { data, ids: next, note: ids.length ? note : "" } : null);
+    setState(next.length ? { key, data, ids: next, note: ids.length ? note : "" } : null);
     reading?.release();
   };
   const clear = () => (reading ? reading.release() : choose([]));
@@ -52,7 +55,7 @@ export function usePlotSelection(data) {
       + `${differences(block, chosen).map((d) => ` (${d})`).join("")}${labelled}` : "";
   return {
     block, readable, chosen, note, status, context, clear, choose, point: reading?.text || "",
-    setNote: (text) => setState((s) => (s?.data === data ? { ...s, note: text } : s)),
+    setNote: (text) => setState((s) => (s?.key === key ? { ...s, data, note: text } : s)),
     preview: (id) => setHovered(id === null ? null : { data, id }),
     // Für PlotFigure
     figure: { onMark: mark, note: reading ? own : "", decorate, onPick: block ? pick : undefined },

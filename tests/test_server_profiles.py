@@ -15,7 +15,7 @@ MVP = {
     "generate_molecule", "batch_generate", "compare_molecules",
     "generate_reaction", "lookup_molecule_data", "save_png",
     # M2 (12.11.2026): das Panel lädt Bilder großer Ergebnisse nach.
-    "load_panel_part",
+    "load_panel_part", "redraw_plot",
     # Seit 21.10.2026: Lernweg Molekül → Anki (Panel-Knopf und Chat).
     "export_anki_deck",
     # Basis-Ausbau Welle 1 (30.10.2026): Lehrbuch-Mechanismen.
@@ -136,7 +136,7 @@ def test_mvp_keeps_the_panel_resource_and_metadata():
     assert uri in data["resources"]
     panel = {t["name"] for t in data["tools"] if ((t.get("_meta") or {}).get("ui") or {}).get("resourceUri") == uri}
     # nur lookup antwortet allein als Text (W26: predict_spectrum und calculate_ph haben ein Panel)
-    assert panel == MVP - {"save_png", "load_panel_part", "lookup"}
+    assert panel == MVP - {"save_png", "load_panel_part", "redraw_plot", "lookup"}
 
 
 def _summary(tool):
@@ -230,7 +230,7 @@ def test_mvp_data_sheet_says_its_panel_already_draws_the_structure():
 # zufällig (Desktop-Messung 14.11.2026: 10× chemdraw, 2× chemdraw-pharma, dabei
 # ein unerwarteter Freigabe-Dialog). Jetzt: nur die Zusatz-Tools, plus die zwei
 # App-Helfer, die seine Panels am eigenen Konnektor rufen.
-APP_HELPERS = {"save_png", "load_panel_part"}
+APP_HELPERS = {"save_png", "load_panel_part", "redraw_plot"}
 PHARMA_EXTRA = FULL - MVP
 
 
