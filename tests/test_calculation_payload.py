@@ -255,7 +255,36 @@ PANEL_FAELLE = {
 
 def test_panel_tests_rechnen_mit_echten_ergebnissen():
     """Neu schreiben: `uv run python -m tests.test_calculation_payload`."""
-    assert json.loads(PANEL.read_text(encoding="utf-8")) == _panel_daten()
+    _gleich(json.loads(PANEL.read_text(encoding="utf-8")), _panel_daten())
+
+
+@pytest.mark.parametrize("neu", [{"value": 2.4742}, {"value": 2}, {"display": "2.48"}, {"value": None}, {"mehr": 1}])
+def test_vergleich_der_panel_daten_uebersieht_keine_echte_abweichung(neu):
+    alt = {"value": 2.4741525120090433, "display": "2.47"}
+    _gleich(alt, {"value": 2.474152512009039, "display": "2.47"})
+    with pytest.raises(AssertionError):
+        _gleich(alt, alt | neu)
+    with pytest.raises(AssertionError):
+        _gleich({"text": json.dumps(alt)}, {"text": json.dumps(alt | neu)})
+
+
+def _gleich(soll, ist, ort=""):
+    """Alles exakt, nur Kommazahlen auf 1e-12: `sum()` gleicht Rundungsfehler erst ab Python 3.12 aus."""
+    assert type(soll) is type(ist), ort
+    if isinstance(soll, dict):
+        assert soll.keys() == ist.keys(), ort
+        for k in soll:
+            _gleich(soll[k], ist[k], f"{ort}/{k}")
+    elif isinstance(soll, list):
+        assert len(soll) == len(ist), ort
+        for i, (a, b) in enumerate(zip(soll, ist)):
+            _gleich(a, b, f"{ort}[{i}]")
+    elif isinstance(soll, float):
+        assert ist == pytest.approx(soll, rel=1e-12, abs=0), ort
+    elif isinstance(soll, str) and soll.startswith("{") and soll != ist:  # Textblock mit denselben Daten als JSON
+        _gleich(json.loads(soll), json.loads(ist), ort + "(JSON)")
+    else:
+        assert soll == ist, ort
 
 
 def _panel_daten():
