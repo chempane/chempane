@@ -268,9 +268,17 @@ _IR_TABLE: list[dict] = [
         "group": "C–H (alkane, sp³)",
         "low": 2850,
         "high": 3000,
-        "intensity": "strong",
+        # Lehrbuchtabellen: „strong“ oder „medium or strong“ (UCLA WebSpectra).
+        # NIST WebBook, C–H geteilt durch die stärkste Bande des Spektrums:
+        # Ethylacetat (Gas, drei Spektren) 0,17–0,18, Butylacetat (Gas) 0,29–0,37,
+        # Ethanol 0,65–0,92, Hexan, Decan, Cyclohexan 1,00. Die Zahl der C–H
+        # allein erklärt das nicht, deshalb keine Regel je Molekül.
+        "intensity": "medium to strong",
         "shape": "sharp",
-        "hint": "Below 3000 — present in almost every organic compound.",
+        "hint": (
+            "Below 3000 — present in almost every organic compound. The strongest band in "
+            "alkanes, but it can be small next to polar groups, as in ethyl acetate."
+        ),
     },
     {
         # Beide Nachbarn ausdrücklich keine Carbonyl-Kohlenstoffe: Ein Ester

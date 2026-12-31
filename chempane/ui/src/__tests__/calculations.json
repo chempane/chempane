@@ -266,11 +266,11 @@
   "content": [
    {
     "type": "text",
-    "text": "# Expected IR bands for `CCOC(C)=O`\n\n| Wavenumber [cm⁻¹] | Group | Intensity | Shape |\n|---|---|---|---|\n| 3000–2850 | C–H (alkane, sp³) | strong | sharp |\n| 1750–1735 | C=O (ester) | strong | sharp |\n| 1300–1000 | C–O (ester) | strong | two bands |\n\n## What to look at first\n- **C–H (alkane, sp³)** — Below 3000 — present in almost every organic compound.\n- **C=O (ester)** — Higher than a ketone — the ester oxygen pulls electron density. Conjugation can lower this band and ring strain can raise it."
+    "text": "# Expected IR bands for `CCOC(C)=O`\n\n| Wavenumber [cm⁻¹] | Group | Intensity | Shape |\n|---|---|---|---|\n| 3000–2850 | C–H (alkane, sp³) | medium to strong | sharp |\n| 1750–1735 | C=O (ester) | strong | sharp |\n| 1300–1000 | C–O (ester) | strong | two bands |\n\n## What to look at first\n- **C–H (alkane, sp³)** — Below 3000 — present in almost every organic compound. The strongest band in alkanes, but it can be small next to polar groups, as in ethyl acetate.\n- **C=O (ester)** — Higher than a ketone — the ester oxygen pulls electron density. Conjugation can lower this band and ring strain can raise it."
    },
    {
     "type": "text",
-    "text": "{\"type\":\"calculation\",\"name\":\"Expected IR bands for CCOC(C)=O\",\"tables\":[{\"columns\":[\"Wavenumber [cm⁻¹]\",\"Group\",\"Intensity\",\"Shape\"],\"rows\":[[\"3000–2850\",\"C–H (alkane, sp³)\",\"strong\",\"sharp\"],[\"1750–1735\",\"C=O (ester)\",\"strong\",\"sharp\"],[\"1300–1000\",\"C–O (ester)\",\"strong\",\"two bands\"]],\"pick\":true,\"notes\":[\"Below 3000 — present in almost every organic compound.\",\"Higher than a ketone — the ester oxygen pulls electron density. Conjugation can lower this band and ring strain can raise it.\",\"\"]}]}",
+    "text": "{\"type\":\"calculation\",\"name\":\"Expected IR bands for CCOC(C)=O\",\"tables\":[{\"columns\":[\"Wavenumber [cm⁻¹]\",\"Group\",\"Intensity\",\"Shape\"],\"rows\":[[\"3000–2850\",\"C–H (alkane, sp³)\",\"medium to strong\",\"sharp\"],[\"1750–1735\",\"C=O (ester)\",\"strong\",\"sharp\"],[\"1300–1000\",\"C–O (ester)\",\"strong\",\"two bands\"]],\"pick\":true,\"notes\":[\"Below 3000 — present in almost every organic compound. The strongest band in alkanes, but it can be small next to polar groups, as in ethyl acetate.\",\"Higher than a ketone — the ester oxygen pulls electron density. Conjugation can lower this band and ring strain can raise it.\",\"\"]}]}",
     "annotations": {
      "audience": [
       "user"
@@ -293,7 +293,7 @@
       [
        "3000–2850",
        "C–H (alkane, sp³)",
-       "strong",
+       "medium to strong",
        "sharp"
       ],
       [
@@ -311,13 +311,13 @@
      ],
      "pick": true,
      "notes": [
-      "Below 3000 — present in almost every organic compound.",
+      "Below 3000 — present in almost every organic compound. The strongest band in alkanes, but it can be small next to polar groups, as in ethyl acetate.",
       "Higher than a ketone — the ester oxygen pulls electron density. Conjugation can lower this band and ring strain can raise it.",
       ""
      ]
     }
    ],
-   "text": "# Expected IR bands for `CCOC(C)=O`\n\n| Wavenumber [cm⁻¹] | Group | Intensity | Shape |\n|---|---|---|---|\n| 3000–2850 | C–H (alkane, sp³) | strong | sharp |\n| 1750–1735 | C=O (ester) | strong | sharp |\n| 1300–1000 | C–O (ester) | strong | two bands |\n\n## What to look at first\n- **C–H (alkane, sp³)** — Below 3000 — present in almost every organic compound.\n- **C=O (ester)** — Higher than a ketone — the ester oxygen pulls electron density. Conjugation can lower this band and ring strain can raise it."
+   "text": "# Expected IR bands for `CCOC(C)=O`\n\n| Wavenumber [cm⁻¹] | Group | Intensity | Shape |\n|---|---|---|---|\n| 3000–2850 | C–H (alkane, sp³) | medium to strong | sharp |\n| 1750–1735 | C=O (ester) | strong | sharp |\n| 1300–1000 | C–O (ester) | strong | two bands |\n\n## What to look at first\n- **C–H (alkane, sp³)** — Below 3000 — present in almost every organic compound. The strongest band in alkanes, but it can be small next to polar groups, as in ethyl acetate.\n- **C=O (ester)** — Higher than a ketone — the ester oxygen pulls electron density. Conjugation can lower this band and ring strain can raise it."
   },
   "isError": false,
   "resultType": "complete"

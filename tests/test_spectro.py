@@ -385,3 +385,12 @@ def test_specific_ring_nh_covers_observation_and_requires_protium(smiles, peak):
 ])
 def test_pyrrole_range_is_not_transferred_to_formyl_or_macrocyclic_rings(smiles):
     assert "N–H (pyrrole ring)" not in {b["group"] for b in expected_ir_bands(smiles)}
+
+
+# NIST WebBook, stärkste Absorption bei 2850–3000 geteilt durch die stärkste
+# Bande des Spektrums: Ethylacetat (Gas) 0,17–0,18, Hexan und Decan 1,00.
+@pytest.mark.parametrize("smiles", ["CCOC(C)=O", "CCCCCC"])
+def test_alkane_ch_intensity_does_not_promise_a_dominant_band(smiles):
+    band = next(b for b in expected_ir_bands(smiles) if b["group"] == "C–H (alkane, sp³)")
+    assert band["intensity"] == "medium to strong"
+    assert "ethyl acetate" in band["hint"]
