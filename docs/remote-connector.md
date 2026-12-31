@@ -52,8 +52,8 @@ The other tools work from what you give them:
 | Look up | Predict IR bands and NMR signals |
 | Calculate | Calculate a pH · Calculate a solution · Calculate a content · Calculate pharmacokinetics · Analyze quantitative lab measurements (60 methods) |
 
-Figures appear as a panel in the conversation; predictions and calculations come back as text with
-every step.
+Figures, predictions and calculations appear as a panel in the conversation. A calculation shows its result,
+any warning and every step; pick a step to ask Claude about it. Claude also gets the full working as text.
 
 ## What it does and does not do
 

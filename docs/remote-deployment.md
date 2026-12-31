@@ -147,17 +147,17 @@ every supported tool, currently 20 including the optional protein viewer, frozen
 | `generate_energy_profile` | 9 points (also for the catalyzed path), labels and unit 40 characters, title 120 |
 | `generate_titration_curve` | 6 pKa values, indicator name 40 characters; number ranges as locally |
 | `generate_species_distribution` | 6 pKa values, labels 40 characters; number ranges as locally |
-| `predict_spectrum` | 200 heavy atoms; text answer |
-| `calculate_ph` | 6 pKa values; number ranges as locally; text answer |
+| `predict_spectrum` | 200 heavy atoms |
+| `calculate_ph` | 6 pKa values; number ranges as locally |
 | `generate_spectrum` | 20 peaks, peak labels 40 characters, title 120 |
 | `generate_tlc` | 6 lanes, 12 spots in total, lane and spot names 20 characters, mobile phase and detection 40, title 120 |
 | `generate_calibration_curve` | 20 standards, 20 unknown signals, axis labels 40 characters, substance 120 |
 | `generate_pk_curve` | drug name 120 characters; the plot itself stops at 40 doses as locally |
 | `generate_dose_response` | unit 40 characters, drug name 120 |
-| `calculate_solution` | formula 120 characters, 6 reactants with their masses; text answer |
-| `calculate_lab` | One method per call, up to 500 points for peak integration, 200 for reaction and titration series. See [method examples](tools.md#quantitative-laboratory-methods) for units. Text only. |
-| `calculate_content` | 20 measurements, 20 reference titrations; text answer |
-| `calculate_pharmacokinetics` | number ranges as locally; text answer |
+| `calculate_solution` | formula 120 characters, 6 reactants with their masses |
+| `calculate_lab` | One method per call, up to 500 points for peak integration, 200 for reaction and titration series. See [method examples](tools.md#quantitative-laboratory-methods) for units. |
+| `calculate_content` | 20 measurements, 20 reference titrations |
+| `calculate_pharmacokinetics` | number ranges as locally |
 
 What changes with the switch:
 

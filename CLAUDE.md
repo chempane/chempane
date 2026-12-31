@@ -265,7 +265,8 @@ chempane/
 ├── calibration_plot.py    — the calibration figure (reuses ph_plots helpers)
 ├── spectro.py             — expected IR bands (curated table × SMARTS) and
 │                            ¹H signal counts; no ppm shifts on purpose
-├── calculator/            — Ph.Eur. content determination + fat characteristics
+├── calculator/            — working.py: steps as text and data from one source (W26);
+│                            Ph.Eur. content determination + fat characteristics
 │                            (titration, photometry, stats incl. Grubbs,
 │                            fat_values); pure functions behind calculate_content
 ├── payloads.py            — Pydantic models for MCP structured output;
@@ -360,7 +361,7 @@ the shared fixture against RDKit. In `Ball3DCanvas` a press becomes a drag after
 points); the hosted server drops it in `_panel_result` before it refuses a result. The panel reads it from the payload and never
 puts it into the DOM (`shownSvg`): in practice mode a covered step also loses `data-geometry`. A reaction selection is a place
 in the equation (`utils/reactionSpecies.js`), so it survives "Apply coefficients"; with ⇒ the roles are target and precursor.
-`TEIL=w22` or `TEIL=w24` runs half of `selection.e2e.mjs`.
+`TEIL=w22`, `w24`, `w25` or `w26` runs one part of `selection.e2e.mjs`.
 
 **Differences in a comparison (W25, 30.12.2026).** `comparison_points.py` groups what is marked by the shared atom it hangs on
 and names a group only when one exchange at one shared atom explains it, hydrogens balanced; anything else is
@@ -368,6 +369,16 @@ and names a group only when one exchange at one shared atom explains it, hydroge
 place in the other drawing). RDKit returns coordinates of the last molecule only, so `render_comparison_svg` draws a second time
 with the places swapped; that probe yields coordinates and nothing else. Only for two structures and a finished search. The panel
 writes the name into the picture only where no bond or letter is.
+
+**Calculations (W26, 31.12.2026).** The six text calculators (`calculate_*`, `predict_spectrum`) return one `CalculationPayload`
+(`type: "calculation"`). `calculator/working.py` builds text and data from the same `Step`, so a number cannot differ between them;
+templates are constants, user text goes into fields only. The panel calculates nothing and never parses the text. A warning is a
+`Caution`, not a string: only that puts it into the box above the working. `result_budget.calculation_result` fills three places: first text block =
+the text word for word (claude.ai gives the model this one), second block = the data as JSON without `text` (for hosts that drop
+`structuredContent`), `structuredContent` = the data with `text`. `tests/__fixtures__/rechentexte.json` freezes one text per topic and
+method as it was before W26: a diff there changes what Claude answers from, so decide it, never regenerate it to get green.
+`CalculationView.jsx` shows at most five steps of a longer group, but always those with a warning. The status line stays on one line, else
+the panel jumps at 360 px. `calculations.json` for the panel tests is written by `python -m tests.test_calculation_payload`.
 
 **Tool titles, annotations and prompts live next to the registration.** `_TOOL_LABELS` in `server.py` gives
 every tool a human `title` and honest `ToolAnnotations` (a tool that writes under the output folder is not

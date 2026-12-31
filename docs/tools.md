@@ -379,7 +379,7 @@ The `full` profile adds, and the `pharma` profile holds:
 ### Quantitative laboratory methods
 
 Use `calculate_lab` in the `pharma` or `full` profile, or on the hosted connector.
-Pass one example object as `analysis`. The text result shows the calculation
+Pass one example object as `analysis`. The result shows the calculation
 and units. Use the field names to select units before entering measured values.
 The calculator uses the model you choose. It cannot verify experimental conditions.
 
