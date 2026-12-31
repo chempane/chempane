@@ -230,7 +230,7 @@ export function drawPoints(svgEl, block, { chosen = [], preview = null, note = "
     const text = [note, delta].filter(Boolean).join(" · ");
     // Enge Peaks (M und M+2): Mittig läge die Schrift auf beiden Strichen, also daneben
     const box = boxOf(0, 0, "start", text), gap = r + 4;
-    const beside = Math.abs(ax - bx) < box.x1 ? [[Math.max(ax, bx) + gap, my + 15, "start"], [Math.min(ax, bx) - gap, my + 15, "end"]] : [];
+    const beside = Math.abs(ax - bx) < box.x1 ? [15, 33, 51].flatMap((dy) => [[Math.max(ax, bx) + gap, my + dy, "start"], [Math.min(ax, bx) - gap, my + dy, "end"]]) : [];
     write(tall ? [[mx + 6, my + 4, "start"], [mx - 6, my + 4, "end"], [mx + 6, my + 22, "start"], [mx + 6, my - 16, "start"]]
       : [...beside, [mx, my - 6, "middle"], [mx, my + 15, "middle"], [mx, my - 24, "middle"], [mx, my + 32, "middle"]], text, { "data-point-delta": "" });
   }

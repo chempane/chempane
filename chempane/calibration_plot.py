@@ -30,6 +30,7 @@ def build_figure(
     x_label: str = "Concentration",
     y_label: str = "Signal",
     diagnostics: bool = False,
+    ratio: bool = False,
 ) -> Figure:
     raw_x_label, raw_y_label = x_label, y_label
     title, x_label, y_label = safe_text(title), safe_text(x_label), safe_text(y_label)
@@ -114,7 +115,7 @@ def build_figure(
     ax.legend(frameon=False, loc="best")
     fig.tight_layout()
     _place_sample_labels(fig, ax, regression, x, y, line_x, labels)
-    _name_points(fig, regression, unknowns, raw_x_label, raw_y_label)
+    _name_points(fig, regression, unknowns, raw_x_label, raw_y_label, ratio)
     return fig
 
 
@@ -128,11 +129,12 @@ def _shown(text: str) -> float:
     return float(text.split()[0].replace("−", "-"))
 
 
-def _name_points(fig, regression: dict, unknowns: Sequence[dict], x_label: str, y_label: str) -> None:
+def _name_points(fig, regression: dict, unknowns: Sequence[dict], x_label: str, y_label: str,
+                 ratio: bool) -> None:
     """Standards, Proben und der Achsenabschnitt der Standardaddition als benannte Punkte."""
     unit = standard_unit(x_label)
-    # Mit innerem Standard tragen beide Achsen Verhältnisse zu ihm, keine Konzentration und kein Rohsignal.
-    ratio = x_label.startswith("Concentration ratio")
+    # ratio: Mit innerem Standard tragen beide Achsen Verhältnisse zu ihm, keine Konzentration und kein Rohsignal.
+    # Der Aufrufer sagt es; am Achsentext wäre es geraten, den darf der Nutzer frei wählen.
     signal_name = "signal ratio" if ratio else "signal"
 
     def amount(text: str) -> str:

@@ -78,11 +78,12 @@ every step.
 - A mechanism takes two substrates with at most 30 heavy atoms in total and 30 explicit atoms each.
   Supported families are SN1, SN2, E1, E2, HX addition to an alkene, Fischer esterification and
   basic ester hydrolysis. Both comparisons and mechanisms must fit in a result under 110,000 characters.
-- A protein or antibody appears as a rotatable trace of its backbone, up to 1,500 residues, from the PDB
+- A protein or antibody appears as a rotatable 3D ribbon model, up to 1,500 residues, from the PDB
   or, if no experimental structure is available, as a predicted AlphaFold model. Give a name with the species,
   such as "human insulin", or a human gene symbol. Family names such as "actin" may need a more specific
   name. The result names the entry and, where the full length is known, how much of the protein is shown.
-  Bound groups such as heme and the cartoon view are only in the local server, which also writes image files.
+  Without WebGL2 the panel shows a flat backbone trace. Bound groups such as heme are shown only by the local
+  server, which also writes image files.
 - The hosted connector has no separate database lookup tool, SVG or CDXML files or Anki export. Those are in the local server.
 
 ## Limits

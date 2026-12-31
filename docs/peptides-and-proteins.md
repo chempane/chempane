@@ -79,8 +79,8 @@ turns with the mouse: drag to rotate, pinch or ⌘/Ctrl+scroll to zoom
 (plain scrolling keeps scrolling the chat), right-drag to move. The buttons
 switch the colouring (secondary structure; chain, when there are several;
 rainbow N→C; pLDDT confidence for AlphaFold models) and between Cartoon and Trace; Reset returns
-to the starting view. The picture area is a square as wide as the panel, at
-most 720 px. **Export PNG** saves the cartoon as shown.
+to the starting view. In the chat the picture area is as wide as the
+panel and 440 px high. **Export PNG** saves the cartoon as shown.
 
 <img src="images/protein-panel-lysozyme.png" alt="Protein panel: Lysozyme C, Gallus gallus (hen egg white), PDB 1LYZ chain A, 129 residues, cartoon with red helices, yellow strands and grey loops, buttons Secondary, Rainbow N→C, Cartoon, Trace and Reset" width="420">
 

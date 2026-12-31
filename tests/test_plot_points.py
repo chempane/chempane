@@ -454,3 +454,10 @@ def test_station_without_a_label_gets_the_default_name_in_the_block_only():
     svg = energy((0, 50, -20), labels=["Reactants", " ", "Products"])
     assert [p["label"] for p in points_of(svg)["points"]] == ["Reactants", "TS", "Products"]
     assert svg.count("TS") == 1
+
+
+def test_ratio_wording_follows_the_calculation_not_the_axis_text():
+    label = "Concentration ratio (%)"
+    plain = points_of(calib(x_label=label))["points"]
+    assert all("ratio" not in p["text"] for p in plain)
+    assert points_of(calib(x_label=label, ratio=True))["points"][0]["text"].startswith("ratio 1 · signal ratio 0.052")

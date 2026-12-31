@@ -12,23 +12,21 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 - TLC plates can show spots in the color seen on the plate: each spot takes an optional `color` (yellow, orange, red, pink, purple, blue, blue-green, green, yellow-green, brown, gray), and the question sent from the panel names it. Without a color the spot is drawn in the same gray as before. A name close to the solvent front moves below its spot when there is room, instead of being crossed by the front line.
 
-- The hosted connector draws proteins as shaded 3D ribbons with arrows for strands, instead of a flat backbone line. Without WebGL2 the panel keeps the flat line.
+- The hosted connector adds `generate_protein_or_antibody`: proteins and antibodies as shaded, rotatable 3D ribbons with arrows for strands, up to 1,500 residues, from the PDB or AlphaFold. An ambiguous name returns suggestions to choose from. Without WebGL2 the panel shows a flat backbone line.
 
 - In the hosted protein view, Claude can look at and steer the ribbon model through five tools the panel itself offers: `capture_view`, `highlight_residues`, `zoom_to_residues`, `rotate_view` and `set_color_mode`. Each needs the user's permission in the host. A "Previous view" button steps back, and a change waits while the user is dragging the model. Hosts that do not call panel tools are unaffected.
 
-- The panel lets the user pick parts of a result and ask about them. Protein: strands and helices as buttons per chain, coloured and named in the model, with residue count and, for two sections, the Cα distance. Spectrum: the pinned point. TLC plate: spots, with ΔRf for two. Molecule: a single atom or a stereocentre. A status line states what is selected, an optional own label appears in the picture, and "Continue in chat" sends a sentence that spells the selection out. Escape clears it. In study mode the selection names neither compound nor group. In the hosted protein view the stage in the chat is 440 px high instead of 520, so model and buttons fit together.
+- The panel lets the user pick parts of a result and ask about them. Protein: strands and helices as buttons per chain, coloured in the model (the hosted view also writes their names into it), with residue count and, for two sections, the Cα distance. Spectrum: the pinned point. TLC plate: spots, with ΔRf for two. Molecule: a single atom or a stereocentre. A status line states what is selected, an optional own label appears in the picture (for proteins, in the hosted view), and "Continue in chat" sends a sentence that spells the selection out. Escape clears it. In study mode the selection names neither compound nor group. In the chat the protein view is 440 px high instead of 520, so model and buttons fit together.
 
 - Curves, spectra and energy profiles carry named points the user can pick: equivalence and buffer points, pKa crossings, bands and mass peaks, Cmax, EC50, standards and samples of a calibration line, and the levels of an energy profile. A button or a click near the point rings it in the picture; two points give the difference (ΔV and ΔpH, Δ in cm⁻¹, nm, ppm or m/z, ΔE), and "Continue in chat" asks about exactly these points. Schematic energy templates carry no numbers and say so. The points travel as a `<desc id="chempane-points">` block in the SVG; the drawing itself does not change.
 
 - 3D models, mechanisms and reactions let the user pick a part and ask about it. 3D model: tap atoms in order; two give the distance in Å, three the angle, four the torsion angle, always labelled "in this computed conformer". Dragging still rotates and never picks an atom. Mechanism: a curved arrow, named by where its electrons start and end (for example "lone pair on O⁻ → C"); in practice mode nothing about a covered step is in the page. Reaction: a compound with its role and its coefficient as drawn, also after "Apply coefficients" and "Undo", plus "Draw this compound". The arrow texts travel as a `<desc id="chempane-arrows">` block in the step SVG; the drawings do not change.
 
-- Comparing two structures names what differs and lets the user pick it: "OH → OCOCH₃" for salicylic acid and aspirin. A button or a click in either drawing rings the place in both, and "Continue in chat" asks about this difference with both compound names. Everything attached to the same shared atom is one difference. A name appears only where it follows from the structures; otherwise it reads "difference 1" with the number of marked atoms and bonds. Pairs that differ only in stereochemistry, identical compounds and comparisons of three or four structures stay as they were. The drawing itself does not change.
+- Comparing two structures names what differs and lets the user pick it: "OH → OCOCH₃" for salicylic acid and aspirin. A button or a click in either drawing rings the place in both, and "Continue in chat" asks about this difference with both compound names. Everything attached to the same shared atom is one difference. A name appears only where it follows from the structures; otherwise it reads "difference 1" with the number of marked atoms and bonds. Pairs that differ only in stereochemistry, identical compounds and comparisons of three or four structures stay as they were.
 
 - The hosted connector adds `compare_molecules` for two structures and `generate_mechanism` for reaction steps with curved arrows. Two starter prompts compare alcohols and show an SN2 mechanism.
 
-- The public hosted connector now offers `generate_3d`: a rotatable 3D model for structures of up to 80 heavy atoms. The server builds one model at a time; other 3D requests that arrive while it is busy get a message to retry shortly.
-
-- When enabled, hosted `generate_3d` tries PubChem coordinates for compound names and labels the source. Typed structures and missing matches use RDKit on the server.
+- The hosted connector adds `generate_3d`: a rotatable 3D model for structures of up to 80 heavy atoms. For compound names it tries PubChem coordinates first and labels the source; typed structures and missing matches are computed with RDKit on the server. One model is built at a time; a request that still finds the server busy after a short wait gets a message to retry. 3D models, comparisons and proteins share a CPU allowance per network (IPv4 address or IPv6 /64).
 
 - The hosted connector names its logo, title and website, for hosts that show them.
 
@@ -36,28 +34,23 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Comparisons of two molecules align the drawings on the common scaffold where possible and highlight changes in bond order between shared atoms.
+
+- Invalid arguments return a short message per field with the expected values and an example, without repeating the input.
+
+- RDKit 2026.9.3 or later is required. Older versions already failed on structures with open stereochemistry.
+
 - New plugin description.
 
 ### Fixed
 
-- TLC plates: the ΔRf of two spots in the same lane is written along its measuring line. It used to run across the edge of the plate and the Rf axis.
-
-- Spectra: the difference between two close peaks, such as M and M+2, stands beside them instead of on top of them.
-- Hosted 3D models of cage compounds such as cubane and adamantane no longer say "Stereo unspecified". The cage allows only one form.
-
-- A reaction species written as `[NH3+0]` is named NH₃. The panel used to call it NH₃⁺.
-
 - 3D models of salts and other separate particles place the particles side by side. Na⁺ and Cl⁻ used to sit on the same point, so only one of them was visible. The gap is for display only.
 
-- Labels in UV/Vis, fluorescence, NIR, Raman and NMR spectra sit on the drawn curve wherever neighbouring bands raise it by more than 2 %. Until now this applied only when the sum exceeded the axis.
-
-- Spectra: closely spaced bands no longer run off the top of the plot when they add up (UV/Vis bands at 260 and 275 nm, for example); the axis grows with the curve and the labels sit on it. In CD and ORD spectra with overlapping bands the labels now sit on the drawn curve instead of floating beside it.
-- Local and hosted two-molecule comparisons align drawings on the common scaffold where possible and highlight changes in bond order between shared atoms.
-- Hosted 3D calculations now use separate CPU credit per network (IPv4 address or IPv6 /64). A large calculation can delay the next one from the same network. A separate server-wide limit protects other tools during sustained load.
+- Spectra: closely spaced bands no longer run off the top of the plot when they add up (UV/Vis bands at 260 and 275 nm, for example); the axis grows with the curve. Labels in UV/Vis, fluorescence, NIR, Raman, NMR, CD and ORD spectra sit on the drawn curve wherever neighbouring bands shift it by more than 2 %.
 - IR bands: several ranges now follow measured spectra. The aromatic ring band reaches 1615 cm⁻¹; diaryl ketones without an ortho or para donor start at 1660 and six-membered cyclic enones at 1655; N-aroyl and N-acetyl derivatives of pyrrole and indole get their own C=O bands (1670–1700 and 1700–1730); free fenamic acids show 1650–1665 unless an ortho hydroxyl group is present, and 2-hydroxybenzoic acids show 1650–1675; a benzofuran-3-one shows 1705–1715. 2-Arylpropionic acids keep the usual acid range with a note that a solid can show two bands outside it.
 - `generate_reaction` now uses the same molar mass calculation as `calculate_solution` for the atom economy whenever possible (234.29 g/mol for dibenzalacetone in both).
 - Privacy: more structures typed together with other text are now refused locally instead of being looked up as a name. This covers a letters-only SMILES of five or more heavy atoms next to other text, a SMILES of any size next to a label word such as `batch`, and an InChI that starts with `InChI:` or `1S/` instead of `InChI=`. An underscore now counts as a separator, like a space. Smaller letters-only chains next to other text (`CCO reference`), shorthand such as `PhCCNMe` and a structure glued to a label can still be sent as a name; the privacy page and docs now say so.
-- IR bands: 2-pyridone, cytosine, guanine, quinazolin-4-one and 4-quinolone now list the ring C=O (1640–1700 cm⁻¹) and the ring N–H (2840–3250 cm⁻¹); the carbonyl footnote appears only when a C=O band is listed.
+- IR bands: 2-pyridone, cytosine, guanine, quinazolin-4-one and 4-quinolone now list the ring C=O (1640–1700 cm⁻¹) and the ring N–H (2840–3250 cm⁻¹).
 - IR bands: imidazole, benzimidazole and theophylline now list the ring N–H (2600–3150 cm⁻¹), theobromine the imide N–H (3110–3150 cm⁻¹), pyrrole and indole the ring N–H (3400–3500 cm⁻¹); N-methylated rings such as caffeine list none.
 - IR bands: uracil, thymine, pyrazole, indazole, 1H-1,2,4-triazole, 1H-benzotriazole, 1H-tetrazole, 2-benzimidazolone and uric acid now list a ring N–H band; an N–D ring lists none.
 - `predict_spectrum` with a wavenumber lists general groups before specific ring systems.
@@ -67,7 +60,7 @@ this project uses [Semantic Versioning](https://semver.org/).
 - "2-benzimidazolone" resolves to the structure with both N–H.
 - Functional groups: non-aromatic C=C bonds are listed as "Alkene", or "Alkene (carbonyl-conjugated)" next to a C=O.
 - Titration curves: an equivalence point without a visible pH jump (third step of phosphoric acid in water) is drawn dotted and labelled "no visible jump in water", in the figure and in the notes.
-- Calibration: samples, LOD and LOQ carry the unit of the standards from the axis label; the sample value is rounded to the residual scatter and both limits to two significant figures.
+- Calibration: samples, LOD and LOQ carry the unit of the standards from the axis label; samples read with `unknown_signals` are rounded to the residual scatter, both limits to two significant figures.
 
 - Repeated oral dosing: `generate_pk_curve` and `calculate_pharmacokinetics` label Cmax, tmax and AUC as single-dose values
   and add Cmax,ss, tmax,ss and Cmin,ss; the calculator no longer ignores the dosing interval for `oral`.

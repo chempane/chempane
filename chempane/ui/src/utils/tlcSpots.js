@@ -102,7 +102,9 @@ function measure(svgEl, layer, [a, b], text, color) {
     if ((x - from) * (x - p.cx) > 0) add("line", { x1: from, y1: p.cy, x2: x, y2: p.cy, ...line, "stroke-dasharray": "3 3" });
   }
   add("line", { x1: x, y1: a.cy, x2: x, y2: b.cy, ...line });
-  const y = (a.cy + b.cy) / 2;
+  const mid = (a.cy + b.cy) / 2, height = Number((svgEl.getAttribute("viewBox") || "").split(/[\s,]+/)[3]) || Infinity;
+  // Hochkant zählt die Textlänge nach oben und unten (6,6 je Zeichen, großzügig): Eine lange eigene Beschriftung rückt ins Bild
+  const half = Math.min(text.length * 3.3, height / 2), y = lane ? Math.min(Math.max(mid, half), height - half) : mid;
   // Links neben einer Bahn ist nur ein schmaler Streifen frei: waagerecht liefe die Schrift über Plattenrand und Achse
   write(layer, lane ? { x: x - 5, y, "text-anchor": "middle", transform: `rotate(-90 ${x - 5} ${y})` }
     : { x: x - 5, y: y + 4, "text-anchor": "end" }, text, color);

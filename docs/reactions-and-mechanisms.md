@@ -60,8 +60,8 @@ shows one drawing at a time with **Back / Next**. The drawings use your substrat
 
 | Family | What it takes | Drawings |
 |---|---|---|
-| SN2 | a methyl, primary or secondary alkyl halide and one anionic nucleophile (OH⁻, CN⁻, I⁻, Br⁻, RO⁻, N₃⁻, RS⁻/HS⁻); a stereocentre is inverted | One concerted step shown as reactants with backside attack, the transition state and the products (here (S)) |
-| SN1 | a tertiary or benzylic halide with water, an alcohol or one of those anions | 6: reactants, leaving group departs, carbocation, nucleophilic attack, deprotonation of the oxonium ion, products |
+| SN2 | a methyl, primary or secondary alkyl halide and one anionic nucleophile (OH⁻, CN⁻, I⁻, Br⁻, RO⁻, phenoxide, N₃⁻, RS⁻/HS⁻); a stereocentre is inverted | One concerted step shown as reactants with backside attack, the transition state and the products (here (S)) |
+| SN1 | a tertiary or benzylic halide with water, an alcohol or one of those anions except phenoxide | 6: reactants, leaving group departs, carbocation, nucleophilic attack, deprotonation of the oxonium ion, products |
 | Fischer esterification | one carboxylic acid and one primary or secondary alcohol | 8, joined by ⇌; a second solvent molecule carries the proton instead of a free H⁺ |
 | E2 | an alkyl chloride, bromide or iodide with a β-hydrogen and hydroxide or an alkoxide (RO⁻) | One concerted step in 2 views: the base takes the β-H while the leaving group departs, H and X anti-periplanar; then the products. The more substituted alkene (Saytzeff); with *tert*-butoxide the less substituted one (Hofmann) |
 | E1 | a tertiary or secondary benzylic halide in water or one alcohol (water if no solvent is named) | 3: the leaving group departs, the carbocation loses a β-H to the solvent, products (the more substituted alkene) |

@@ -174,7 +174,9 @@ a name points to that day. Accepted names include "heme", "Häm", "protoheme",
 <p align="center"><img src="../assets/caffeine.png" alt="Caffeine structure, rendered by generate_molecule" width="380"></p>
 
 **Comparisons.** `compare_molecules` draws two to four structures side by
-side, keeps the shared scaffold neutral and highlights what differs:
+side, keeps the shared scaffold neutral and highlights what differs. Two structures are
+aligned on the scaffold where possible, and the panel names what differs
+("OH → OCOCH₃") so you can pick it. Differences in stereochemistry are not highlighted:
 
 <p align="center"><img src="../assets/demo-compare.gif" alt="Ibuprofen, naproxen and ketoprofen side by side with differences highlighted in the chat panel" width="800"></p>
 
@@ -189,10 +191,11 @@ draws SN2, SN1, E2, E1, HX addition to alkenes, Fischer esterification and basic
 ester hydrolysis with the substrates you name, with curved electron-flow arrows
 and an **Overview**. **Back / Next** navigates the **Views** tab for SN2 and E2
 (one concerted step) and **Step by step** for the other mechanisms.
+Pick a curved arrow to see where its electrons start and end.
 SN2 shows one concerted step across views of the reactants, transition state and products. It
 takes a methyl, primary or secondary alkyl halide with one anionic nucleophile
-(OH⁻, CN⁻, I⁻, Br⁻, RO⁻, N₃⁻, RS⁻/HS⁻) and inverts a stereocentre; SN1 takes a
-tertiary or benzylic halide with water, an alcohol or one of those anions (an
+(OH⁻, CN⁻, I⁻, Br⁻, RO⁻, phenoxide, N₃⁻, RS⁻/HS⁻) and inverts a stereocentre; SN1 takes a
+tertiary or benzylic halide with water, an alcohol or one of those anions except phenoxide (an
 allylic halide is refused: its cation gives two products); Fischer takes one
 carboxylic acid and one primary or secondary alcohol; its steps are joined
 by ⇌ and a second solvent molecule carries the proton instead of a free H⁺.
@@ -212,7 +215,8 @@ are not available.
 
 **3D.** `generate_3d` embeds one conformer (ETKDGv3, then MMFF or UFF), opens a
 ball-and-stick panel you drag to rotate (with **Reset view**, formula and molar
-mass) and writes an SDF file; the same model is behind the `3D` button of every
+mass) and writes an SDF file. Tap two atoms for the distance, three for the angle
+and four for the torsion angle, all in this computed conformer; the same model is behind the `3D` button of every
 molecule panel:
 
 <p align="center"><img src="../assets/wave1-3d.png" alt="Ball-and-stick projection of the caffeine conformer that generate_3d embeds; the panel shows the same atoms and lets you rotate them" width="420"></p>
@@ -230,6 +234,10 @@ snaps to a dosing time within three CSS pixels. With the chart focused,
 use the left and right arrows to move, Shift for larger steps, Home and End
 for the edges and Escape to clear the marker. In compatible hosts, choose
 **Explain this point** or ask Claude to [mark a value](lab-graphics.md#reading-a-curve-together).
+
+These diagrams, energy profiles and calibration lines also carry named points: equivalence
+points, pKa values, bands, levels. Pick one with a button or a click; two show the
+difference where the diagram has one. **Continue in chat** asks about the selection, Escape clears it.
 Titration curves, species distributions and calibration curves group longer
 lists of results under **Key values**.
 
@@ -241,7 +249,9 @@ ORD, CD, ¹H/¹³C NMR and mass spectra with the axis conventions of each type
 
 **TLC plates.** `generate_tlc` draws start line, solvent front, one labelled
 lane per application point, the Rf value at every spot, and the mobile phase
-and detection as a caption:
+and detection as a caption. An optional `color` per spot (yellow, orange, red, pink,
+purple, blue, blue-green, green, yellow-green, brown, gray) draws it as seen on the
+plate. Pick two spots to read ΔRf:
 
 <p align="center"><img src="../assets/tlc-wave2.png" alt="TLC plate sketch with three lanes: starting material at Rf 0.30, product at 0.65, co-spot with both; mobile phase hexane/ethyl acetate 7:3" width="500"></p>
 

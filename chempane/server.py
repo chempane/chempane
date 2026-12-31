@@ -2360,6 +2360,7 @@ def _calibration_figure(
         "title": substance,
         "x_label": x_label,
         "y_label": y_label,
+        "ratio": bool(internal),
     }
     payload = PlotPayload(
         name=title,

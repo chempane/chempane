@@ -32,7 +32,7 @@ curves.
 - **Checked before it ships.** About 13,700 tests, 67 inputs pinned to their InChIKey, browser host checks, and a scripted Claude Desktop probe of the hosted connector.
 - **Free.** No additional API key, no ChemDraw licence. Apache-2.0; unofficial, not affiliated with Revvity.
 
-**In the Claude directory:** chempane is listed in the plugin directory of Claude (Claude Code, Cowork and the Claude apps). [Open the directory entry](https://claude.ai/customize/plugins/id/9a59cbe1-a9a4-40f3-a87c-cc3d7e697ac6%40anthropic-plugin-directory?via=directory) or search for "chempane" there and add it; no install, no sign-in. The directory entry uses the [hosted connector](https://github.com/chempane/chempane/blob/main/docs/remote-connector.md), which draws structures and 3D models, compares two molecules, shows reaction schemes and step-by-step mechanisms, and handles lab graphics and calculations. For the full set of tools, including database lookup and file export, install chempane locally:
+**In the Claude directory:** chempane is listed in the plugin directory of Claude (Claude Code, Cowork and the Claude apps). [Open the directory entry](https://claude.ai/customize/plugins/id/9a59cbe1-a9a4-40f3-a87c-cc3d7e697ac6%40anthropic-plugin-directory?via=directory) or search for "chempane" there and add it; no install, no sign-in. The directory entry uses the [hosted connector](https://github.com/chempane/chempane/blob/main/docs/remote-connector.md), which draws structures, 3D models, proteins and antibodies, compares two molecules, shows reaction schemes and step-by-step mechanisms, and handles lab graphics and calculations. For the full set of tools, including database lookup and file export, install chempane locally:
 
 **Install in Claude Desktop (macOS):** download
 `chemdraw-mcp-<version>.mcpb` from the
@@ -282,7 +282,7 @@ typed SMILES or InChI to PubChem, ChEBI, UniProt or KEGG. Details:
 
 - Lab graphics draw the numbers they are given. For a named compound Claude supplies literature values from memory; check them.
 - Curved-arrow mechanisms exist for SN1, SN2, E1, E2, HX addition to alkenes, Fischer esterification and basic ester hydrolysis only; other reactions get the net scheme.
-- Proteins: cartoon without side chains, up to 3000 residues; bound groups such as heme or an inhibitor are shown, water, buffer and detergents are not. Peptides from a sequence take up to 20 residues.
+- Proteins: cartoon without side chains, up to 3000 residues; bound groups such as heme or an inhibitor are shown, water, buffer and detergents are not. The hosted connector shows up to 1,500 residues and no bound groups. Peptides from a sequence take up to 20 residues.
 - Names, data sheets and proteins need the internet; without Java, systematic IUPAC names do too.
 - Claude Desktop often answers knowledge questions from memory; add "use chempane" to the prompt. Claude Desktop runs the extension on macOS; Windows is not supported yet, because its launcher needs a POSIX shell. In an organization that turns on the desktop extension allowlist, no extension installs from a `.mcpb` file unless an admin uploads it; where IT requires signed extensions, this unsigned bundle is blocked.
 

@@ -15,7 +15,7 @@ classifiers = [
 ]
 requires-python = ">=3.11"
 dependencies = [
-    "rdkit",
+    "rdkit>=2026.9.3",
     "lxml",
     "requests",
     "mcp>=2.3,<3",
