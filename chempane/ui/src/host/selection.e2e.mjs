@@ -95,6 +95,10 @@ CASES = {
 out = {"html": remote.remote_app_ui(), "results": {}}
 for key, (tool, args) in CASES.items():
     out["results"][key] = asyncio.run(host.call_tool(tool, args)).model_dump(mode="json", by_alias=True, exclude_none=True)
+# Fehlerfall: die Meldung, wie der Server sie über die Leitung gibt
+from mcp.server.mcpserver.exceptions import ToolError
+try: asyncio.run(host.call_tool(PH, {"topic": "buffer", "pka": 4.76}))
+except ToolError as exc: out["results"]["refused"] = {"content": [{"type": "text", "text": str(exc)}], "isError": True}
 # Alter Chat: dasselbe Diagramm, wie es vor W23 gespeichert wurde
 import copy, re
 out["results"]["old"] = copy.deepcopy(out["results"]["titration"])
@@ -125,7 +129,7 @@ const out = join(mkdtempSync(join(tmpdir(), "auswahl-host-")), "host.js");
 await build({ entryPoints: [join(here, "host-entry.js")], bundle: true, format: "iife", outfile: out, logLevel: "error" });
 const browser = await chromium.launch();
 
-async function open(key, { width = 860, colorScheme = "light", hostCapabilities = CAPS, prelude, mode, answer } = {}) {
+async function open(key, { width = 860, colorScheme = "light", hostCapabilities = CAPS, prelude, mode, answer, ready = "[data-panel]" } = {}) {
   const page = await browser.newPage({ viewport: { width: width + 20, height: 1300 }, colorScheme, reducedMotion: "reduce" });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -136,7 +140,7 @@ async function open(key, { width = 860, colorScheme = "light", hostCapabilities 
     hostContext: { displayMode: mode || "inline", platform: "web", theme: colorScheme, availableDisplayModes: ["inline", "fullscreen"],
       containerDimensions: mode ? { width, height: 700 } : { width, maxHeight: 6000 } } });
   const f = page.frames().at(-1);
-  await f.waitForSelector("[data-panel]");
+  await f.waitForSelector(ready);
   if (["lysozyme", "trastuzumab", "igg"].includes(key)) await f.waitForSelector("[data-protein-viewer]:not([data-protein-viewer=loading])");
   const p = {
     page, f, errors,
@@ -736,6 +740,13 @@ try {
   for (const width of [860, 360]) {
     const p = await open("hostile", { width });
     check(await p.f.locator("img").count() === 0 && await p.sideways() <= 0 && p.errors.length === 0, `fremder Name ${width}px: bleibt Text und läuft nicht über`);
+    await p.close();
+  }
+  {
+    const p = await open("refused", { ready: "body *" });
+    await p.page.waitForTimeout(400);
+    const shown = (await p.f.locator("body").innerText()).replace(/\s+/g, " "), said = results.refused.content[0].text.replace(/^Error executing tool \w+: /, "").replace(/\s+/g, " ").trim();
+    check(shown.includes(said) && p.errors.length === 0, `Fehlerfall: das Panel zeigt die Meldung „${said.slice(0, 90)}“ statt leer zu bleiben`);
     await p.close();
   }
   {
