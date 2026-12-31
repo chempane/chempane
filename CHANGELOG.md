@@ -38,6 +38,10 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- TLC plates: the ΔRf of two spots in the same lane is written along its measuring line. It used to run across the edge of the plate and the Rf axis.
+
+- Spectra: the difference between two close peaks, such as M and M+2, stands beside them instead of on top of them.
+
 - A reaction species written as `[NH3+0]` is named NH₃. The panel used to call it NH₃⁺.
 
 - 3D models of salts and other separate particles place the particles side by side. Na⁺ and Cl⁻ used to sit on the same point, so only one of them was visible. The gap is for display only.

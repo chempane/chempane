@@ -30,3 +30,34 @@ test("DC: Die Hilfslinie beginnt hinter dem Rf-Wert neben dem Fleck", () => {
   assert.ok(num(left, "x1") < num(left, "x2"), "läuft nach rechts zur Maßlinie");
   assert.equal(num(right, "x1"), 285 - 32 - 3, "der rechte Fleck hat links keinen Wert");
 });
+
+test("DC: ΔRf in derselben Bahn läuft an der Maßlinie entlang und bleibt auf der Platte", () => {
+  // Maße der Platte mit einer Bahn: Rand bei 75,4, Achse bei 53
+  const svg = svgOf("", "0 0 259.2 468");
+  drawRings(svg, [{ cx: 150, cy: 104, rx: 33, ry: 7 }, { cx: 150, cy: 318, rx: 33, ry: 7 }], { picked: [0, 1], color: "#a2308e", delta: "ΔRf 0.76" });
+  const text = svg.querySelector("text"), x = num(text, "x"), y = num(text, "y");
+  assert.equal(text.getAttribute("transform"), `rotate(-90 ${x} ${y})`);
+  assert.equal(text.getAttribute("text-anchor"), "middle");
+  assert.equal(y, 211, "mittig zwischen den Flecken");
+  assert.ok(x - 11 > 75.4 && x < 105, `Schrift von ${x - 11} bis ${x}`);
+});
+
+test("Massenspektrum: Δm/z zweier enger Peaks steht daneben, nicht auf den Strichen", () => {
+  const svg = svgOf("");
+  const block = { schematic: false, delta: [{ of: "x", symbol: "Δm/z" }], x: { unit: "" }, y: { unit: "%" }, points: [] };
+  const chosen = [{ id: "peak4", label: "M", text: "m/z 156", at: [641.39, 187.89], x: 156 }, { id: "peak5", label: "M+2", text: "m/z 158", at: [648.89, 198.33], x: 158 }];
+  drawPoints(svg, block, { chosen });
+  const text = svg.querySelector("[data-point-delta]"), x = num(text, "x"), w = 6.6 * text.textContent.length;
+  assert.equal(text.textContent, "Δm/z 2");
+  const x0 = x - ({ end: 1, middle: 0.5 }[text.getAttribute("text-anchor")] || 0) * w;
+  assert.ok(x0 > 648.89 + 7 || x0 + w < 641.39 - 7, `Schrift von ${x0} bis ${x0 + w}`);
+});
+
+test("Weit auseinanderliegende Punkte behalten die Differenz mittig an der Maßlinie", () => {
+  const svg = svgOf("");
+  const block = { schematic: false, delta: [{ of: "x", symbol: "Δm/z" }], x: { unit: "" }, y: { unit: "%" }, points: [] };
+  drawPoints(svg, block, { chosen: [{ id: "a", label: "A", text: "m/z 77", at: [345, 73], x: 77 }, { id: "b", label: "B", text: "m/z 156", at: [641, 188], x: 156 }] });
+  const text = svg.querySelector("[data-point-delta]");
+  assert.equal(text.getAttribute("text-anchor"), "middle");
+  assert.equal(num(text, "x"), 493);
+});

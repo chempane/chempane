@@ -80,7 +80,7 @@ export function drawRings(svgEl, places, { picked = [], preview = -1, color, del
   if (layer.childNodes.length) svgEl.appendChild(layer);
 }
 
-// Zwei Flecken: senkrechte Maßlinie mit „ΔRf 0.35“, zwischen den Bahnen oder links neben derselben Bahn
+// Zwei Flecken: senkrechte Maßlinie mit „ΔRf 0.35“, zwischen den Bahnen oder hochkant links neben derselben Bahn
 function measure(svgEl, layer, [a, b], text, color) {
   // Rechts neben jedem Fleck steht sein Rf-Wert (8 px, je Zeichen gut 5): Die Hilfslinie beginnt dahinter
   const values = [...svgEl.querySelectorAll("text")].filter((t) => /^[01]\.\d\d$/.test(t.textContent.trim()));
@@ -102,7 +102,10 @@ function measure(svgEl, layer, [a, b], text, color) {
     if ((x - from) * (x - p.cx) > 0) add("line", { x1: from, y1: p.cy, x2: x, y2: p.cy, ...line, "stroke-dasharray": "3 3" });
   }
   add("line", { x1: x, y1: a.cy, x2: x, y2: b.cy, ...line });
-  write(layer, { x: x - 5, y: (a.cy + b.cy) / 2 + 4, "text-anchor": "end" }, text, color);
+  const y = (a.cy + b.cy) / 2;
+  // Links neben einer Bahn ist nur ein schmaler Streifen frei: waagerecht liefe die Schrift über Plattenrand und Achse
+  write(layer, lane ? { x: x - 5, y, "text-anchor": "middle", transform: `rotate(-90 ${x - 5} ${y})` }
+    : { x: x - 5, y: y + 4, "text-anchor": "end" }, text, color);
 }
 
 // Schrift auf der hellen Platte, in beiden Themen gleich
