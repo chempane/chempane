@@ -52,7 +52,7 @@ from starlette.routing import Route
 from chempane import mechanism_arrows, plot_points, remote_budget
 from chempane.arg_errors import BoundedErrorServer
 from chempane.calculator.lab import LabRequest
-from chempane.generator import generate_2d
+from chempane.generator import generate_2d, stereo_fixed_by_cage
 from chempane.payloads import (
     CalibrationAssay,
     FunctionalGroup,
@@ -682,6 +682,10 @@ def _purge_conformers():
 def _has_open_stereo(mol):
     from rdkit import Chem
 
+    # Legt ein Käfig alles fest (Cuban, Adamantan), ist nichts offen, obwohl
+    # RDKit die Brückenköpfe nennt.
+    if stereo_fixed_by_cage(mol):
+        return False
     # Terminales =NH in Amidinen/Guanidinen: RDKit meldet auch hier eine
     # offene C=N-Konfiguration. Nur diese Bindung ausnehmen, weder Oxime
     # noch N-substituierte Imine oder weitere Stereozentren (z. B. Arginin).

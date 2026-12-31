@@ -56,6 +56,12 @@ def generate_2d(mol: Chem.Mol) -> Chem.Mol:
 BRIDGED_MIN_GAP = 0.25  # Abstand Atom ↔ fremde Bindung in Bindungslängen
 
 
+def stereo_fixed_by_cage(mol: Chem.Mol) -> bool:
+    """True, wenn ein verbrücktes Ringsystem alle offenen Elemente festlegt."""
+    open_count = len(_open_elements(mol))
+    return open_count > 0 and _is_bridged(mol) and _single_stereoisomer(mol, open_count)
+
+
 def _is_bridged(mol: Chem.Mol) -> bool:
     """Käfig: zwei kleinste Ringe teilen mehr als eine Bindung, oder ein Atom liegt in drei Ringen (Cuban)."""
     info = mol.GetRingInfo()

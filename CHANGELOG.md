@@ -41,6 +41,7 @@ this project uses [Semantic Versioning](https://semver.org/).
 - TLC plates: the ΔRf of two spots in the same lane is written along its measuring line. It used to run across the edge of the plate and the Rf axis.
 
 - Spectra: the difference between two close peaks, such as M and M+2, stands beside them instead of on top of them.
+- Hosted 3D models of cage compounds such as cubane and adamantane no longer say "Stereo unspecified". The cage allows only one form.
 
 - A reaction species written as `[NH3+0]` is named NH₃. The panel used to call it NH₃⁺.
 

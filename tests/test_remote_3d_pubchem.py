@@ -355,3 +355,17 @@ def test_konformer_trennt_tautomere_und_verfaellt(monkeypatch):
     monkeypatch.setattr(remote, "time", Mock(wraps=remote.time, monotonic=lambda: now + 301))
     remote.remote_generate_3d("Oc1ccccn1")
     assert embed.call_count == 3
+
+
+def test_stereohinweis_schweigt_wenn_der_kaefig_alles_festlegt():
+    """Cuban und Adamantan haben genau eine Form; RDKit nennt die Brückenköpfe trotzdem offen."""
+    faelle = {
+        "C12C3C4C1C5C2C3C45": False,  # Cuban
+        "C1C2CC3CC1CC(C2)C3": False,  # Adamantan
+        "C1CC2CCC1C2": False,  # Norbornan
+        "CC(O)C12CC3CC(CC(C3)C1)C2": True,  # 1-Adamantylethanol: Carbinol-C offen
+        "CC1(C)C2CCC1(C)C(=O)C2": True,  # Campher: zwei Enantiomere
+        "C1CCC2CCCCC2C1": True,  # Decalin: cis/trans
+        "CC1CCC(C)CC1": True,  # 1,4-Dimethylcyclohexan: cis/trans
+    }
+    assert {s: remote._has_open_stereo(Chem.MolFromSmiles(s)) for s in faelle} == faelle
