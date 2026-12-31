@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import ExpandButton, { useCanExpand } from "./components/ExpandButton";
 import ContinueRow from "./components/ContinueRow";
 import { SelectionStatus, useEscape } from "./components/Selection";
-import { Button, Hint, Panel, PanelHead } from "./components/Panel";
+import { Button, Panel, PanelHead } from "./components/Panel";
 import { useModelContextReport } from "./ModelContext";
 import { HIGHLIGHT_COLOR } from "./protein/viewTools.js";
 import { calculationFollowUps } from "./utils/followUps.js";
@@ -13,7 +13,7 @@ import { bands, equation, label, quote } from "./utils/calculation.js";
 // Frage nennt Formel und eingesetzte Zahlen. Alle Zahlen kommen fertig vom Server, das Panel rechnet nichts.
 // Regler und Eingabefelder (W27) gehören über die Schritte und brauchen ein eigenes Payload-Feld `inputs`.
 
-const FOLD = 4; // so viele Schritte einer Gruppe stehen da, der Rest auf Wunsch
+const FOLD = 5; // so viele Schritte einer Gruppe stehen da, der Rest auf Wunsch
 
 function Group({ title, steps, chosen, onPick }) {
   const [open, setOpen] = useState(false);
@@ -27,8 +27,10 @@ function Group({ title, steps, chosen, onPick }) {
           <span className="calc-label">{label(s)}</span>
           <strong className="calc-value">{s.title ? equation(s) : s.display}</strong>
           {/* Zwanzig Messungen haben eine Formel: Sie steht einmal */}
-          {s.formula && s.formula !== shown[i - 1]?.formula && <span className="calc-formula">{s.formula}</span>}
-          {s.substituted && <span className="calc-formula is-put">{s.substituted}</span>}
+          <span className="calc-math">
+            {s.formula && s.formula !== shown[i - 1]?.formula && <span>{s.formula}</span>}
+            {s.substituted && <span className="is-put">{s.substituted}</span>}
+          </span>
           {s.note && <span className={`calc-note${s.warn ? " is-warn" : ""}`}>{s.note}</span>}
         </button>
       ))}
@@ -38,6 +40,7 @@ function Group({ title, steps, chosen, onPick }) {
 }
 
 function CalcTable({ table, chosen, onPick }) {
+  const group = table.columns.indexOf("Group");
   return (
     <div className="calc-table">
       <table>
@@ -51,6 +54,7 @@ function CalcTable({ table, chosen, onPick }) {
                   {table.pick && c === 0
                     ? <button type="button" data-select={`row${r}`} aria-pressed={chosen === `row${r}`} onClick={(e) => { e.stopPropagation(); onPick(`row${r}`); }}>{cell}</button>
                     : cell}
+                  {c === group && table.notes?.[r] && <span className="calc-note">{table.notes[r]}</span>}
                 </td>
               ))}
             </tr>
@@ -73,9 +77,12 @@ export default function CalculationView({ data }) {
   const canExpand = useCanExpand();
 
   const results = (data.results || []).map((r) => steps.find((s) => s.id === r)).filter(Boolean);
-  const said = results.map(equation).join(" · ");
+  // Der Ergebnissatz steht nur da, wenn er mehr sagt als die Werte darüber
+  const more = /\d/.test(results.reduce((rest, s) => rest.replace(s.display, ""), data.headline || ""));
   const groups = [];
-  for (const s of steps) {
+  // Ein Ergebnis ohne Rechenweg steht schon oben und ist dort wählbar
+  const bare = (s) => results.includes(s) && !s.formula && !s.substituted && !s.note;
+  for (const s of steps.filter((x) => !bare(x))) {
     if (groups.at(-1)?.title !== (s.group || "")) groups.push({ title: s.group || "", steps: [] });
     groups.at(-1).steps.push(s);
   }
@@ -85,22 +92,22 @@ export default function CalculationView({ data }) {
       {results.length > 0 && (
         <div className="calc-results" role="group" aria-label="Result">
           {results.map((s) => (
-            <button key={s.id} type="button" className="calc-result" aria-pressed={s.id === id} onClick={() => pick(s.id)}>
+            <button key={s.id} type="button" className="calc-result" data-select={bare(s) ? s.id : undefined} aria-pressed={s.id === id} onClick={() => pick(s.id)}>
               <span className="calc-label">{s.title || s.symbol}</span>
-              <strong>{s.title ? equation(s) : s.display}</strong>
+              <strong className={s.value === undefined && s.display.length > 16 ? "is-text" : undefined}>{s.title ? equation(s) : s.display}</strong>
             </button>
           ))}
         </div>
       )}
-      {data.headline && data.headline !== said && <p className="calc-headline">{data.headline}</p>}
-      {notes.filter((n) => n.warn).map((n, i) => <Hint key={i} tone="warn" className="calc-hint">{n.text}</Hint>)}
+      {more && <p className="calc-headline">{data.headline}</p>}
+      {notes.some((n) => n.warn) && <div className="calc-warnings">{notes.filter((n) => n.warn).map((n, i) => <p key={i}>{n.text}</p>)}</div>}
       {tables.map((t, i) => <CalcTable key={i} table={t} chosen={id} onPick={pick} />)}
       {groups.map((g, i) => <Group key={i} {...g} chosen={id} onPick={pick} />)}
       {(steps.length > 0 || rows.length > 0) && (
-        <SelectionStatus text={chosen ? chosen.status || `${label(chosen)}: ${equation(chosen)}` : ""} color={HIGHLIGHT_COLOR}
-          hint={rows.length ? "Pick a band to ask about it" : "Pick a step to ask about it"} onClear={() => setState(null)} />
+        <SelectionStatus text={chosen ? chosen.short || `${label(chosen)}: ${equation(chosen)}` : ""} color={HIGHLIGHT_COLOR}
+          hint={rows.length ? "Pick a band to ask about it" : "Pick a result or step to ask about it"} onClear={() => setState(null)} />
       )}
-      {notes.filter((n) => !n.warn).map((n, i) => <Hint key={i} className="calc-hint">{n.text}</Hint>)}
+      {notes.some((n) => !n.warn) && <div className="calc-notes">{notes.filter((n) => !n.warn).map((n, i) => <p key={i}>{n.text}</p>)}</div>}
       <ContinueRow actions={calculationFollowUps(data, chosen)} flush={flush} />
     </Panel>
   );

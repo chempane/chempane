@@ -1167,7 +1167,7 @@ def remote_predict_spectrum(
     topic: SpectroTopic,
     structure: str = "",
     wavenumber: float = 0.0,
-) -> str:
+) -> CalculationPayload:
     """Say what an IR or ¹H NMR spectrum of a structure should show, or assign a measured IR band.
 
     - "ir_bands": expected IR bands for `structure`, with range, intensity and band
@@ -1517,7 +1517,7 @@ def remote_calculate_solution(
     reactants: list[str] | None = None,
     reactant_masses_g: list[float] | None = None,
     coefficients: list[int] | None = None,
-) -> str:
+) -> CalculationPayload:
     """Do the bench maths before an experiment, with the full working shown.
 
     Computed on the server; every step comes back with formula, substituted
@@ -1578,7 +1578,7 @@ def remote_calculate_solution(
     )
 
 
-def remote_calculate_lab(analysis: LabRequest) -> str:
+def remote_calculate_lab(analysis: LabRequest) -> CalculationPayload:
     """Analyze quantitative lab measurements on the server with formulas and units.
 
     Select analysis.method. Enter measured values in the units of its fields.
@@ -1622,7 +1622,7 @@ def remote_calculate_content(
     titrant_concentration: float = 0.0,
     titer_mg_per_ml: float = 0.0,
     known_acid_value: float = 0.0,
-) -> str:
+) -> CalculationPayload:
     """Calculate content with monograph factors or specific absorbance.
     Excludes molar absorptivity and stoichiometric titration.
 
@@ -1699,7 +1699,7 @@ def remote_calculate_pharmacokinetics(
     tau_h: float | None = None,
     time_h: float | None = None,
     target_mg_per_l: float | None = None,
-) -> str:
+) -> CalculationPayload:
     """Calculate pharmacokinetics in a one-compartment model, with the working.
 
     Half-life, concentration over time, AUC, peak after an oral dose, steady
@@ -2053,17 +2053,17 @@ _EXTRA_TOOLS = {
         False,
         True,
     ),
-    "predict_spectrum": (remote_predict_spectrum, "Predict IR bands and NMR signals", True, False),
+    "predict_spectrum": (remote_predict_spectrum, "Predict IR bands and NMR signals", True, True),
     "calculate_ph": (remote_calculate_ph, "Calculate a pH", False, True),
     "generate_spectrum": (remote_generate_spectrum, "Draw a spectrum", False, True),
     "generate_tlc": (remote_generate_tlc, "Draw a TLC plate", False, True),
     "generate_calibration_curve": (remote_generate_calibration_curve, "Plot a calibration curve", False, True),
     "generate_pk_curve": (remote_generate_pk_curve, "Plot a concentration-time curve", False, True),
     "generate_dose_response": (remote_generate_dose_response, "Plot a dose-response curve", False, True),
-    "calculate_solution": (remote_calculate_solution, "Calculate a solution", False, False),
-    "calculate_lab": (remote_calculate_lab, "Analyze quantitative lab measurements", False, False),
-    "calculate_content": (remote_calculate_content, "Calculate a content", False, False),
-    "calculate_pharmacokinetics": (remote_calculate_pharmacokinetics, "Calculate pharmacokinetics", False, False),
+    "calculate_solution": (remote_calculate_solution, "Calculate a solution", False, True),
+    "calculate_lab": (remote_calculate_lab, "Analyze quantitative lab measurements", False, True),
+    "calculate_content": (remote_calculate_content, "Calculate a content", False, True),
+    "calculate_pharmacokinetics": (remote_calculate_pharmacokinetics, "Calculate pharmacokinetics", False, True),
 }
 
 

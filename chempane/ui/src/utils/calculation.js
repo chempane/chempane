@@ -15,4 +15,4 @@ export function quote(s) {
 
 /** Wählbare Tabellenzeilen (IR-Banden) als Elemente mit derselben Kennung wie die Zeile. */
 export const bands = (tables) => tables.filter((t) => t.pick).flatMap((t) => t.rows.map((row, i) => (
-  { id: `row${i}`, band: true, note: t.notes?.[i] || "", status: t.columns.map((c, k) => `${c}: ${row[k]}`).join(" · ") })));
+  { id: `row${i}`, band: true, short: `${row[0]} · ${row[1]}`, status: t.columns.map((c, k) => `${c}: ${row[k]}`).join(" · ") })));

@@ -1,25 +1,38 @@
 /* W26: Rechenweg. Ergebnis groß, Warnung darunter, dann ein Knopf je Schritt. Nur Tokens. */
-.calc-panel button:not(.btn, .chip) { border: var(--line-w) solid var(--line); border-radius: var(--radius-m); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.calc-panel button:not(.btn, .chip):hover { background: var(--surface-1); }
-.calc-panel button[aria-pressed="true"]:not(.btn, .chip) { border-color: var(--plot-mark); background: color-mix(in srgb, var(--plot-mark) 10%, var(--bg)); }
+:is(.calc-result, .calc-step, .calc-table button) { border: var(--line-w) solid var(--line); border-radius: var(--radius-m); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+:is(.calc-result, .calc-step, .calc-table button):hover { background: var(--surface-1); }
+:is(.calc-result, .calc-step, .calc-table button)[aria-pressed="true"] { border-color: var(--plot-mark); background: color-mix(in srgb, var(--plot-mark) 10%, var(--bg)); }
 .calc-results { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.calc-result { display: flex; flex-direction: column; min-width: 0; padding: var(--space-2) var(--space-3) !important; }
+.calc-result { display: flex; flex-direction: column; min-width: 0; padding: var(--space-2) var(--space-3); }
 .calc-result strong { font-size: 22px; line-height: 28px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.calc-label, .calc-formula, .calc-note { color: var(--text-2); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
+.calc-result .is-text { font-size: var(--text-value); }
+.calc-label, .calc-math, .calc-note { color: var(--text-2); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
 .calc-headline { margin: 0; font-size: var(--text-value); line-height: var(--lh-value); overflow-wrap: anywhere; }
-.calc-hint { display: block; max-height: none; -webkit-line-clamp: none; overflow: visible; }
-.calc-group { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.calc-heading { margin: 0; font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); }
-.calc-step { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 var(--space-3); width: 100%; padding: 6px var(--space-3); }
-.calc-step > :nth-child(n + 3) { grid-column: 1 / -1; }
-.calc-step > .calc-label { color: var(--text); font-size: var(--text-body); line-height: var(--lh-body); }
-.calc-value { max-width: 60cqw; font-size: var(--text-body); line-height: var(--lh-body); font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
-.calc-formula { font-family: var(--font-mono, ui-monospace, monospace); }
-.calc-formula.is-put { color: var(--text); }
+/* Eine Warnung ist so groß wie der Fließtext und steht vor dem Rechenweg */
+.calc-warnings { padding: var(--space-2) var(--space-3); border-left: 3px solid var(--danger); background: color-mix(in srgb, var(--danger) 8%, var(--bg)); font-size: var(--text-body); line-height: var(--lh-body); }
+.calc-notes { color: var(--text-2); font-size: var(--text-meta); line-height: var(--lh-meta); }
+:is(.calc-warnings, .calc-notes) p { margin: 0; overflow-wrap: anywhere; }
+:is(.calc-warnings, .calc-notes) p + p { margin-top: 6px; }
+.calc-group { display: flex; flex-wrap: wrap; gap: 6px; }
+.calc-heading { flex: 1 0 100%; margin: 0; font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); }
+/* Wie im Protokollheft: Name, Rechnung, Ergebnis nebeneinander; schmal steht die Rechnung darunter */
+.calc-step { display: grid; grid-template: "label value" "math math" "note note" / minmax(0, 1fr) auto; align-items: baseline; gap: 0 var(--space-3); flex: 1 0 100%; min-width: 0; padding: 6px var(--space-3); }
+.calc-step > .calc-label { grid-area: label; color: var(--text); font-size: var(--text-body); line-height: var(--lh-body); }
+.calc-value { grid-area: value; max-width: 60cqw; font-size: var(--text-body); line-height: var(--lh-body); font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+.calc-math { grid-area: math; display: flex; flex-direction: column; font-family: var(--font-mono); }
+.calc-math > .is-put { color: var(--text); }
+.calc-step > .calc-note { grid-area: note; }
+/* Vorgaben ohne Rechnung (Vd, ke) teilen sich eine Zeile */
+.calc-step:not(:has(.calc-math > *, .calc-note)) { flex: 0 1 auto; }
+@media (min-width: 620px) {
+  .calc-step:has(.calc-math > *) { grid-template: "label math value" ". note note" / minmax(120px, 26%) minmax(0, 1fr) auto; }
+  .calc-math { line-height: var(--lh-body); }
+}
 .calc-note.is-warn { color: var(--danger); }
 .calc-table { overflow-x: auto; }
 .calc-table table { width: 100%; border-collapse: collapse; font-size: var(--text-body); line-height: var(--lh-body); font-variant-numeric: tabular-nums; }
 .calc-table :is(th, td) { padding: 4px var(--space-2); border-bottom: var(--line-w) solid var(--line); text-align: left; vertical-align: baseline; }
 .calc-table th { color: var(--text-2); font-size: var(--text-meta); font-weight: var(--weight-regular); }
+.calc-table .calc-note { display: block; }
 .calc-table td button { padding: 2px var(--space-2); white-space: nowrap; }
 .calc-table tr[data-picked] { background: color-mix(in srgb, var(--plot-mark) 10%, var(--bg)); }
