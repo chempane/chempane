@@ -196,3 +196,30 @@ def test_schritt_steht_einmal_in_den_daten_auch_wenn_der_text_ihn_zweimal_nennt(
     assert d["results"] == ["s1"] and d["steps"] == [{
         "id": "s1", "symbol": "c", "formula": "a / b", "substituted": "1 / 2", "display": "0.50 mol/L", "value": 0.5, "unit": "mol/L"}]
     assert d["notes"] == [{"text": "Check it.", "warn": True}]
+
+
+# --- Dieselben Ergebnisse prüft das Panel ------------------------------------------------------------
+
+PANEL = Path(__file__).parent.parent / "chempane" / "ui" / "src" / "__tests__" / "calculations.json"
+PANEL_FAELLE = {
+    "buffer": ("calculate_ph", dict(topic="buffer", acid_concentration=0.001, base_concentration=0.05, pka=4.76)),
+    "content": ("calculate_content", dict(method="titration", weights_mg=[250.0] * 8, factor_mg_per_ml=18.02,
+                                          measurements=[13.8, 13.81, 13.79, 13.8, 13.82, 13.78, 13.8, 15.2])),
+    "bands": ("predict_spectrum", dict(topic="ir_bands", structure="CCOC(C)=O")),
+    "hostile": ("calculate_solution", dict(topic="weigh_in", substance="<img src=x onerror=alert(1)>", molar_mass_g=40,
+                                           concentration=0.1, volume_ml=250)),
+}
+
+
+def test_panel_tests_rechnen_mit_echten_ergebnissen():
+    """Neu schreiben: `uv run python -m tests.test_calculation_payload`."""
+    assert json.loads(PANEL.read_text(encoding="utf-8")) == _panel_daten()
+
+
+def _panel_daten():
+    return {k: calculation_result(getattr(server, tool)(**kw)).model_dump(mode="json", by_alias=True, exclude_none=True)
+            for k, (tool, kw) in PANEL_FAELLE.items()}
+
+
+if __name__ == "__main__":
+    PANEL.write_text(json.dumps(_panel_daten(), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

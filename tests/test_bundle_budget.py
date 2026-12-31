@@ -13,8 +13,8 @@ wird nur bewusst, mit dem Grund im selben Commit.
 Differenz, Zeichnen, Sätze) kosten 12.566 B, der Start-Teil wuchs von 637.499 auf 650.065 B. Rund
 74.000 B davon sind durchgehend der Kommentar mit den Lizenztexten, kein Code.
 
-31.12.2026, 670.000 → 685.000 (W26): Das Panel für Rechnungen und Spektrenvorhersage kostet 8.033 B,
-der Start-Teil wuchs von 663.299 auf 671.332 B. Die gehostete Seite steht bei 703.501 B, ihre Grenze
+31.12.2026, 670.000 → 685.000 (W26): Das Panel für Rechnungen und Spektrenvorhersage kostet 8.238 B,
+der Start-Teil wuchs von 663.299 auf 671.537 B. Die gehostete Seite steht bei 703.706 B, ihre Grenze
 stieg im selben Schritt von 700.000 auf 715.000 B (das Verzeichnis verlangt unter 2 MB).
 """
 

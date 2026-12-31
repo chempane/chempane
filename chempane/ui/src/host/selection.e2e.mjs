@@ -35,7 +35,8 @@ P, M, S, T = "generate_protein_or_antibody", "generate_molecule", "generate_spec
 TI, SP, PK, DR, CA, EN = ("generate_titration_curve", "generate_species_distribution", "generate_pk_curve", "generate_dose_response",
                           "generate_calibration_curve", "generate_energy_profile")
 D3, ME, RX, CM = "generate_3d", "generate_mechanism", "generate_reaction", "compare_molecules"
-host = remote.create_remote_server((P, M, S, T, TI, SP, PK, DR, CA, EN, D3, ME, RX, CM))
+PH, SO, CO, KI, LA, PS = "calculate_ph", "calculate_solution", "calculate_content", "calculate_pharmacokinetics", "calculate_lab", "predict_spectrum"
+host = remote.create_remote_server((P, M, S, T, TI, SP, PK, DR, CA, EN, D3, ME, RX, CM, PH, SO, CO, KI, LA, PS))
 STD = {"concentrations": [1, 2, 5, 10, 20], "signals": [0.052, 0.101, 0.255, 0.498, 1.004], "substance": "Caffeine", "x_label": "Concentration [mg/L]"}
 SIX = [0.9, 1.6, 2.0, 2.7, 6.2, 10.3]
 IR = [{"position": 2985, "intensity": 0.4, "label": "C-H"}, {"position": 1741, "intensity": 0.95, "label": "C=O"}, {"position": 1240, "intensity": 0.9, "label": "C-O"}]
@@ -78,6 +79,17 @@ CASES = {
   "xylene": (CM, {"structures": ["Cc1ccccc1C", "Cc1ccc(C)cc1"], "labels": ["o-xylene", "p-xylene"]}),
   "codeine": (CM, {"structures": ["CN1CC[C@]23c4c5ccc(O)c4O[C@H]2[C@@H](O)C=C[C@H]3[C@H]1C5", "CN1CC[C@]23c4c5ccc(OC)c4O[C@H]2[C@@H](O)C=C[C@H]3[C@H]1C5"], "labels": ["morphine", "codeine"]}),
   "alanines": (CM, {"structures": ["C[C@H](N)C(=O)O", "C[C@@H](N)C(=O)O"], "labels": ["L-alanine", "D-alanine"]}),
+  "buffer": (PH, {"topic": "buffer", "acid_concentration": 0.1, "base_concentration": 0.05, "pka": 4.76}),
+  "bufferout": (PH, {"topic": "buffer", "acid_concentration": 0.001, "base_concentration": 0.05, "pka": 4.76}),
+  "dilution": (SO, {"topic": "dilution", "stock_concentration": 1, "final_concentration": 0.1, "final_volume_ml": 250}),
+  "cross": (SO, {"topic": "mixing", "high": 96, "low": 0, "target": 70, "total": 1000}),
+  "hostile": (SO, {"topic": "weigh_in", "substance": "<img src=x onerror=alert(1)>" + "W" * 60, "molar_mass_g": 40, "concentration": 0.1, "volume_ml": 250}),
+  "content": (CO, {"method": "titration", "weights_mg": [250.1, 251.3, 249.8, 250.6, 250.2, 250.9], "measurements": [13.80, 13.86, 13.78, 13.82, 13.81, 14.90], "factor_mg_per_ml": 18.02, "blank_ml": 0.05}),
+  "css": (KI, {"topic": "steady_state", "dose_mg": 500, "tau_h": 8, "vd_l": 40, "ke_per_h": 0.15, "ka_per_h": 1.2}),
+  "budget": (LA, {"analysis": {"method": "uncertainty_budget", "estimate": 10.0, "standard_uncertainties": [0.1] * 100, "sensitivities": [1 + i / 7 for i in range(100)], "coverage_factor": 2.0}}),
+  "suitability": (LA, {"analysis": {"method": "system_suitability", "areas": [100.0, 101.0, 99.0], "max_rsd_pct": 0.5, "width_5_min": 0.2, "front_5_min": 0.09,
+    "symmetry_limits": [0.8, 1.5], "retention_min": [5.0, 5.2], "half_widths_min": [0.1, 0.1], "min_resolution": 2.0}}),
+  "bands": (PS, {"topic": "ir_bands", "structure": "CCOC(C)=O"}), "protons": (PS, {"topic": "nmr_signals", "structure": "CCOC(C)=O"}),
   "same": (CM, {"structures": ["CCO", "CCO"], "labels": ["ethanol", "alcohol"]}),
 }
 out = {"html": remote.remote_app_ui(), "results": {}}
@@ -169,9 +181,9 @@ async function pictures(key, name, act) {
 }
 
 try {
-  check(html.length < 720000, `gehostete Panelseite unter 720 kB (${Math.round(html.length / 1000)} kB)`);
+  check(html.length < 715000, `gehostete Panelseite unter 715 kB (${Math.round(html.length / 1000)} kB)`);
 
-  // TEIL=w22 lässt W24 aus, TEIL=w24 und TEIL=w25 laufen allein: für Umgebungen mit kurzer Laufzeit je Aufruf
+  // TEIL=w22 lässt W24 aus, TEIL=w24, TEIL=w25 und TEIL=w26 laufen allein: für Umgebungen mit kurzer Laufzeit je Aufruf
   const part = (name) => !process.env.TEIL || process.env.TEIL === name;
   if (part("w22")) {
   // --- Protein ---------------------------------------------------------------------------------------
@@ -663,6 +675,85 @@ try {
   await pictures("aspirin", "vergleich-aspirin", async (p) => { await p.f.locator('[data-select="diff1"]').click(); await p.fit(); await p.page.mouse.move(2, 2); });
   await pictures("steroids", "vergleich-steroide", async (p) => { await p.f.locator('[data-select="diff1"]').click(); await p.fit(); await p.page.mouse.move(2, 2); });
   await pictures("xylene", "vergleich-xylol", async (p) => { for (const id of ["diff1", "diff2"]) await p.f.locator(`[data-select="${id}"]`).click(); await p.fit(); await p.page.mouse.move(2, 2); });
+  }
+  if (part("w26")) {
+  // --- Rechnungen (W26) --------------------------------------------------------------------------------------
+  const CALC = ["buffer", "bufferout", "dilution", "cross", "content", "css", "budget", "suitability", "bands", "protons"];
+  for (const width of [860, 360]) for (const key of CALC) {
+    const p = await open(key, { width }), d = results[key].structuredContent, at = `${key} ${width}px`;
+    // Das Panel selbst, nicht die Seite: Ein kurzes Panel füllt den Rahmen nicht, und ein Sprung bliebe unsichtbar
+    const tall = () => p.f.locator("[data-panel]").evaluate((el) => Math.ceil(el.getBoundingClientRect().height));
+    const cold = await tall();
+    console.log(`Höhe ${at}: ${cold}`);
+    const picks = p.f.locator("[data-select]");
+    const n = await picks.count();
+    check(n > 0 && await p.sideways() <= 0, `${at}: ${n} wählbare Einträge, nichts läuft seitlich über`);
+    let jump = 0, wrong = 0;
+    for (let i = 0; i < Math.min(n, 12); i++) {
+      await picks.nth(i).click();
+      jump = Math.max(jump, Math.abs(await tall() - cold));
+      if (await p.f.locator('[data-select][aria-pressed="true"]').count() !== 1) wrong++;
+    }
+    check(jump === 0 && wrong === 0, `${at}: jede Wahl trifft genau einen Eintrag und verschiebt das Panel nicht (${jump} px, ${wrong} falsch)`);
+    const warn = d.notes?.filter((x) => x.warn) || [];
+    const boxes = await p.f.locator(".calc-warnings p").allInnerTexts();
+    const first = await picks.last().evaluate((el) => el.getBoundingClientRect().top);
+    const top = warn.length ? await p.f.locator(".calc-warnings").evaluate((el) => el.getBoundingClientRect().bottom) : 0;
+    check(boxes.length === warn.length && top <= first, `${at}: ${warn.length} Warnung(en) im Kasten vor dem Rechenweg`);
+    if (width === 860) {
+      const id = await picks.nth(Math.min(n, 12) - 1).getAttribute("data-select");
+      const step = d.steps?.find((s) => s.id === id);
+      const log = await p.ask();
+      const said = step ? step.display : d.tables[0].rows[Number(id.slice(3))][0];
+      check(log.length === 2 && log[0][0] === "context" && log[1][0] === "message" && log.every(([, t]) => t.includes(said) && t.includes(d.name)), `${at}: Kontext vor Nachricht, beide nennen Rechnung und Ergebnis „${said}“`);
+      console.log(`Satz ${key}: ${log[1][1]}`);
+    }
+    await p.f.locator("body").press("Escape");
+    check(await p.f.locator('[data-select][aria-pressed="true"]').count() === 0 && p.errors.length === 0, `${at}: Escape löst, keine Skriptfehler`);
+    await p.close();
+  }
+  {
+    // Tastaturweg: allein mit Tab und Leertaste vom Anfang bis zur Frage
+    const p = await open("buffer");
+    const now = () => p.f.evaluate(() => [document.activeElement.dataset.select || "", document.activeElement.textContent, getComputedStyle(document.activeElement).outlineStyle + getComputedStyle(document.activeElement).boxShadow]);
+    await p.f.locator("[data-select]").first().focus();
+    let seen = [], ring = true;
+    for (let i = 0; i < 12; i++) {
+      const [id, , look] = await now();
+      if (id) { seen.push(id); ring &&= look !== "nonenone"; }
+      if (seen.length === 2) break;
+      await p.page.keyboard.press("Tab");
+    }
+    await p.page.keyboard.press("Space");
+    check(new Set(seen).size === 2 && ring && await p.f.locator(`[data-select="${seen[1]}"][aria-pressed="true"]`).count() === 1, `Tastatur: Tab geht von Schritt zu Schritt (${seen}), sichtbar, Leertaste wählt`);
+    let text = "";
+    for (let i = 0; i < 12 && text !== "Explain this step"; i++) { await p.page.keyboard.press("Tab"); text = (await now())[1]; }
+    await p.page.keyboard.press("Enter"); await p.page.waitForTimeout(80);
+    const log = (await p.log()).slice(-2);
+    check(text === "Explain this step" && log[1]?.[0] === "message", "Tastatur: Tab erreicht die Frage, Enter schickt sie");
+    await p.close();
+  }
+  for (const width of [860, 360]) {
+    const p = await open("hostile", { width });
+    check(await p.f.locator("img").count() === 0 && await p.sideways() <= 0 && p.errors.length === 0, `fremder Name ${width}px: bleibt Text und läuft nicht über`);
+    await p.close();
+  }
+  {
+    // Lange Rechenwege stehen gefaltet da, und der Rest kommt auf Wunsch
+    const p = await open("budget"), few = await p.f.locator("[data-select]").count();
+    await p.f.locator("button.select-more").click();
+    const all = await p.f.locator("[data-select]").count();
+    check(few <= 10 && all === results.budget.structuredContent.steps.length, `Budget mit 100 Beiträgen: erst ${few} Einträge, dann alle ${all}`);
+    await p.close();
+  }
+  const last = (d) => async (p) => { await p.f.locator("[data-select]").nth(d).click(); await p.fit(); await p.page.mouse.move(2, 2); };
+  await pictures("buffer", "puffer", last(0));
+  await pictures("bufferout", "puffer-ausserhalb", last(0));
+  await pictures("cross", "mischungskreuz", last(0));
+  await pictures("content", "gehalt", last(0));
+  await pictures("css", "css", last(1));
+  await pictures("budget", "unsicherheitsbudget", last(0));
+  await pictures("bands", "ir-banden", last(1));
   }
 } finally {
   await browser.close();

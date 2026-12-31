@@ -28,7 +28,10 @@
   .calc-step:has(.calc-math > *) { grid-template: "label math value" ". note note" / minmax(120px, 26%) minmax(0, 1fr) auto; }
   .calc-math { line-height: var(--lh-body); }
 }
-.calc-note.is-warn { color: var(--danger); }
+:is(.calc-label, .calc-note).is-warn { color: var(--danger); }
+/* Eine Zeile: Der gewählte Schritt steht oben ganz da, und nichts springt */
+.calc-panel .selection-text { min-width: 0; }
+.calc-panel .selection-text > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .calc-table { overflow-x: auto; }
 .calc-table table { width: 100%; border-collapse: collapse; font-size: var(--text-body); line-height: var(--lh-body); font-variant-numeric: tabular-nums; }
 .calc-table :is(th, td) { padding: 4px var(--space-2); border-bottom: var(--line-w) solid var(--line); text-align: left; vertical-align: baseline; }

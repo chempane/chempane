@@ -24,7 +24,7 @@ function Group({ title, steps, chosen, onPick }) {
       {title && <h3 className="calc-heading">{title}</h3>}
       {shown.map((s, i) => (
         <button key={s.id} type="button" className="calc-step" data-select={s.id} aria-pressed={s.id === chosen} onClick={() => onPick(s.id)}>
-          <span className="calc-label">{label(s)}</span>
+          <span className={`calc-label${s.warn ? " is-warn" : ""}`}>{label(s)}</span>
           <strong className="calc-value">{s.title ? equation(s) : s.display}</strong>
           {/* Zwanzig Messungen haben eine Formel: Sie steht einmal */}
           <span className="calc-math">
@@ -93,7 +93,7 @@ export default function CalculationView({ data }) {
         <div className="calc-results" role="group" aria-label="Result">
           {results.map((s) => (
             <button key={s.id} type="button" className="calc-result" data-select={bare(s) ? s.id : undefined} aria-pressed={s.id === id} onClick={() => pick(s.id)}>
-              <span className="calc-label">{s.title || s.symbol}</span>
+              <span className={`calc-label${s.warn ? " is-warn" : ""}`}>{s.title || s.symbol}</span>
               <strong className={s.value === undefined && s.display.length > 16 ? "is-text" : undefined}>{s.title ? equation(s) : s.display}</strong>
             </button>
           ))}
