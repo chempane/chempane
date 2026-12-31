@@ -117,9 +117,33 @@
     "fehlt": true
    },
    {
-    "name": "Kein 3D im gehosteten Profil",
+    "name": "Vor dem Klick ist kein 3D-Modell da",
+    "typ": "image",
+    "titel": "3D model, drag to rotate",
+    "fehlt": true
+   },
+   {
+    "name": "Knopf 3D zeigt das Modell (generate_3d vom Server)",
     "typ": "checkBox",
+    "aktion": "klick",
     "titel": "3D",
+    "pause": 2.5,
+    "bild": "3d",
+    "dann": {
+     "typ": "image",
+     "titel": "3D model, drag to rotate"
+    }
+   },
+   {
+    "name": "Ansicht 2D zurück",
+    "typ": "checkBox",
+    "aktion": "klick",
+    "titel": "2D"
+   },
+   {
+    "name": "3D-Modell ist nach 2D wieder weg",
+    "typ": "image",
+    "titel": "3D model, drag to rotate",
     "fehlt": true
    },
    {

@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Desktop-Probe: Claude Desktop per XCUIAutomation prüfen (Testfassung, 14.11.2026).
 #   scripts/desktop-probe/run.sh A [tool …] neuer Prompt je Panel-Tool (Modell, Rechte, Panel)
-#   scripts/desktop-probe/run.sh A --modell "<Name>" [tool …]   anderes Modell als der Standard Opus 5.5
+#   scripts/desktop-probe/run.sh A --modell "<Name>" [tool …]   anderes Modell als der Standard Opus 5.6
 #   scripts/desktop-probe/run.sh B [tool …] Checkpoints am vorhandenen Chat, kein neuer Prompt
 # Reserviert die Lease claude-desktop im konfigurierten Arbeitsverzeichnis und gibt sie am Ende frei. Während des
 # Laufs gehört der Bildschirm dem Test: ein Wechsel in eine andere App macht Checkpoints rot.
 set -uo pipefail
 STUFE="${1:-}"; shift || true
-# Standardmodell für Stufe A ist Opus 5.5 (Stufe B schickt keinen Prompt und stellt nichts um).
+# Standardmodell für Stufe A ist Opus 5.6 (Stufe B schickt keinen Prompt und stellt nichts um).
 # Ein explizites --modell überschreibt den Standard.
-MODELL=""; [ "$STUFE" = A ] && MODELL="Opus 5.5"
+MODELL=""; [ "$STUFE" = A ] && MODELL="Opus 5.6"
 if [ "${1:-}" = "--modell" ]; then MODELL="$2"; shift 2; fi
 if [ "${PROBE_HOSTED:-0}" = 1 ]; then
   # Lokale Einträge mit gleichem Namen würden die Herkunft unprüfbar machen.
