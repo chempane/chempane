@@ -88,8 +88,8 @@ One-time frontend setup: `cd chempane/ui && npm install && npx playwright instal
 `handshake.sh` sits **outside** the gate because its first run downloads the MCP
 Inspector. It is the only check that starts the server the way Claude Desktop
 does — the absolute command out of `claude_desktop_config.json` — and asserts
-the numbers the Python side predicts per registered connector (default MVP: 19 tools, 14 with a panel; pharma: 10, 4;
-full profile: 27 tools, 18 with a panel).
+the numbers the Python side predicts per registered connector (default MVP: 19 tools, 16 with a panel; pharma: 10, 8;
+full profile: 27 tools, 24 with a panel).
 The host test runs the panel in a sandboxed iframe against the real server. The Desktop check covers model routing and host-specific behavior.
 
 The gate is built against two failure modes that cost more than a real test

@@ -805,5 +805,45 @@
    }
   ],
   "prompt": "Zeichne die Dosis-Wirkungs-Kurve für EC50 10 nM und Hill-Koeffizient 1,2."
+ },
+ "calculate_ph": {
+  "schritte": [
+   {
+    "name": "Titel",
+    "typ": "staticText",
+    "titel": "Buffer pH"
+   },
+   {
+    "name": "Schritt Henderson-Hasselbalch wählen",
+    "typ": "checkBox",
+    "aktion": "klick",
+    "enthaelt": "Henderson-Hasselbalch",
+    "dann": {
+     "typ": "button",
+     "titel": "Clear"
+    },
+    "bild": "schritt"
+   }
+  ]
+ },
+ "predict_spectrum": {
+  "schritte": [
+   {
+    "name": "Titel",
+    "typ": "staticText",
+    "enthaelt": "Expected IR bands"
+   },
+   {
+    "name": "Bande C=O wählen",
+    "typ": "checkBox",
+    "aktion": "klick",
+    "titel": "1750–1735",
+    "dann": {
+     "typ": "button",
+     "titel": "Clear"
+    },
+    "bild": "bande"
+   }
+  ]
  }
 }

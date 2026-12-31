@@ -13,7 +13,7 @@ REQUEST = TypeAdapter(ClassicalRequest)
 
 
 def run(method, **fields):
-    return evaluate(REQUEST.validate_python(dict(method=method, **fields)))
+    return evaluate(REQUEST.validate_python(dict(method=method, **fields))).text
 
 
 DIRECT = dict(titrant_mol_l=.1, titrant_ml=10, analyte_per_titrant=1)

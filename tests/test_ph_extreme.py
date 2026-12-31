@@ -21,7 +21,7 @@ def test_concentrated_acid_matches_independent_quadratic(concentration, pka):
     assert ph_calc.weak_acid_ph(concentration, pka=pka)["ph"] == pytest.approx(expected)
     assert f"**pH = {expected:.2f}**" in calculate_ph(
         topic="weak_acid", concentration=concentration, pka=pka
-    )
+    ).text
 
 
 def test_concentrated_base_and_curve_share_unclipped_balance():
@@ -29,7 +29,7 @@ def test_concentrated_base_and_curve_share_unclipped_balance():
     base = ph_calc.weak_base_ph(5.0, pkb=0.5)["ph"]
     assert base > 14
     assert base == pytest.approx(14 - acid, abs=1e-10)
-    assert "**pH = 14.05**" in calculate_ph(topic="weak_base", concentration=5.0, pkb=0.5)
+    assert "**pH = 14.05**" in calculate_ph(topic="weak_base", concentration=5.0, pkb=0.5).text
     curve = titration_curve(
         pka_values=[0.5], c_acid=5.0, v_acid_ml=25.0,
         c_titrant=5.0,
@@ -46,6 +46,6 @@ def test_concentrated_base_and_curve_share_unclipped_balance():
     ("buffer", {"acid_concentration": 5.0, "base_concentration": 5.0, "pka": -1.0}),
 ])
 def test_outside_usual_range_is_explained_in_tool_text(topic, kwargs):
-    text = calculate_ph(topic=topic, **kwargs)
+    text = calculate_ph(topic=topic, **kwargs).text
     assert "outside 0–14" in text
     assert "activities" in text

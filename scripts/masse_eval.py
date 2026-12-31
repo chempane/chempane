@@ -923,7 +923,7 @@ def ph_pruefen(_: argparse.Namespace) -> int:
         diff = ist - a["erwartet"]
         ok = abs(diff) <= a["toleranz"]
         # Was der Nutzer liest: die Überschrift des Tools, auf 2 Stellen.
-        text = calculate_ph(topic=a["topic"], **a["parameter"])
+        text = calculate_ph(topic=a["topic"], **a["parameter"]).text
         kopf = re.search(r"\*\*pH = (-?[\d.]+)\*\*", text)
         tool_ph = float(kopf.group(1)) if kopf and a["feld"] == "ph" else None
         tool_ok = tool_ph is None or abs(tool_ph - a["erwartet"]) <= 0.0051

@@ -154,5 +154,23 @@
       "title": "Exothermic reaction"
     },
     "bereit": "svg"
+  },
+  "calculate_ph": {
+    "prompt": "Welchen pH hat ein Puffer aus 0,1 M Essigsäure und 0,05 M Natriumacetat (pKa 4,76)?",
+    "args": {
+      "topic": "buffer",
+      "acid_concentration": 0.1,
+      "base_concentration": 0.05,
+      "pka": 4.76
+    },
+    "bereit": ".calc-step"
+  },
+  "predict_spectrum": {
+    "prompt": "Welche IR-Banden erwarte ich für Ethylacetat (CCOC(C)=O)?",
+    "args": {
+      "topic": "ir_bands",
+      "structure": "CCOC(C)=O"
+    },
+    "bereit": ".calc-table"
   }
 }

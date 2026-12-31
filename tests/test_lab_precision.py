@@ -15,7 +15,7 @@ B = [10.0, 10.6, 9.5, 10.8, 9.7, 10.4]
 
 
 def lab(**kw):
-    return evaluate(kw)
+    return evaluate(kw).text
 
 
 def num(text, label):

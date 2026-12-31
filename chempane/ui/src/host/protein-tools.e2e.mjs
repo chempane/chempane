@@ -96,7 +96,7 @@ async function open(toolResult, { hostCapabilities = CAPS, prelude, reducedMotio
 }
 
 try {
-  check(html.length < 700000, `gehostete Panelseite unter 700 kB (${Math.round(html.length / 1000)} kB)`);
+  check(html.length < 715000, `gehostete Panelseite unter 715 kB (${Math.round(html.length / 1000)} kB)`);
 
   // --- Alle Werkzeuge an einer Kette --------------------------------------------------------
   const p = await open(results.lysozyme);

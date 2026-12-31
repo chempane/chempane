@@ -13,7 +13,7 @@ REQUEST = TypeAdapter(QualityRequest)
 
 
 def run(method, **params):
-    return evaluate(REQUEST.validate_python({"method": method, **params}))
+    return evaluate(REQUEST.validate_python({"method": method, **params})).text
 
 
 def test_precision_bias_and_interval():

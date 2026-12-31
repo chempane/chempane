@@ -16,7 +16,7 @@ X6 = [23.8, 23.9, 24.0, 24.1, 24.2, 24.3]
 
 
 def run(method, **kw):
-    return evaluate(REQUEST.validate_python({"method": method, **kw}))
+    return evaluate(REQUEST.validate_python({"method": method, **kw})).text
 
 
 def endpoint(text):

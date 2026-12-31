@@ -40,17 +40,17 @@ const CASES = [
   { name: "generate_energy_profile", args: { template: "sn1_e1", title: "SN1" }, ready: ".plot-panel svg" },
   { name: "generate_titration_curve", args: { substance: "Acetic acid", pka_values: [4.76], c_acid: 0.1, v_acid_ml: 25, c_titrant: 0.1 }, ready: ".plot-panel svg" },
   { name: "generate_species_distribution", args: { substance: "Phosphoric acid", pka_values: [2.15, 7.2, 12.35] }, ready: ".plot-panel svg" },
-  { name: "predict_spectrum", args: { topic: "ir_bands", structure: "CC(=O)Oc1ccccc1C(=O)O" }, text: /Expected IR bands/ },
-  { name: "calculate_ph", args: { topic: "weak_acid", concentration: 0.1, pka: 4.76 }, text: /pH = 2\.88/ },
+  { name: "predict_spectrum", args: { topic: "ir_bands", structure: "CC(=O)Oc1ccccc1C(=O)O" }, text: /Expected IR bands/, ready: ".calc-table" },
+  { name: "calculate_ph", args: { topic: "weak_acid", concentration: 0.1, pka: 4.76 }, text: /pH = 2\.88/, ready: ".calc-step" },
   { name: "generate_spectrum", args: { spectrum_type: "ir", title: "Aspirin IR", peaks: [{ position: 1750, label: "C=O" }, { position: 2950, width: 300, intensity: 0.5 }] }, ready: ".plot-panel svg" },
   { name: "generate_tlc", args: { title: "Esterification", solvent: "Toluene/EtOAc 8:2", lanes: [{ name: "Acid", spots: [{ rf: 0.3 }] }, { name: "Co-spot", spots: [{ rf: 0.3 }, { rf: 0.65 }] }] }, ready: ".plot-panel svg" },
   { name: "generate_calibration_curve", args: { concentrations: [2, 4, 6, 8], signals: [0.1, 0.2, 0.3, 0.4], unknown_signals: [0.25], substance: "Caffeine" }, ready: ".plot-panel svg" },
   { name: "generate_pk_curve", args: { dose_mg: 500, vd_l: 40, half_life_h: 6, ka_per_h: 1.2, tau_h: 8, drug: "Example" }, ready: ".plot-panel svg" },
   { name: "generate_dose_response", args: { ec50: 10, antagonist_concentration: 100, antagonist_kb: 10, drug: "Agonist" }, ready: ".plot-panel svg" },
-  { name: "calculate_solution", args: { topic: "weigh_in", substance: "NaOH", concentration: 0.1, volume_ml: 250 }, text: /Weigh 0\.9999 g of NaOH/ },
-  { name: "calculate_lab", args: { analysis: { method: "area_percent", areas: [30, 70], response_factors: [1, 2] } }, text: /46\.1538/ },
-  { name: "calculate_content", args: { method: "titration", weights_mg: [150.2, 149.8, 151.0], measurements: [8.31, 8.29, 8.36], factor_mg_per_ml: 18.02 }, text: /Outlier check \(Grubbs\)/ },
-  { name: "calculate_pharmacokinetics", args: { topic: "oral", dose_mg: 500, vd_l: 40, half_life_h: 6, ka_per_h: 1.2 }, text: /Cmax = / },
+  { name: "calculate_solution", args: { topic: "weigh_in", substance: "NaOH", concentration: 0.1, volume_ml: 250 }, text: /Weigh 0\.9999 g of NaOH/, ready: ".calc-step" },
+  { name: "calculate_lab", args: { analysis: { method: "area_percent", areas: [30, 70], response_factors: [1, 2] } }, text: /46\.1538/, ready: ".calc-step" },
+  { name: "calculate_content", args: { method: "titration", weights_mg: [150.2, 149.8, 151.0], measurements: [8.31, 8.29, 8.36], factor_mg_per_ml: 18.02 }, text: /Outlier check \(Grubbs\)/, ready: ".calc-step" },
+  { name: "calculate_pharmacokinetics", args: { topic: "oral", dose_mg: 500, vd_l: 40, half_life_h: 6, ka_per_h: 1.2 }, text: /Cmax = /, ready: ".calc-step" },
 ];
 const activeCases = CASES.filter((c) => MODE === "all" || EXPECTED.includes(c.name));
 
@@ -149,8 +149,15 @@ try {
     const result = await client.callTool({ name: c.name, arguments: c.args });
     check(!result.isError, `${c.name}: Aufruf über Streamable HTTP erfolgreich`);
     if (c.text) {
-      const text = (result.content || []).map((b) => b.text || "").join("");
-      check(c.text.test(text), `${c.name}: Textantwort (${text.split("\n")[0]})`);
+      // W26: der Text wörtlich im ersten Block, die Daten im zweiten und in structuredContent
+      const [text, daten] = (result.content || []).map((b) => b.text || "");
+      check(c.text.test(text) && text === result.structuredContent?.text, `${c.name}: Textantwort (${text.split("\n")[0]})`);
+      for (const [weg, antwort] of [["structuredContent", result], ["nur Textblöcke", { content: result.content, isError: false }]]) {
+        const { page, frame } = await openPanel(c.args, antwort);
+        await frame.waitForSelector(c.ready);
+        check(await frame.locator("[data-panel=calculation]").count() === 1 && !("text" in JSON.parse(daten)), `${c.name}: Panel erscheint (${weg})`);
+        await page.close();
+      }
       continue;
     }
     const sc = result.structuredContent;
@@ -177,7 +184,7 @@ try {
         "SN2 bietet das eingeschaltete Energieprofil an");
     }
     if (c.name === "generate_protein_or_antibody") {
-      check(resource.contents[0].text.length < 700000, "Panelseite bleibt klein (Verzeichnis: unter 2 MB)");
+      check(resource.contents[0].text.length < 715000, "Panelseite bleibt klein (Verzeichnis: unter 2 MB)");
       const canvas = frame.locator("canvas[data-cartoon]");
       const picture = () => canvas.evaluate((el) => el.toDataURL());
       // Anteil farbiger Bildpunkte: ein leeres oder einfarbiges Bild fällt durch

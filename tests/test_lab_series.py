@@ -11,7 +11,7 @@ REQUEST = TypeAdapter(SeriesRequest)
 
 
 def run(method, **kw):
-    return evaluate(REQUEST.validate_python({"method": method, **kw}))
+    return evaluate(REQUEST.validate_python({"method": method, **kw})).text
 
 
 @pytest.mark.parametrize("sign", [-1, 1])

@@ -456,8 +456,8 @@ def _markdown(ax, text: str, x: float, y: float, width: int = 52) -> None:
 def calculate_card() -> bytes:
     cases = [
         ("What is the pH of 0.1 M acetic acid, pKa 4.76?",
-         s.calculate_ph(topic="weak_acid", concentration=0.1, pka=4.76)),
-        ("And of 10⁻⁸ M HCl?", s.calculate_ph(topic="strong_acid", concentration=1e-8)),
+         s.calculate_ph(topic="weak_acid", concentration=0.1, pka=4.76).text),
+        ("And of 10⁻⁸ M HCl?", s.calculate_ph(topic="strong_acid", concentration=1e-8).text),
     ]
     fig = figure(CARD)
     for i, (prompt, answer) in enumerate(cases):

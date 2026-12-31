@@ -76,7 +76,8 @@ PANEL_TOOLS = (
     "generate_pk_curve",
     "generate_dose_response",
 )
-TEXT_TOOLS = ("predict_spectrum", "calculate_ph", "calculate_solution", "calculate_content",
+# Ergebnis nach result_budget.calculation_result: Text im ersten Block, Daten daneben
+RECHEN_TOOLS = ("predict_spectrum", "calculate_ph", "calculate_solution", "calculate_content",
               "calculate_pharmacokinetics", "calculate_lab")
 # Werkzeuge, die einen Namen über resolve() nach außen auflösen können.
 ONLINE = {*NEU, PROTEIN, "generate_molecule", "generate_3d", "generate_reaction", "predict_spectrum"}
@@ -225,7 +226,7 @@ def test_positivliste_in_fester_reihenfolge():
         "generate_dose_response", "calculate_solution", "calculate_content", "calculate_pharmacokinetics", "calculate_lab",
         *NEU, PROTEIN,
     )
-    assert set(PANEL_TOOLS) | set(TEXT_TOOLS) == set(REMOTE_TOOL_NAMES)
+    assert set(PANEL_TOOLS) | set(RECHEN_TOOLS) == set(REMOTE_TOOL_NAMES)
     assert set(FAELLE) == set(REMOTE_TOOL_NAMES)
 
 
@@ -363,7 +364,7 @@ def test_annotationen_sind_ehrlich(alle, name):
     assert hints["openWorldHint"] is (name in ONLINE)
     assert hints["title"] == tool["title"]
     panel = ((tool["_meta"] or {}).get("ui") or {}).get("resourceUri")
-    assert bool(panel) is (name in PANEL_TOOLS)
+    assert panel  # seit W26 haben auch die Rechenwerkzeuge eins
 
 
 def test_instructions_beschreiben_die_bereiche_und_weisen_nicht_an(alle):
@@ -600,6 +601,12 @@ def test_3d_einbettung_hat_einen_zeitdeckel(alle, monkeypatch):
 # Texte aus breiten, verschiedenen Zeichen (Glyphen werden einzeln gezeichnet).
 _BREIT = "ÄWMÖ€‡ŴŊΩЖ" * 12
 GROESSTE = {
+    "Unsicherheitsbudget, 100 Beiträge": ("calculate_lab", {"analysis": {
+        "method": "uncertainty_budget", "estimate": -1.23456e-7, "standard_uncertainties": [1.23456e-9 * (i + 1) for i in range(100)],
+        "sensitivities": [-1.23456e-5 * (i + 1) for i in range(100)], "coverage_factor": 2.12345}}),
+    "Gehalt, 20 Messungen und Referenz": ("calculate_content", {
+        "method": "titration", "weights_mg": [250.123 + i for i in range(20)], "measurements": [13.8123 + i / 97 for i in range(20)],
+        "factor_mg_per_ml": 18.0234, "blank_ml": 0.0512, "reference_weights_mg": [200.0] * 20, "reference_volumes_ml": [11.1] * 20}),
     "3D, 80 Schweratome (Alkan: die meisten H)": ("generate_3d", {"name_or_smiles": "C" * 80, "label": _BREIT[:120]}),
     "Energieprofil, 9 + 9 Punkte, volle Texte": ("generate_energy_profile", {
         "energies": [0.123456, 90.5, -10.25, 95.75, -20.5, 99.125, -30.75, 97.5, -200.5],

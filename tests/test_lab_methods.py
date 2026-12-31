@@ -54,20 +54,20 @@ def test_lab_rejects_mixed_inputs():
 
     for analysis in [{"method": "fictional"}, {"method": "area_percent", "areas": [2, 3], "tablets": 2}]:
         with pytest.raises(ValueError):
-            calculate_lab(analysis)
+            calculate_lab(analysis).text
 
 
 def test_control_boundary():
     from chempane.server import calculate_lab
     q = dict(method="control_chart", target=.1, control_sd=.3)
-    assert "Outside limits: none" in calculate_lab(dict(q, values=[1.0]))
-    assert "Outside limits: #3, #4" in calculate_lab(dict(q, values=[-.8, 1, -.80001, 1.00001]))
+    assert "Outside limits: none" in calculate_lab(dict(q, values=[1.0])).text
+    assert "Outside limits: #3, #4" in calculate_lab(dict(q, values=[-.8, 1, -.80001, 1.00001])).text
 
 
 def test_constant_pair_difference():
     from chempane.server import calculate_lab
     with pytest.raises(ValueError, match="standard error is zero"):
-        calculate_lab(dict(method="paired_t", values=[1.1, 2.2, 3.3], other=[1., 2.1, 3.2]))
+        calculate_lab(dict(method="paired_t", values=[1.1, 2.2, 3.3], other=[1., 2.1, 3.2])).text
 
 
 def test_endpoint_at_last_reading():
@@ -75,7 +75,7 @@ def test_endpoint_at_last_reading():
     result = calculate_lab(dict(
         method="titration_intersection", volumes_ml=[0,2,4,6,8,10,11,12,14,16,18,20],
         signals=[50,50.2,50.4,50.6,50.8,51,52.3,53.6,56.2,58.8,61.4,64],
-        first_ml=[0,10], second_ml=[11,20]))
+        first_ml=[0,10], second_ml=[11,20])).text
     assert "**10 mL**" in result
 
 
@@ -92,7 +92,7 @@ def _example(method):
 ])
 def test_instrument_examples(method, expected):
     from chempane.server import calculate_lab
-    assert expected in calculate_lab(_example(method))
+    assert expected in calculate_lab(_example(method)).text
 
 
 @pytest.mark.parametrize("method, change", [
@@ -106,12 +106,12 @@ def test_instrument_examples(method, expected):
 def test_invalid_readings(method, change):
     from chempane.server import calculate_lab
     with pytest.raises(ValueError):
-        calculate_lab(_example(method) | change)
+        calculate_lab(_example(method) | change).text
 
 
 def test_failed_suitability():
     from chempane.server import calculate_lab
-    result = calculate_lab(_example("system_suitability") | dict(min_resolution=3))
+    result = calculate_lab(_example("system_suitability") | dict(min_resolution=3)).text
     assert "2 of 3 criteria met" in result and "2.95" in result and "FAIL" in result
 
 
@@ -120,14 +120,14 @@ def test_endpoint_with_small_slope_difference():
     result = calculate_lab(dict(
         method="titration_intersection", volumes_ml=[0,2,4,6,8,10,11,12,14,16,18,20],
         signals=[49,49.2,49.4,49.6,49.8,50,50.2,50.4,50.8,51.2,51.6,52],
-        first_ml=[0,10], second_ml=[11,20]))
+        first_ml=[0,10], second_ml=[11,20])).text
     assert "**10 mL**" in result
 
 
 def test_optical_loq_before_dilution():
     from chempane.server import calculate_lab
     result = calculate_lab(_example("aas") | dict(
-        signals=[.01, .22, .41], sample_signal=.02, dilution_factor=100))
+        signals=[.01, .22, .41], sample_signal=.02, dilution_factor=100)).text
     assert "below estimated LOQ" in result and "Original =" not in result
 
 
@@ -135,7 +135,7 @@ def test_uv_blank_noise_at_uninformative_wavelength():
     from chempane.server import calculate_lab
     q = _example("uv_multicomponent")
     result = calculate_lab(q | dict(epsilon_l_mol_cm=q["epsilon_l_mol_cm"] + [[0, 0, 0]],
-                                    absorbances=q["absorbances"] + [-.002]))
+                                    absorbances=q["absorbances"] + [-.002])).text
     assert "0.001, 0.002, 0.003 mol/L" in result and "residual norm = 0.002" in result
 
 
@@ -146,14 +146,14 @@ def test_uv_blank_noise_at_uninformative_wavelength():
 def test_response_factor_outside_standards(method, change):
     from chempane.server import calculate_lab
     with pytest.raises(ValueError, match="outside the calibrated range"):
-        calculate_lab(_example(method) | change)
+        calculate_lab(_example(method) | change).text
 
 
 def test_response_factor_at_range_limits():
     from chempane.server import calculate_lab
     q = dict(method="hplc", standards_mg_l=[1, 2, 3], areas=[10, 20, 30])
-    assert "**1 mg/L**" in calculate_lab(q | dict(sample_area=10))
-    assert "**3 mg/L**" in calculate_lab(q | dict(sample_area=30))
+    assert "**1 mg/L**" in calculate_lab(q | dict(sample_area=10)).text
+    assert "**3 mg/L**" in calculate_lab(q | dict(sample_area=30)).text
 
 
 def test_lab_schema_carries_no_generated_titles():

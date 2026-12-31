@@ -135,8 +135,8 @@ def test_mvp_keeps_the_panel_resource_and_metadata():
     uri = "ui://chem-app/index.html"
     assert uri in data["resources"]
     panel = {t["name"] for t in data["tools"] if ((t.get("_meta") or {}).get("ui") or {}).get("resourceUri") == uri}
-    # lookup, predict_spectrum und calculate_ph antworten als Text
-    assert panel == MVP - {"save_png", "load_panel_part", "lookup", "predict_spectrum", "calculate_ph"}
+    # nur lookup antwortet allein als Text (W26: predict_spectrum und calculate_ph haben ein Panel)
+    assert panel == MVP - {"save_png", "load_panel_part", "lookup"}
 
 
 def _summary(tool):

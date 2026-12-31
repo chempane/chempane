@@ -62,22 +62,22 @@ def test_long_title_on_a_lab_graphic(tmp_path):
 
 def test_ionisation_without_pka_is_refused():
     with pytest.raises(ValueError, match="pka"):
-        s.calculate_ph("ionisation", target_ph=7.4)
+        s.calculate_ph("ionisation", target_ph=7.4).text
 
 
 def test_ionisation_without_ph_is_refused():
     with pytest.raises(ValueError, match="target_ph"):
-        s.calculate_ph("ionisation", pka=4.4)
+        s.calculate_ph("ionisation", pka=4.4).text
 
 
 def test_buffer_recipe_without_target_ph_is_refused():
     with pytest.raises(ValueError, match="target_ph"):
-        s.calculate_ph("buffer_recipe", pka=4.76, total_concentration=0.1, volume_ml=100)
+        s.calculate_ph("buffer_recipe", pka=4.76, total_concentration=0.1, volume_ml=100).text
 
 
 def test_ph_zero_is_a_value_not_a_gap():
     """pH 0 (1 M starke Säure) ist eine gültige Angabe und darf nicht als „fehlt“ gelten."""
-    text = s.calculate_ph("ionisation", pka=4.4, target_ph=0)
+    text = s.calculate_ph("ionisation", pka=4.4, target_ph=0).text
     assert "Uncharged at pH 0" in text
 
 
@@ -146,7 +146,7 @@ def test_content_with_empty_lists_names_the_real_parameters():
         s.calculate_content(
             "saponification_value", [], [],
             titrant_concentration=0.5, blank_ml=20, known_acid_value=1,
-        )
+        ).text
 
 
 # --- 9. Werte, die still umgedeutet wurden ------------------------------------------------------

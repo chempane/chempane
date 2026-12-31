@@ -127,14 +127,174 @@
   },
   "name": "calculate_pharmacokinetics",
   "outputSchema": {
+    "$defs": {
+      "CalcNote": {
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "warn": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "CalcNote",
+        "type": "object"
+      },
+      "CalcStep": {
+        "description": "One step: heading or symbol, formula, substituted numbers, result as shown and as a number.",
+        "properties": {
+          "display": {
+            "default": "",
+            "type": "string"
+          },
+          "formula": {
+            "default": "",
+            "type": "string"
+          },
+          "group": {
+            "default": "",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "type": "string"
+          },
+          "substituted": {
+            "default": "",
+            "type": "string"
+          },
+          "symbol": {
+            "default": "",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "type": "string"
+          },
+          "unit": {
+            "default": "",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "warn": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "CalcStep",
+        "type": "object"
+      },
+      "CalcTable": {
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "notes": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pick": {
+            "default": false,
+            "type": "boolean"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "title": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "required": [
+          "columns",
+          "rows"
+        ],
+        "title": "CalcTable",
+        "type": "object"
+      }
+    },
+    "description": "Worked calculation or prediction. `text` is the full answer in words.",
     "properties": {
-      "result": {
+      "headline": {
+        "default": "",
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "notes": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/CalcNote"
+        },
+        "type": "array"
+      },
+      "results": {
+        "default": [],
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "steps": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/CalcStep"
+        },
+        "type": "array"
+      },
+      "tables": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/CalcTable"
+        },
+        "type": "array"
+      },
+      "text": {
+        "type": "string"
+      },
+      "type": {
+        "default": "calculation",
         "type": "string"
       }
     },
     "required": [
-      "result"
+      "text",
+      "name"
     ],
+    "title": "CalculationPayload",
     "type": "object"
   },
   "title": "Calculate pharmacokinetics"

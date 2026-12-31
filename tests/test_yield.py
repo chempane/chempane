@@ -57,5 +57,5 @@ def test_werkzeug_gibt_den_rechenweg_aus():
     text = server.calculate_solution(
         topic="yield", reactants=["C7H6O3", "C4H6O3"], reactant_masses_g=[2.0, 5.0],
         substance="C9H8O4", mass_g=2.10,
-    )
+    ).text
     assert "80.5 %" in text and "limiting" in text.lower() and "2.61 g" in text

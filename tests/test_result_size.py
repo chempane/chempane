@@ -53,6 +53,9 @@ ARZNEISTOFFE = [
     "OCC(O)C1OC(=O)C(O)=C1O",
 ]
 
+# Der größte Fall der Rechenwerkzeuge: 100 Beiträge sind das Höchstmaß (gemessen 31.12.2026: 54.762 Zeichen)
+_BUDGET = {"method": "uncertainty_budget", "estimate": 10.0, "standard_uncertainties": [0.1] * 100,
+           "sensitivities": [1 + i / 7 for i in range(100)], "coverage_factor": 2.0}
 FAELLE = {
     # je Panel-Tool des full-Profils ein Alltagsfall (evals/panel-beispiele.json, Namen → SMILES)
     "generate_molecule": ("generate_molecule", {"name_or_smiles": "Cn1c(=O)c2c(ncn2C)n(C)c1=O"}),
@@ -94,6 +97,15 @@ FAELLE = {
     "Mechanismus Fischer-Ester": ("generate_mechanism", {
         "reaction_type": "fischer_ester", "substrates": ["OC(=O)c1ccc(cc1)-c1ccc(cc1)OC(=O)c1ccccc1", "OCCCCCCCCCC"]}),
     "Antikörper (IgG 1HZH)": ("generate_protein_or_antibody", {"name": "antibody"}),
+    # Rechnungen (W26): Text und Daten, kein Bild
+    "calculate_ph": ("calculate_ph", {"topic": "buffer", "acid_concentration": 0.1, "base_concentration": 0.05, "pka": 4.76}),
+    "calculate_solution": ("calculate_solution", {"topic": "weigh_in", "substance": "NaOH", "concentration": 0.1, "volume_ml": 250}),
+    "calculate_content": ("calculate_content", {
+        "method": "titration", "weights_mg": [250.1] * 20, "measurements": [13.8 + i / 100 for i in range(20)], "factor_mg_per_ml": 18.02}),
+    "calculate_pharmacokinetics": ("calculate_pharmacokinetics", {
+        "topic": "steady_state", "dose_mg": 500, "tau_h": 8, "vd_l": 40, "ke_per_h": 0.15, "ka_per_h": 1.2}),
+    "calculate_lab": ("calculate_lab", {"analysis": _BUDGET}),
+    "predict_spectrum": ("predict_spectrum", {"topic": "ir_bands", "structure": ARZNEISTOFFE[2]}),
     # Knopfwege des Panels (MoleculeView, AddToAnkiButton): rufen dieselben Tools mit
     # anderen Argumenten — die Platzhalter müssen jedes Payload-Schema bestehen.
     "Vancomycin All H": ("generate_molecule", {"name_or_smiles": VANCOMYCIN, "view": "all_h"}),

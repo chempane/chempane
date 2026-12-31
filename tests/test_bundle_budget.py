@@ -12,6 +12,10 @@ wird nur bewusst, mit dem Grund im selben Commit.
 29.12.2026, 650.000 → 670.000 (W23): Die benannten Punkte in sieben Diagrammtypen (lesen, treffen,
 Differenz, Zeichnen, Sätze) kosten 12.566 B, der Start-Teil wuchs von 637.499 auf 650.065 B. Rund
 74.000 B davon sind durchgehend der Kommentar mit den Lizenztexten, kein Code.
+
+31.12.2026, 670.000 → 685.000 (W26): Das Panel für Rechnungen und Spektrenvorhersage kostet 8.033 B,
+der Start-Teil wuchs von 663.299 auf 671.332 B. Die gehostete Seite steht bei 703.501 B, ihre Grenze
+stieg im selben Schritt von 700.000 auf 715.000 B (das Verzeichnis verlangt unter 2 MB).
 """
 
 import re
@@ -20,7 +24,7 @@ from pathlib import Path
 DIST = Path(__file__).resolve().parents[1] / "chempane" / "ui" / "dist" / "index.html"
 ENGINE = re.compile(rb'<script type="text/plain" id="chem-cartoon-engine">(.*?)</script>', re.S)
 
-START_BUDGET = 670_000      # jedes Panel parst das beim Start
+START_BUDGET = 685_000      # jedes Panel parst das beim Start
 ENGINE_BUDGET = 2_700_000   # nur bei Proteinen ausgeführt
 
 

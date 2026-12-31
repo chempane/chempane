@@ -13,7 +13,7 @@ REQUEST = TypeAdapter(ChromatographyRequest)
 
 
 def run(method, **params):
-    return evaluate(REQUEST.validate_python({"method": method, **params}))
+    return evaluate(REQUEST.validate_python({"method": method, **params})).text
 
 
 def test_two_peaks_with_rising_baseline_and_irregular_time_steps():

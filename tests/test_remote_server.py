@@ -745,7 +745,7 @@ def test_remote_panel_kommt_ohne_die_protein_engine():
     voll = chem_app_ui()
     marke = '<script type="text/plain" id="chem-cartoon-engine">'
     assert marke in voll and marke not in html
-    assert len(html) < 700_000 < len(voll)
+    assert len(html) < 715_000 < len(voll)  # Grund und Messung: test_bundle_budget.py
     # Die Lizenzhinweise der gebündelten Pakete stehen als Kopfkommentar im Engine-Block
     # (vite.config.js). React und die übrigen Pakete bleiben im Panel, also bleibt der Hinweis.
     hinweise = (
@@ -767,7 +767,7 @@ def test_remote_panel_mit_proteinwerkzeug_bleibt_klein_und_zeichnet_baender():
     # deshalb der kleine Zeichner im Startteil (ribbonEngine.js), nicht die Mol*-Engine.
     srv = create_remote_server(("generate_protein_or_antibody",))
     html = list(asyncio.run(srv.read_resource("ui://chem-app/index.html")))[0].content
-    assert len(html.encode()) < 700_000
+    assert len(html.encode()) < 715_000
     assert '<script type="text/plain" id="chem-cartoon-engine">' not in html
     assert "no WebGL2 context" in html
 

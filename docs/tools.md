@@ -348,9 +348,9 @@ The molecule panel's **Add to Anki** button adds a single structure card.
 
 | Profile | Tools | Contents |
 |---|---|---|
-| `mvp` (default) | 19, 14 with a panel | the five areas above |
-| `pharma` | 10, 4 with a panel | only what `full` adds to `mvp`, plus the panel's two internal helpers (`save_png`, `load_panel_part`) |
-| `full` | 27, 18 with a panel | adds a substrate-scope figure, a calibration curve, pharmacology curves and four more calculators |
+| `mvp` (default) | 19, 16 with a panel | the five areas above |
+| `pharma` | 10, 8 with a panel | only what `full` adds to `mvp`, plus the panel's two internal helpers (`save_png`, `load_panel_part`) |
+| `full` | 27, 24 with a panel | adds a substrate-scope figure, a calibration curve, pharmacology curves and four more calculators |
 
 The `full` profile adds, and the `pharma` profile holds:
 

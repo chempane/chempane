@@ -2029,11 +2029,10 @@ try {
     await errorPage.close();
   }
 
-  // Welle 2: calculate_ph ist absichtlich ein Text-Tool ohne Panel. Diese drei
+  // Welle 2, seit W26 mit Panel: Der erste Textblock bleibt die Antwort in Worten. Diese drei
   // echten MCP-Aufrufe prüfen pH, abwägbaren Pufferansatz und Ionisationsanteile.
   const calculatePh = tools.find((tool) => tool.name === "calculate_ph");
-  check(calculatePh && !calculatePh._meta?.ui?.resourceUri,
-    "calculate_ph ist registriert und bleibt ein Text-Tool ohne Panel-Ressource");
+  check(calculatePh?._meta?.ui?.resourceUri, "calculate_ph ist registriert und hat ein Panel");
   for (const [topic, input, expected] of [
     ["weak_acid", { concentration: 0.1, pka: 4.76 },
       ["**pH = 2.88**", "Exact (charge balance)", "Textbook approximation", "pKa used: 4.76"]],
@@ -2044,11 +2043,11 @@ try {
   ]) {
     const result = await client.callTool({ name: "calculate_ph", arguments: { topic, ...input } });
     check(!result.isError, `calculate_ph ${topic}: echter MCP-Aufruf erfolgreich`);
-    const answer = result.content.filter((part) => part.type === "text").map((part) => part.text).join("\n");
+    const answer = result.content[0].text;
     check(expected.every((text) => answer.includes(text)),
       `calculate_ph ${topic}: Textantwort enthält ${expected.join(", ")}`);
-    check(!result.content.some((part) => part.type === "image") && !result._meta?.ui?.resourceUri,
-      `calculate_ph ${topic}: Antwort bleibt Text ohne Panel oder eingebettetes Bild`);
+    check(!result.content.some((part) => part.type === "image") && result.structuredContent.text === answer,
+      `calculate_ph ${topic}: kein Bild, derselbe Text auch in structuredContent`);
   }
 
   const gm = tools.find((t) => t.name === "generate_molecule");

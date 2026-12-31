@@ -9,7 +9,7 @@ REQUEST = TypeAdapter(InstrumentRequest)
 
 
 def run(method, **params):
-    return evaluate(REQUEST.validate_python({"method": method, **params}))
+    return evaluate(REQUEST.validate_python({"method": method, **params})).text
 
 
 NMR = dict(

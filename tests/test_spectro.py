@@ -264,7 +264,7 @@ def test_conjugated_ring_carbonyl_and_only_actual_ring_nh(smiles):
 def test_no_carbonyl_or_carbonyl_note(smiles):
     from chempane.server import predict_spectrum
 
-    assert "C=O" not in predict_spectrum(topic="ir_bands", structure=smiles)
+    assert "C=O" not in predict_spectrum(topic="ir_bands", structure=smiles).text
 
 
 def test_ring_lactam_ranges_cover_condensed_phase_only():
@@ -308,11 +308,11 @@ def test_theophylline_names_the_observed_peak_within_the_broad_class_range():
     from chempane.server import predict_spectrum
 
     structure = "N1(C)C(=O)N(C)C=2N=CNC2C1=O"
-    result = predict_spectrum(topic="ir_bands", structure=structure)
+    result = predict_spectrum(topic="ir_bands", structure=structure).text
     assert "3120 cm⁻¹" in result
     assert result.count("| N–H (imidazole ring)") == 1
     assert result.count("| C=O (uracil / xanthine ring") == 2
-    assert remote_predict_spectrum(topic="ir_bands", structure=structure) == result
+    assert remote_predict_spectrum(topic="ir_bands", structure=structure).text == result
 
 
 @pytest.mark.parametrize(
@@ -334,7 +334,7 @@ def test_unassigned_peak_lists_general_groups_before_specific_rings(peak, common
 def test_assignment_explains_order_without_claiming_probabilities():
     from chempane.server import predict_spectrum
 
-    result = predict_spectrum(topic="assign_wavenumber", wavenumber=3450)
+    result = predict_spectrum(topic="assign_wavenumber", wavenumber=3450).text
     assert "Most likely" not in result
     assert "General groups first" in result
 

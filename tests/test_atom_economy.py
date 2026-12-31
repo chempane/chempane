@@ -92,6 +92,6 @@ def test_product_mass_in_both_tools(inputs, outputs, formulas, product, coeffs, 
     monkeypatch.setattr(server, "REACTION_DIR", tmp_path)
     reaction = server.generate_reaction(inputs, outputs, coefficients=coeffs, formats=["svg"])
     calculation = server.calculate_solution("yield", substance=product, reactants=formulas,
-                                            reactant_masses_g=[1, 1], coefficients=coeffs[:3])
+                                            reactant_masses_g=[1, 1], coefficients=coeffs[:3]).text
     mass = reaction.balance.atomEconomyNote.split(": ")[1].split(" /")[0]
     assert f"· {mass} g/mol" in calculation

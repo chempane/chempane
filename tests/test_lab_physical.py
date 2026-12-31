@@ -13,7 +13,7 @@ REQUEST = TypeAdapter(PhysicalRequest)
 
 
 def run(method, **params):
-    return evaluate(REQUEST.validate_python(dict(method=method, **params)))
+    return evaluate(REQUEST.validate_python(dict(method=method, **params))).text
 
 
 def test_distribution_and_logarithm():
