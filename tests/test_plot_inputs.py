@@ -118,6 +118,14 @@ def test_felder_passen_zum_aufruf(tool):
             assert all(name in werte and name != f["name"] for name in f.get("replaces", []))
 
 
+@pytest.mark.parametrize("hill", [0.1, 0.3, 0.9, 1.0, 4.5])
+def test_regler_fuer_hill_beginnt_nicht_bei_null(gehostet, hill):
+    """Hill 0,3 zog den Bereich auf 0 auf, und 0 lehnt der Server ab (Abnahme W27)."""
+    [feld] = [f for f in _hosted(gehostet, DOSE, {**BASIS[DOSE], "hill": hill})["inputs"]["fields"] if f["name"] == "hill"]
+    assert (feld["min"], feld["max"]) == (0.1, 5)
+    assert _hosted(gehostet, DOSE, {**BASIS[DOSE], "hill": feld["min"]})["svg"]
+
+
 @pytest.mark.parametrize("args,namen", [
     ({**BASIS[PK]}, ["dose_mg", "vd_l", "ke_per_h", "ka_per_h", "bioavailability", "tau_h", "mec_mg_per_l", "mtc_mg_per_l"]),
     (dict(dose_mg=500, vd_l=40, half_life_h=4.6), ["dose_mg", "vd_l", "half_life_h"]),
