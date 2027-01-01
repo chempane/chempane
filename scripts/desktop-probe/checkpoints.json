@@ -700,6 +700,53 @@
     "name": "Knopf Export as PNG vorhanden",
     "typ": "button",
     "titel": "Export as PNG"
+   },
+   {
+    "name": "Change values öffnet den Regler",
+    "typ": "button",
+    "titel": "Change values",
+    "aktion": "klick",
+    "dann": {
+     "typ": "slider",
+     "titel": "Acid concentration"
+    }
+   },
+   {
+    "name": "Claudes Kurve merken",
+    "typ": "group",
+    "beginnt": "Click to mark a value",
+    "merke": "claudes-kurve"
+   },
+   {
+    "name": "Regler Säurekonzentration ziehen: Die Kurve ändert sich im Bild",
+    "typ": "slider",
+    "titel": "Acid concentration",
+    "schieben": {
+     "typ": "group",
+     "beginnt": "Click to mark a value"
+    },
+    "von": 0.34,
+    "nach": 0.67,
+    "schwelle": 0.2,
+    "bild": "werte-geaendert"
+   },
+   {
+    "name": "Zeile vergleicht vorher und nachher",
+    "typ": "staticText",
+    "enthaelt": "Pale line: before"
+   },
+   {
+    "name": "Reset",
+    "typ": "button",
+    "titel": "Reset",
+    "aktion": "klick"
+   },
+   {
+    "name": "Nach Reset steht wieder Claudes Kurve da",
+    "typ": "group",
+    "beginnt": "Click to mark a value",
+    "gleichWie": "claudes-kurve",
+    "schwelle": 0.1
    }
   ]
  },

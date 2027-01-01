@@ -74,11 +74,31 @@ final class StufeB: ProbeFall {
         // Schwelle 1,0 von 255: ein unbewegtes Bild liegt bei 0, ein gedrehtes Modell bei mehreren Einheiten.
         return (d >= 1.0, String(format: "Bildabstand nach dem Ziehen %.2f (Schwelle 1,0), Fläche %.0f×%.0f bei %.0f/%.0f", d, f.width, f.height, f.minX, f.minY))
       }
+      // "schieben": einen Regler mit der Maus ziehen ("von"/"nach" als Anteil seiner Breite) und belegen, dass sich
+      // die Fläche ändert, die er steuert (W27: Werte an einer Kurve). Der Wert allein reicht nicht: Er ändert sich
+      // auch, wenn der Server nie gerechnet hat.
+      if let ziel = s["schieben"] as? [String: Any] {
+        let flaeche = finde(ziel)
+        guard flaeche.waitForExistence(timeout: warte) else { return (false, "gesteuerte Fläche nicht gefunden") }
+        let (oben, unten) = sichtbar
+        if el.frame.minY < oben || el.frame.maxY > unten { rolle(el, { $0.midY }, auf: unten - 80) }
+        Thread.sleep(forTimeInterval: 0.5)
+        let vorher = flaeche.screenshot(), alt = "\(el.value ?? "")"
+        let f = el.frame, w = app.windows.firstMatch, wf = w.frame
+        func griff(_ anteil: Double) -> XCUICoordinate {
+          w.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.minX + f.width * CGFloat(anteil) - wf.minX, dy: f.midY - wf.minY))
+        }
+        griff((s["von"] as? Double) ?? 0.5).press(forDuration: 0.3, thenDragTo: griff((s["nach"] as? Double) ?? 0.75), withVelocity: .slow, thenHoldForDuration: 0.3)
+        Thread.sleep(forTimeInterval: 3) // ein Aufruf beim Loslassen, lokal rund 0,2 s
+        let d = bildabstand(vorher, flaeche.screenshot()), neu = "\(el.value ?? "")", ab = (s["schwelle"] as? Double) ?? 1.0
+        if let marke = s["bild"] as? String { panelBild(marke) }
+        return (d >= ab && neu != alt, String(format: "Bildabstand nach dem Ziehen %.2f (Schwelle %.2f), ", d, ab) + "Wert \(alt) → \(neu)")
+      }
       if let m = s["gleichWie"] as? String {
         guard let alt = gemerkt[m] else { return (false, "kein gemerktes Bild „\(m)“") }
-        let d = bildabstand(alt, el.screenshot())
+        let d = bildabstand(alt, el.screenshot()), unter = (s["schwelle"] as? Double) ?? 0.5
         if let marke = s["bild"] as? String { panelBild(marke) }
-        return (d >= 0 && d < 0.5, String(format: "Bildabstand zum gemerkten Bild %.2f (Schwelle 0,5)", d))
+        return (d >= 0 && d < unter, String(format: "Bildabstand zum gemerkten Bild %.2f (Schwelle %.2f)", d, unter))
       }
       // Schalter, die schon im Zielzustand stehen (Chat war noch offen), nicht umlegen.
       let schonDa = (s["wert"] as? String).map { $0 == "\(el.value ?? "")" } ?? false

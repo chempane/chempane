@@ -83,6 +83,10 @@ in beiden Stufen, die Schritte in `checkpoints.json`.
   0,00; in der Aufnahme bewegt sich das Modell nie). Im Referenz-Host dreht dieselbe Fläche mit echter
   Playwright-Maus (`test:host`, „3D: Ziehen ändert die projizierten Atomkoordinaten“). Der Schritt ist
   deshalb ein Befund (◆), kein Rot; ob das Modell in Desktop mit echter Maus dreht, belegt der Handlauf.
+- **Regler ziehen (`schieben`, W27) ist noch nicht gelaufen.** Der Schritt zieht wie oben mit der Maus und vergleicht
+  die Kurve vorher und nachher. Dünne Linien ändern das Bild wenig: Im Referenz-Host gab „doppelte Säure“ einen
+  Bildabstand von 0,50, ein unbewegtes Bild 0,00, deshalb Schwelle 0,2 (und 0,1 für „wieder wie vorher“). Kommt der
+  Zug auch am Regler nicht an, den Schritt als Befund (`"befund": true`) führen und mit Pfeiltasten von Hand prüfen.
 - **Umschalter melden keinen `value` mehr** (16.11.2026, auch Desktops eigene): Zustand an der Folge
   belegen (Bild da/weg, Knopf „Clear“ da/weg). Reiter (`tab`) melden `value` weiter.
 - **Eine Einbettung oberhalb des sichtbaren Bereichs ist 1 px hoch und hat keine WebView:** hochrollen,

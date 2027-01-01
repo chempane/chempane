@@ -54,6 +54,7 @@ The other tools work from what you give them:
 
 Figures, predictions and calculations appear as a panel in the conversation. A calculation shows its result,
 any warning and every step; pick a step to ask Claude about it. Claude also gets the full working as text.
+In computed curves, **Change values** redraws the curve with a different concentration, pKa, dose or interval.
 
 ## What it does and does not do
 

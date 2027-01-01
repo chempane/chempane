@@ -381,6 +381,17 @@ method as it was before W26: a diff there changes what Claude answers from, so d
 `CalculationView.jsx` shows at most five steps of a longer group, but always those with a warning. The status line stays on one line, else
 the panel jumps at 360 px. `calculations.json` for the panel tests is written by `python -m tests.test_calculation_payload`.
 
+**Changing values on a curve (W27, 01.01.2027).** The four curve tools return `inputs` (`CurvePayload`, `plot_inputs.py`): `tool`,
+`arguments` (the call that gives exactly this curve) and `fields` (symbol, unit, slider range; never the value, it stands in
+`arguments`). A range is a convenience, not a limit: the tool decides, and its sentence appears at the field. The panel calls the
+curve tool on the hosted server and `redraw_plot` locally, because the curve tool writes files there. Rules in
+`utils/plotInputs.js` and `components/PlotInputs.jsx`: no call while dragging, one call in flight, only the last wish counts, no automatic
+retry, no chemistry in the panel. A new curve needs an entry in `_FIELDS`, a `_…_figure` with `@_drawable`, a case in `redraw_plot` and a row
+in `tests/test_plot_inputs.py`. The curve before is redrawn from its readout numbers on the axes of the new one and cut at the frame;
+labels get a halo. `comparison()` lists each name once, results first. Claude sees panel calls only through the context text and the
+follow-up sentence. `host/plot-inputs.e2e.mjs` counts calls against both real servers (`TEIL=wege|breit|schmal|bilder|achse`); its
+`RUNDLAUF=150` counterpart in pytest checks 600 random calls. Panel file: 10 kB of the limit in `test_bundle_budget.py` went here.
+
 **Tool titles, annotations and prompts live next to the registration.** `_TOOL_LABELS` in `server.py` gives
 every tool a human `title` and honest `ToolAnnotations` (a tool that writes under the output folder is not
 read-only; `export_anki_deck` is destructive because it updates notes in Anki); a new tool needs an entry, and

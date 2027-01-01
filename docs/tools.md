@@ -235,6 +235,10 @@ use the left and right arrows to move, Shift for larger steps, Home and End
 for the edges and Escape to clear the marker. In compatible hosts, choose
 **Explain this point** or ask Claude to [mark a value](lab-graphics.md#reading-a-curve-together).
 
+In titration, species, dose-response and concentration-time curves, **Change values** lets you
+change an input with a slider or a number and redraws the curve. The pale line is the curve before.
+Changing a value writes no file; the export button saves what you see.
+
 These diagrams, energy profiles and calibration lines also carry named points: equivalence
 points, pKa values, bands, levels. Pick one with a button or a click; two show the
 difference where the diagram has one. **Continue in chat** asks about the selection, Escape clears it.
