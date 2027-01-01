@@ -77,7 +77,12 @@ export function usePlotInputs(initial) {
     valueOf: (f) => numbers(texts)[fieldId(f)] ?? readField(base, f),
     text: (f) => texts[fieldId(f)] ?? String(readField(base, f)),
     toggle: () => set({ open: !open }),
-    pick: (id) => set({ picked: id }),
+    pick(id) {
+      // Was keine Zahl war, weicht beim Wechsel dem Wert der gezeigten Kurve; ein Satz des Servers bleibt stehen
+      const f = fields.find((x) => fieldId(x) === at);
+      const bad = f && at in texts && parseNumber(texts[at]) === null;
+      set({ picked: id, ...(bad && { error: "", texts: { ...texts, [at]: String(readField(data.inputs.arguments, f)) } }) });
+    },
     // when: "drag" nur zeigen · "pause" nach einer Ruhe rechnen · "now" sofort
     change(f, text, when) {
       const id = fieldId(f), next = { ...texts, [id]: text };
@@ -114,6 +119,8 @@ function FieldControl({ inputs, f }) {
       <label htmlFor={id}>{f.label}</label>
       <input ref={range} type="range" min={at.min} max={at.max} step={at.step} value={at.value} aria-label={f.label} aria-valuetext={withUnit(value, f)}
         onPointerDown={() => { keyed.current = false; }} onKeyDown={() => { keyed.current = true; }}
+        // Zurück auf den Anfang gezogen meldet der Browser kein change
+        onPointerUp={() => inputs.commit(f)}
         onChange={(e) => inputs.change(f, String(fromSlider(f, Number(e.target.value))), "drag")} />
       <input id={id} className="selection-note" type="text" inputMode="decimal" autoComplete="off" value={inputs.text(f)} aria-invalid={wrong ? true : undefined}
         aria-describedby={`${id}-state`} onChange={(e) => inputs.change(f, e.target.value, "drag")} onBlur={() => { if (!inputs.error) inputs.commit(f); }}

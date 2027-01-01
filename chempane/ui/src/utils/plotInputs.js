@@ -16,9 +16,12 @@ export function fieldsOf(data) {
   return fields.filter((f) => typeof f?.name === "string" && Number.isFinite(readField(args, f)) && f.min < f.max && (f.log ? f.min > 0 : f.step > 0));
 }
 
-/** Getippte Zahl: Komma oder Punkt, „1e-9“, echtes Minus. null, wenn es keine einzelne Zahl ist. */
+/**
+ * Getippte Zahl: Komma oder Punkt, „1e-9“, echtes Minus. null, wenn es keine einzelne Zahl ist, auch bei „1,000“:
+ * Das kann tausend heißen oder eins.
+ */
 export function parseNumber(text) {
-  const t = String(text).trim().replace("−", "-").replace(",", ".");
+  const t = String(text).trim().replace("−", "-").replace(/^([+-]?[1-9]\d?\d?),(?=\d{3}(?!\d))/, "$1_").replace(",", ".");
   return /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(t) && isFinite(t) ? Number(t) : null;
 }
 

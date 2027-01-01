@@ -14,6 +14,11 @@ test("Zahlen: Komma, Punkt, Exponent, echtes Minus; alles andere ist keine", () 
   for (const text of ["", " ", "abc", "1,000,5", "1.2.3", "1 2", "0x10", "Infinity", "NaN", "1e999", "--1", "e5", "5 mL"]) assert.equal(parseNumber(text), null, text);
 });
 
+test("Komma mit drei Ziffern dahinter: 1,000 kann tausend heißen und wird nicht als 1 gerechnet", () => {
+  for (const text of ["1,000", "12,500", "-1,000", "1,125", "1,000e3"]) assert.equal(parseNumber(text), null, text);
+  for (const [text, value] of [["0,125", 0.125], ["1,25", 1.25], ["1,0000", 1], ["1.000", 1], ["1000", 1000], ["1000,125", 1000.125]]) assert.equal(parseNumber(text), value, text);
+});
+
 test("Logarithmischer Regler: jede Stufe hat zwei gültige Ziffern und findet sich selbst wieder", () => {
   const s = slider(LOG, 0.1);
   assert.deepEqual([s.min, s.max, s.step], [0, 270, 1]);

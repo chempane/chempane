@@ -134,6 +134,44 @@ test("Keine Zahl: Hinweis beim Verlassen, kein Aufruf", async () => {
   assert.equal(v.calls.length, 0);
 });
 
+test("Regler weg und zurück ohne change-Ereignis: Loslassen rechnet, die Kurve bleibt nicht blass stehen", async () => {
+  // Startwert 0,125 liegt neben dem Raster 0,01: Der Browser meldet beim Zurückziehen 0,13 und danach kein change
+  const data = curve(0.1);
+  data.inputs.arguments.pka_values = [0.125];
+  const v = mount(data);
+  await click(v.button("Change values"));
+  await click(v.$(".plot-inputs .select-chip:nth-of-type(2)"));
+  await v.slide(0.5, false);
+  await v.slide(0.13, false);
+  assert.equal(v.calls.length, 0, "beim Ziehen kein Aufruf");
+  await act(async () => v.range().dispatchEvent(new window.Event("pointerup", { bubbles: true })));
+  await v.wait();
+  assert.equal(v.calls.length, 1);
+  assert.deepEqual(v.calls[0].arguments.arguments.pka_values, [0.13]);
+});
+
+test("Ein Klick auf den Regler ohne Bewegung ändert nichts", async () => {
+  const v = mount(curve(0.1));
+  await click(v.button("Change values"));
+  for (const type of ["pointerdown", "pointerup"]) await act(async () => v.range().dispatchEvent(new window.Event(type, { bubbles: true })));
+  await v.wait();
+  assert.equal(v.calls.length, 0);
+});
+
+test("Anderes Feld gewählt: Was keine Zahl war, weicht dem gerechneten Wert, und der Hinweis geht mit", async () => {
+  const v = mount(curve(0.1));
+  await click(v.button("Change values"));
+  await v.type("0.2");
+  await v.type("abc");
+  assert.match(v.state(), /Enter one number/);
+  await click(v.$(".plot-inputs .select-chip:nth-of-type(2)"));
+  assert.doesNotMatch(v.state(), /Enter one number/);
+  const chips = [...v.c.querySelectorAll(".plot-inputs .select-chip")].map(textOf);
+  assert.ok(chips[0].endsWith("0.2 mol/L"), chips[0]);
+  assert.equal(v.$(".plot-svg").hasAttribute("data-stale"), false);
+  assert.equal(v.calls.length, 1, "nichts neu gerechnet");
+});
+
 test("Der Host ist weg: Meldung statt leerem Panel, der nächste Wert geht wieder", async () => {
   let down = true;
   const v = mount(curve(0.1), async ({ arguments: a }) => { if (down) throw new Error("503 Service Unavailable"); return answer(curve(a.arguments.c_acid)); });
