@@ -2,6 +2,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useAppBridge } from "../AppContext";
 import { Button } from "./Panel";
 import { SelectChips } from "./Selection";
+import { useNarrow } from "./PlotSelection";
 import { HIGHLIGHT_COLOR } from "../protein/viewTools.js";
 import { parseReadout } from "../utils/plotReadout.js";
 import { canUseTool } from "../utils/remoteTools.js";
@@ -18,7 +19,11 @@ const readoutOf = (svg) => parseReadout(new DOMParser().parseFromString(svg, "im
 const PAUSE = 600; // ms Ruhe, bis Pfeiltasten am Regler rechnen lassen
 
 // Getippte Texte → Werte; was keine Zahl ist, bleibt draußen
-const numbers = (texts) => Object.fromEntries(Object.entries(texts).map(([id, t]) => [id, parseNumber(t)]).filter(([, v]) => v !== null));
+const numbers = (texts) => {
+  const values = {};
+  for (const id in texts) values[id] = parseNumber(texts[id]) ?? undefined;
+  return values;
+};
 
 /** Zustand für PlotView: `data` ist die gezeigte Kurve, `initial` die von Claude. */
 export function usePlotInputs(initial) {
@@ -53,9 +58,12 @@ export function usePlotInputs(initial) {
   const data = shown || initial;
   const wanted = (from) => withValues(base, fields, numbers(from));
   const stale = fields.length > 0 && JSON.stringify(wanted(texts)) !== JSON.stringify(data.inputs.arguments);
-  const changes = data === initial ? [] : changedFields(fields, base, data.inputs.arguments);
-  // Claudes Kurve unter der geänderten, auf deren Achsen
-  const [axes, compared] = useMemo(() => (data === initial ? [[], []] : [[data, initial].map((d) => readoutOf(d.svg)), comparison(initial, data)]), [initial, data]);
+  // axes: Claudes Kurve kommt blass unter die geänderte, auf deren Achsen
+  const [changes, axes, compared] = useMemo(() => {
+    if (data === initial) return [[], [], []];
+    const list = changedFields(fields, base, data.inputs.arguments);
+    return [list, [data, initial].map((d) => readoutOf(d.svg)), comparison(initial, data, list)];
+  }, [initial, data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const redraw = (from, id) => {
     clearTimeout(timer.current);
@@ -89,7 +97,7 @@ export function usePlotInputs(initial) {
 
 function FieldControl({ inputs, f }) {
   const id = useId();
-  const range = useRef(null);
+  const range = useRef(null), narrow = useNarrow();
   const keyed = useRef(true); // ohne Zeiger (Tasten, Bedienungshilfen) erst nach einer Pause rechnen
   const latest = useRef(null);
   const value = inputs.valueOf(f), at = slider(f, value);
@@ -112,19 +120,21 @@ function FieldControl({ inputs, f }) {
         onKeyDown={(e) => { if (e.key === "Enter") inputs.commit(f); }} />
       <span className="input-unit">{f.unit}</span>
       <div className="input-foot">
-        <p id={`${id}-state`} className={inputs.error ? "is-error" : undefined} role="status">{stateText(inputs)}</p>
+        <p id={`${id}-state`} className={inputs.error ? "is-error" : undefined} role="status">{stateText(inputs, narrow)}</p>
         <Button disabled={!inputs.stale && !inputs.changes.length && !inputs.error} onClick={inputs.reset}>Reset</Button>
       </div>
     </div>
   );
 }
 
-function stateText({ error, busy, stale, changes, compared, cut }) {
+function stateText({ error, busy, stale, changes, compared, cut }, narrow) {
   if (error) return error;
   if (busy) return "Redrawing…";
   if (stale) return "The curve still shows the old value";
   if (!changes.length) return "Drag or type a value to redraw the curve";
-  return [`Pale line: before${cut ? ", cut off by the new axis" : ""}`, ...compared.slice(0, 2).map((c) => `${c.label} ${c.from} → ${c.to}`)].join(" · ");
+  // Ändert sich keine genannte Zahl (Emax), steht dort der geänderte Wert selbst
+  const list = compared.length ? compared : changes.map(({ f, from, to }) => ({ label: f.symbol, from, to: withUnit(to, f) }));
+  return [...list.slice(0, narrow ? 1 : 2).map((c) => `${c.label} ${c.from} → ${c.to}`), `Pale line: before${cut ? ", cut off at the axis" : ""}`].join(" · ");
 }
 
 /** Schalter für die Zeile unter der Kurve. */
@@ -141,7 +151,7 @@ export default function PlotInputs({ inputs }) {
   const f = fields.find((x) => fieldId(x) === inputs.picked) || fields[0];
   const changed = new Set(inputs.changes.map((c) => fieldId(c.f)));
   return (
-    <section className="plot-select plot-inputs" aria-label="Change values">
+    <section className="select-panel plot-select plot-inputs" aria-label="Change values">
       <SelectChips label="Values of this curve" limit={20} selected={[fieldId(f)]} color={HIGHLIGHT_COLOR} onToggle={inputs.pick}
         items={fields.map((x) => ({ id: fieldId(x), label: `${changed.has(fieldId(x)) ? "• " : ""}${x.symbol}`, detail: withUnit(inputs.text(x), x) }))} />
       <FieldControl key={fieldId(f)} inputs={inputs} f={f} />

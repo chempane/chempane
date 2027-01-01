@@ -2,7 +2,6 @@
 // Server (chempane/plot_inputs.py). Hier wird nichts gerechnet, was Chemie wäre: nur Zahl ↔ Reglerstellung,
 // Argumente für den nächsten Aufruf, die Warteschlange der Aufrufe und die Sätze dazu.
 
-import { NS } from "./svgNames.js";
 import { parsePoints } from "./plotPoints.js";
 import { viewPoint } from "./plotReadout.js";
 
@@ -20,7 +19,7 @@ export function fieldsOf(data) {
 /** Getippte Zahl: Komma oder Punkt, „1e-9“, echtes Minus. null, wenn es keine einzelne Zahl ist. */
 export function parseNumber(text) {
   const t = String(text).trim().replace("−", "-").replace(",", ".");
-  return /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(t) && Number.isFinite(Number(t)) ? Number(t) : null;
+  return /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(t) && isFinite(t) ? Number(t) : null;
 }
 
 // Logarithmischer Regler: je Zehnerpotenz 90 Stufen mit zwei gültigen Ziffern (1,0 · 1,1 … 9,9), also glatte Werte
@@ -97,16 +96,19 @@ export function noteFacts(note) {
   return pieces.every((m) => m && !/[.!?]\s+\S/.test(m[2])) ? pieces.map(([, label, value]) => ({ label, value })) : null;
 }
 
-/** Zahlenvergleich alt → neu aus dem, was beide Kurven selbst nennen: benannte Punkte, dann Kernwerte. */
-export function comparison(before, after) {
-  // Der Äquivalenzpunkt sagt mehr als der Pufferpunkt davor und steht deshalb zuerst
-  const named = (d) => (parsePoints(d.svg)?.points || []).map((p) => ({ id: p.id, label: p.label, value: p.text, late: p.kind === "buffer" }))
-    .sort((a, b) => a.late - b.late);
-  const facts = (d) => (d.notes || []).flatMap((n) => noteFacts(n) || []).map((x) => ({ id: x.label, ...x }));
-  // Ein Kernwert mit dem Namen eines Punkts (Cmax) wäre derselbe Vergleich noch einmal
-  const all = (d) => [...named(d), ...facts(d)].filter((x, i, list) => list.findIndex((y) => y.label === x.label) === i);
-  const a = all(before), b = all(after), value = (list, x) => list.find((y) => y.id === x.id)?.value ?? "none";
-  return [...a, ...b.filter((y) => value(a, y) === "none")].map((x) => ({ label: x.label, from: value(a, x), to: value(b, x) })).filter((c) => c.from !== c.to);
+/**
+ * Zahlenvergleich alt → neu aus dem, was beide Kurven selbst nennen, jeder Name einmal: benannte Punkte, dann Kernwerte.
+ * Das Wichtigste zuerst, denn schmal steht nur das erste da: Punkte und Konzentrationen, dann Abgeleitetes, dann
+ * Pufferpunkte, zuletzt Werte, die der Nutzer selbst gesetzt hat (`changes`).
+ */
+export function comparison(before, after, changes = []) {
+  const set = changes.flatMap(({ f }) => [f.symbol, f.label]);
+  const rank = (x) => (set.includes(x.label) ? 3 : x.kind === "buffer" ? 2 : x.kind || /^C[^L]/.test(x.label) ? 0 : 1);
+  const all = (d) => [...(parsePoints(d.svg)?.points || []).map((p) => ({ kind: p.kind, label: p.label, value: p.text })), ...(d.notes || []).flatMap((n) => noteFacts(n) || [])]
+    .filter((x, i, list) => list.findIndex((y) => y.label === x.label) === i);
+  const a = all(before), b = all(after), value = (list, x) => list.find((y) => y.label === x.label)?.value ?? "none";
+  return [...a, ...b.filter((y) => value(a, y) === "none")].sort((x, y) => rank(x) - rank(y))
+    .map((x) => ({ label: x.label, from: value(a, x), to: value(b, x) })).filter((c) => c.from !== c.to);
 }
 
 const change = ({ f, from, to }) => `${f.label} from ${from} to ${withUnit(to, f)}`;
@@ -131,26 +133,20 @@ export function changeFollowUps(actions, data, changes, compared) {
 }
 
 export const GHOST_ID = "chempane-ghost";
-/** Ragt die alte Kurve oben aus der neuen Achse? */
-export const isCut = ([readout, before]) => Boolean(readout && before?.series.some((s) => Math.max(...s.y) > readout.y.lim[1]));
+/** Reicht die alte Kurve weiter als die neue Achse, nach oben oder zur Seite? */
+export const isCut = ([readout, before]) => Boolean(readout && before?.series.some(({ x, y }) => x[0] < readout.x.lim[0] || x.at(-1) > readout.x.lim[1] || Math.max(...y) > readout.y.lim[1]));
 
 /**
  * Claudes Kurve blass unter der neuen, aus ihren Zahlen und auf den Achsen der neuen. Was außerhalb liegt, schneidet
  * das innere SVG ab. Nur in der Anzeige: Export und Datei zeigen allein die gezeichnete Kurve.
  */
 export function drawGhost(svgEl, [readout, before] = []) {
-  svgEl?.querySelector(`[id="${GHOST_ID}"]`)?.remove();
-  if (!svgEl || !readout || !before) return;
-  const [x0, y0, x1, y1] = readout.box, w = x1 - x0, h = y1 - y0;
-  const doc = svgEl.ownerDocument, box = doc.createElementNS(NS, "svg");
-  for (const [k, v] of Object.entries({ id: GHOST_ID, x: x0, y: y0, width: w, height: h, viewBox: `${x0} ${y0} ${w} ${h}`, "pointer-events": "none" })) box.setAttribute(k, v);
-  for (const s of before.series) {
-    const line = doc.createElementNS(NS, "polyline");
-    const at = s.x.map((x, i) => viewPoint(readout, x, s.y[i])).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
-    line.setAttribute("points", at.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" "));
-    box.appendChild(line);
-  }
+  svgEl?.querySelector(`#${GHOST_ID}`)?.remove();
   // Unter die neue Kurve: gleich nach der Zeichenfläche
-  const first = svgEl.querySelector('[id^="line2d"]');
-  if (first) first.parentNode.insertBefore(box, first); else svgEl.appendChild(box);
+  const first = svgEl?.querySelector('[id^="line2d"]');
+  if (!first || !readout || !before) return;
+  const [x0, y0, x1, y1] = readout.box, w = x1 - x0, h = y1 - y0;
+  const lines = before.series.map(({ x, y }) => `<polyline points="${x.map((v, i) => viewPoint(readout, v, y[i])).filter((p) => isFinite(p.x + p.y)).map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")}"/>`);
+  // Nur gerechnete Zahlen, kein fremder Text
+  first.insertAdjacentHTML("beforebegin", `<svg id="${GHOST_ID}" x="${x0}" y="${y0}" width="${w}" height="${h}" viewBox="${x0} ${y0} ${w} ${h}" pointer-events="none">${lines.join("")}</svg>`);
 }

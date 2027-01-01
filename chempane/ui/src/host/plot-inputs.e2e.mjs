@@ -1,7 +1,7 @@
 // Werte an den Kurven ändern (W27) in echtem Chromium gegen die echten Server, lokal und gehostet: Aufrufe gezählt,
 // langsame und verspätete Antworten, Fehler, Ausgabeordner, Sätze an Claude, Tastatur, dazu Bilder hell/dunkel.
 // Einzeln: node src/host/plot-inputs.e2e.mjs [Ordner für die Bilder] — sonst am Ende von `npm run test:host`.
-// TEIL=wege|breit|schmal|bilder läuft allein: für Umgebungen mit kurzer Laufzeit je Aufruf.
+// TEIL=wege|breit|schmal|bilder|achse läuft allein: für Umgebungen mit kurzer Laufzeit je Aufruf.
 import { build } from "esbuild";
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
@@ -326,6 +326,48 @@ try {
       await p.shot(`${key}-${colorScheme === "light" ? "hell" : "dunkel"}-${width}`);
       await p.close();
     }
+  }
+
+  // --- Vorher-Kurve viel höher, viel breiter, viel kleiner: auf den neuen Achsen, im Achsenfeld, Schrift lesbar -------
+  if (part("achse")) for (const [name, key, id, value, cut] of [
+    ["ka-gleich-ke", "oral", "ka_per_h", "0.15", true], ["dosis-zehntel", "oral", "dose_mg", "50", true], ["dosis-zehnfach", "oral", "dose_mg", "5000", false],
+    ["ke-zehnfach", "oral", "ke_per_h", "1.5", true], ["tau-lang", "window", "tau_h", "48", false], ["saeure-zwanzigstel", "titration", "c_acid", "0.005", true],
+    ["saeure-zehnfach", "titration", "c_acid", "1", false], ["ec50-tausendstel", "dose", "ec50", "0.01", true], ["emax-halb", "dose", "emax", "50", true], ["pka-weit", "species", "pka_values[2]", "12", false],
+  ]) for (const [colorScheme, width] of [["light", 860], ["dark", 360]]) {
+    const p = await open(key, { width, colorScheme }), old = await p.f.locator("#chempane-readout").textContent();
+    await p.change(); await p.pick(id); await p.type(value); await p.settled(); await p.fit(); await p.page.mouse.move(2, 2);
+    // Jede Ecke der blassen Kurve nachgerechnet: Zahlen der alten Kurve, Achsen der neuen
+    const off = await p.f.evaluate((text) => {
+      const before = JSON.parse(text), now = JSON.parse(document.querySelector("#chempane-readout").textContent), [x0, y0, x1, y1] = now.box;
+      const at = (a, v) => { const t = a.log ? Math.log10 : (n) => n; return (t(v) - t(a.lim[0])) / (t(a.lim[1]) - t(a.lim[0])); };
+      return Math.max(...[...document.querySelectorAll("#chempane-ghost polyline")].flatMap((line, k) => line.getAttribute("points").split(" ").map((q, i) => {
+        const [x, y] = q.split(",").map(Number), s = before.series[k];
+        return Math.hypot(x - (x0 + at(now.x, s.x[i]) * (x1 - x0)), y - (y1 - at(now.y, s.y[i]) * (y1 - y0)));
+      })));
+    }, old);
+    // Bildpunkte mit und ohne blasse Kurve: Jeder Unterschied liegt im Achsenfeld
+    const box = await p.f.locator(".plot-svg > svg").evaluate((svg) => { const m = svg.getScreenCTM(), [x0, y0, x1, y1] = JSON.parse(svg.querySelector("#chempane-readout").textContent).box; return [x0 * m.a + m.e, y0 * m.d + m.f, x1 * m.a + m.e, y1 * m.d + m.f]; });
+    const clip = { x: 0, y: 0, width, height: Math.ceil(box[3]) + 40 };
+    const shown = await p.page.screenshot({ clip });
+    await p.f.evaluate(() => { document.querySelector("#chempane-ghost").style.visibility = "hidden"; });
+    const bare = await p.page.screenshot({ clip });
+    await p.f.evaluate(() => { document.querySelector("#chempane-ghost").style.visibility = ""; });
+    const [inside, outside] = await p.page.evaluate(async ([a, b, [l, t, r, d]]) => {
+      const px = async (b64) => { const i = new Image(); i.src = `data:image/png;base64,${b64}`; await i.decode(); const c = document.createElement("canvas"); c.width = i.width; c.height = i.height; const g = c.getContext("2d"); g.drawImage(i, 0, 0); return g.getImageData(0, 0, i.width, i.height); };
+      const [x, y] = [await px(a), await px(b)], n = [0, 0];
+      for (let i = 0; i < x.data.length; i += 4) {
+        if (Math.abs(x.data[i] - y.data[i]) + Math.abs(x.data[i + 1] - y.data[i + 1]) + Math.abs(x.data[i + 2] - y.data[i + 2]) < 12) continue;
+        const cx = (i / 4) % x.width, cy = Math.floor(i / 4 / x.width);
+        n[cx < l - 1 || cx > r + 1 || cy < t - 1 || cy > d + 1 ? 1 : 0]++;
+      }
+      return n;
+    }, [shown.toString("base64"), bare.toString("base64"), box]);
+    const state = await p.state(), names = state.split(" · ").map((x) => x.split(" ")[0]);
+    check(off < 0.1 && inside > 20 && outside === 0, `${name} ${width}px: blasse Kurve auf den neuen Achsen (${off.toFixed(2)}), ${inside} Bildpunkte im Achsenfeld, ${outside} daneben`);
+    const wide = await p.f.locator(".input-foot p").evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1);
+    check(/cut off/.test(state) === cut && wide, `${name} ${width}px: Zeile vollständig zu sehen: ${state}`);
+    await p.shot(`achse-${name}-${colorScheme === "light" ? "hell" : "dunkel"}-${width}`);
+    await p.close();
   }
 } finally {
   await browser.close();
