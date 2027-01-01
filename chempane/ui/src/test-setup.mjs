@@ -80,6 +80,7 @@ const GLOBALS = [
   "KeyboardEvent",
   "CustomEvent",
   "DOMRect",
+  "DOMParser",
   "NodeFilter",
   "MutationObserver",
   "getComputedStyle",

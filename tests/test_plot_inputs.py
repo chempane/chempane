@@ -211,3 +211,37 @@ def test_dateien_und_bild_wie_vor_w27(lokal, tool, tmp_path, monkeypatch):
     data = asyncio.run(lokal.call_tool(tool, BASIS[tool])).structured_content
     assert set(data) == {"type", "name", "subtitle", "svg", "files", "notes", "inputs"}
     assert "inputs" not in Path(data["files"]["svg"]).read_text(encoding="utf-8")
+
+
+# --- Größter Fall, auch an den Enden der Regler ---------------------------------------------------------
+
+GROSS = {
+    TITRATION: dict(substance="Ä" * 120, pka_values=[0.9, 1.6, 2.0, 2.7, 6.2, 10.3], c_acid=0.01, v_acid_ml=20.0, c_titrant=0.1,
+                    indicator={"name": "Ü" * 40, "ph_range": [8.2, 10.0]}),
+    SPECIES: dict(substance="Ä" * 120, pka_values=[0.9, 1.6, 2.0, 2.7, 6.2, 10.3], labels=["Ö" * 40] * 7),
+    PK: dict(dose_mg=500.0, vd_l=40.0, ke_per_h=0.15, ka_per_h=1.2, bioavailability=0.8, tau_h=0.5, mec_mg_per_l=5.0, mtc_mg_per_l=200.0, drug="Ä" * 120),
+    DOSE: dict(ec50=10.0, unit="µ" * 40, hill=2.0, antagonist_concentration=100.0, antagonist_kb=10.0, drug="Ä" * 120),
+}
+
+
+@pytest.mark.parametrize("tool", list(GROSS))
+def test_groesster_fall_bleibt_unter_der_grenze(gehostet, tool):
+    """Gemessen wie in test_remote_tools: das ganze Ergebnis, ASCII-maskiert. Abgelehnte Randwerte zählen nicht."""
+    args, groesste, gezeichnet = GROSS[tool], 0, 0
+    felder = _hosted(gehostet, tool, args)["inputs"]["fields"]
+    for f in felder:
+        for wert in (f["min"], f["max"]):
+            neu = json.loads(json.dumps(args))
+            if "index" in f:
+                neu[f["name"]][f["index"]] = wert
+            else:
+                neu[f["name"]] = wert
+            try:
+                result = asyncio.run(gehostet.call_tool(tool, neu))
+            except ToolError as exc:
+                assert "must" in str(exc), exc  # nur fachliche Ablehnung, nie „zu groß“
+                continue
+            gezeichnet += 1
+            groesste = max(groesste, remote.result_size(result))
+    print(f"{tool}: {groesste:,} Zeichen")
+    assert gezeichnet >= 2 and groesste < 110_000  # pKa-Ränder stoßen an den Nachbarn
