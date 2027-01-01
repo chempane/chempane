@@ -2,7 +2,7 @@
 """Registriert die zwei chempane-Konnektoren in der Claude-Desktop-Config.
 
 Zwei Einträge aus demselben Paket (Entscheidung 06.11.2026, Welle 3):
-    chempane         CHEMPANE_PROFILE=mvp     (Standardprofil, 18 Tools)
+    chempane         CHEMPANE_PROFILE=mvp     (Standardprofil, 20 Tools)
     chempane-pharma  CHEMPANE_PROFILE=pharma  (Zusatz-Tools, 11 Tools)
 Bis 0.11.3 hießen sie chemdraw und chemdraw-pharma (Umbenennung 22.11.2026); der
 Installer ersetzt die alten Einträge und nimmt zusätzliche env-Werte des Nutzers mit.

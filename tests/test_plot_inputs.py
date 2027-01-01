@@ -118,11 +118,11 @@ def test_felder_passen_zum_aufruf(tool):
             assert all(name in werte and name != f["name"] for name in f.get("replaces", []))
 
 
-@pytest.mark.parametrize("hill", [0.1, 0.3, 0.9, 1.0, 4.5])
+@pytest.mark.parametrize("hill", [0.05, 0.1, 0.3, 0.9, 1.0, 4.5])
 def test_regler_fuer_hill_beginnt_nicht_bei_null(gehostet, hill):
     """Hill 0,3 zog den Bereich auf 0 auf, und 0 lehnt der Server ab (Abnahme W27)."""
     [feld] = [f for f in _hosted(gehostet, DOSE, {**BASIS[DOSE], "hill": hill})["inputs"]["fields"] if f["name"] == "hill"]
-    assert (feld["min"], feld["max"]) == (0.1, 5)
+    assert (feld["min"], feld["max"]) == (min(hill, 0.1), 5)
     assert _hosted(gehostet, DOSE, {**BASIS[DOSE], "hill": feld["min"]})["svg"]
 
 

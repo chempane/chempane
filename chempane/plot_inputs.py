@@ -33,8 +33,8 @@ def _decades(value: float, below: int = _BELOW, above: int = _ABOVE) -> dict[str
 
 
 def _linear(value: float, low: float, high: float, step: float) -> dict[str, Any]:
-    """Fester Bereich; nur wenn Claudes Startwert außerhalb liegt, reicht er bis zur nächsten ganzen Zahl."""
-    return {"min": low if value >= low else math.floor(value), "max": high if value <= high else math.ceil(value), "step": step}
+    """Fester Bereich; nur wenn Claudes Startwert außerhalb liegt, reicht er bis zur nächsten ganzen Zahl, aber nie bis 0."""
+    return {"min": low if value >= low else math.floor(value) or value, "max": high if value <= high else math.ceil(value), "step": step}
 
 
 def _field(name: str, symbol: str, label: str, unit: str, scale: dict[str, Any], **extra: Any) -> dict[str, Any]:

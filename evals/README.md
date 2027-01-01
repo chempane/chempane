@@ -1,7 +1,7 @@
 # Evals: Prompt → Tool
 
 Der Server bietet standardmäßig das Standardprofil (mvp) mit 20 Tools an;
-`CHEMPANE_PROFILE=full` schaltet alle 27 Tools frei. Welches davon das Modell
+`CHEMPANE_PROFILE=full` schaltet alle 28 Tools frei. Welches davon das Modell
 bei welcher Frage wählt, war
 bisher Anekdote: „Zeichne Aspirin" landete einmal bei `generate_scope_table`,
 ein blankes „Coffein" bei `lookup`. Hier wird daraus ein Testfall.

@@ -524,7 +524,7 @@ To switch, set `CHEMPANE_PROFILE` and restart the server:
 
 ```bash
 uv run chempane                         # mvp, the default
-CHEMPANE_PROFILE=pharma uv run chempane # eight extra tools and two panel helpers
+CHEMPANE_PROFILE=pharma uv run chempane # eight extra tools and three panel helpers
 CHEMPANE_PROFILE=full uv run chempane   # all 28 tools
 ```
 
