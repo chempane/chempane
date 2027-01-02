@@ -6,6 +6,8 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.17.0] — 2027-01-02
+
 ### Added
 
 - Titration, species distribution, dose-response and concentration-time curves can be changed in the panel: "Change values" opens a slider and a number field for each input (concentrations, volume, pKa, EC50, Emax, Hill coefficient, antagonist, dose, Vd, elimination, absorption, F, dosing interval, therapeutic window). The server redraws the curve when the slider is released; the previous curve stays underneath as a pale line on the new axes, with the numbers before and after. "Reset" returns to Claude's curve, and "Continue in chat" names what was changed. Changing a value writes no file; the export button saves the picture shown. The four tools now return their inputs in `inputs`; the local server adds the internal tool `redraw_plot` for the panel.
