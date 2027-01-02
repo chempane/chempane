@@ -37,6 +37,8 @@ export function usePlotInputs(initial) {
   const { texts, shown, busy, error, at, open, picked } = mine(state);
   const set = (patch) => setState((old) => ({ ...mine(old), ...patch }));
   const timer = useRef(0);
+  // Felder mit einem gültigen Wunsch, auf den noch keine Antwort kam (Kurve oder Ablehnung)
+  const due = useRef(new Set());
   const queue = useMemo(() => {
     const q = redrawQueue({
       call: async (args) => {
@@ -47,19 +49,18 @@ export function usePlotInputs(initial) {
         if (!data?.svg || !data.inputs) throw new Error("The server sent no curve.");
         return data;
       },
-      show: (data) => set({ shown: data, busy: false }),
-      fail: (e) => set({ busy: false, error: e?.message || "The curve could not be redrawn." }),
+      show: (data) => { due.current.clear(); set({ shown: data, busy: false }); },
+      fail: (e) => { due.current.clear(); set({ busy: false, error: e?.message || "The curve could not be redrawn." }); },
     });
     q.keep(base, initial);
     return q;
   }, [app, initial]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => { clearTimeout(timer.current); queue.drop(); }, [queue]);
+  useEffect(() => () => { clearTimeout(timer.current); queue.drop(); due.current.clear(); }, [queue]);
 
   const data = shown || initial;
   const wanted = (from) => withValues(base, fields, numbers(from));
   // Nur die Felder vergleichen: Claude Desktop sortiert die Schlüssel der Argumente um, ihr JSON-Text ist dann nie gleich
-  const isStale = (from) => changedFields(fields, wanted(from), data.inputs?.arguments || {}).length > 0;
-  const stale = isStale(texts);
+  const stale = changedFields(fields, wanted(texts), data.inputs?.arguments || {}).length > 0;
   // axes: Claudes Kurve kommt blass unter die geänderte, auf deren Achsen
   const [changes, axes, compared] = useMemo(() => {
     if (data === initial) return [[], [], []];
@@ -71,6 +72,7 @@ export function usePlotInputs(initial) {
     clearTimeout(timer.current);
     if (parseNumber(from[id]) === null) { set({ error: "Enter one number, for example 0.25 or 1e-9.", at: id }); return; }
     // Erst den Zustand, dann fragen: Ein schon gerechneter Stand meldet sich sofort zurück
+    due.current.add(id);
     set({ at: id, error: "", busy: true });
     queue.ask(wanted(from));
   };
@@ -85,8 +87,9 @@ export function usePlotInputs(initial) {
       const bad = f && at in texts && parseNumber(texts[at]) === null;
       const next = bad ? { ...texts, [at]: String(readField(data.inputs.arguments, f)) } : texts;
       set({ picked: id, ...(bad && { error: "", texts: next }) });
-      // change() hat auch den Aufruf für die gültige Änderung eines anderen Felds verworfen: Sie gilt weiter
-      if (bad && isStale(next)) redraw(next, at);
+      // change() hat auch den Aufruf für ein anderes Feld verworfen: Steht dessen Antwort noch aus, gilt er weiter
+      const [waits] = due.current;
+      if (bad && waits) redraw(next, waits);
     },
     // when: "drag" nur zeigen · "pause" nach einer Ruhe rechnen · "now" sofort
     change(f, text, when) {
@@ -94,14 +97,16 @@ export function usePlotInputs(initial) {
       clearTimeout(timer.current);
       // Was noch wartet oder unterwegs ist, galt dem vorigen Wert
       queue.drop();
+      due.current.delete(id);
       set({ texts: next, error: "", at: id, busy: false });
       if (when === "now") redraw(next, id);
-      if (when === "pause") timer.current = setTimeout(redraw, PAUSE, next, id);
+      if (when === "pause") { due.current.add(id); timer.current = setTimeout(redraw, PAUSE, next, id); }
     },
     commit: (f) => { if (fieldId(f) in texts) redraw(texts, fieldId(f)); },
     reset() {
       clearTimeout(timer.current);
       queue.drop();
+      due.current.clear();
       set({ texts: {}, shown: null, busy: false, error: "" });
     },
   };

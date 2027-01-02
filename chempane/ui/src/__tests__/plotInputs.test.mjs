@@ -285,3 +285,33 @@ test("Unfug im zweiten Feld nimmt der laufenden Änderung im ersten nicht die Ku
     assert.deepEqual(waiting.map((w) => w.c), [0.2], "kein zweiter Aufruf");
   }
 });
+
+test("Nach Unfug im zweiten Feld: Abgelehntes wird nicht wiederholt, Offenes meldet sich am richtigen Feld", async () => {
+  const start = async () => {
+    const { waiting, reply } = slowServer(), v = mount(curve(0.1), reply);
+    await click(v.button("Change values"));
+    return { v, waiting, chip: (n) => click(v.$(`.plot-inputs .select-chip:nth-of-type(${n})`)) };
+  };
+  // Schon abgelehnt: Der Wechsel zurück fragt nicht noch einmal
+  let { v, waiting, chip } = await start();
+  await v.type("-1"); await act(async () => waiting[0].bad("must be positive")); await v.wait();
+  await chip(2); await v.type("abc"); await chip(1); await v.wait();
+  assert.equal(waiting.length, 1);
+  // Noch unterwegs: Die Ablehnung steht am Feld der Konzentration, nicht am pKa
+  ({ v, waiting, chip } = await start());
+  await v.type("-1"); await chip(2); await v.type("abc"); await chip(1);
+  await act(async () => waiting[0].bad("must be positive")); await v.wait();
+  assert.match(v.state(), /must be positive/);
+  assert.equal(v.field().getAttribute("aria-invalid"), "true");
+  // Zwei Wünsche, der zweite wird zu Unfug: Der erste gilt weiter
+  ({ v, waiting, chip } = await start());
+  await v.type("0.2"); await chip(2); await v.type("5"); await v.type("abc"); await chip(1);
+  await act(async () => waiting[0].ok()); await v.wait();
+  assert.deepEqual([shown(v), v.$(".plot-svg").hasAttribute("data-stale")], ["50", false]);
+  // Pfeiltasten: Die Pause läuft noch, wenn das zweite Feld Unfug bekommt
+  ({ v, waiting, chip } = await start());
+  await act(async () => v.range().dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+  await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(v.range(), "100"); for (const type of ["input", "change"]) v.range().dispatchEvent(new window.Event(type, { bubbles: true })); });
+  await chip(2); await v.type("abc"); await chip(1); await v.wait();
+  assert.deepEqual(waiting.map((w) => w.c), [0.2]);
+});
