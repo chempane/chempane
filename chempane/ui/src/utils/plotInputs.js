@@ -72,6 +72,7 @@ export function redrawQueue({ call, show, fail }) {
   let wanted = null, running = null, next = null;
   const run = async (key, args) => {
     running = key;
+    refused.delete(key);
     let data = null, error = null;
     try { data = await call(args); done.set(key, data); } catch (e) { error = e; refused.set(key, e); }
     running = null;

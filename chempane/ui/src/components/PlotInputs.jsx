@@ -54,7 +54,7 @@ export function usePlotInputs(initial) {
     q.keep(base, initial);
     return q;
   }, [app, initial]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => { clearTimeout(timer.current); queue.drop(); }, [queue]);
+  useEffect(() => () => { clearTimeout(timer.current); queue.drop(); recent.current = []; }, [queue]);
 
   const data = shown || initial;
   const wanted = (from) => withValues(base, fields, numbers(from));
@@ -88,7 +88,8 @@ export function usePlotInputs(initial) {
       const next = { ...texts, [at]: String(readField(data.inputs.arguments, f)) };
       set({ picked: id, error: "", texts: next });
       // change() hat auch den Aufruf für die übrigen Felder verworfen: Ihr Stand gilt weiter, samt schon erfolgter Ablehnung
-      const last = recent.current.filter((x) => x !== at).at(-1);
+      recent.current = recent.current.filter((x) => x !== at);
+      const last = recent.current.at(-1);
       if (last && isStale(next)) redraw(next, last, true);
     },
     // when: "drag" nur zeigen · "pause" nach einer Ruhe rechnen · "now" sofort
@@ -106,6 +107,7 @@ export function usePlotInputs(initial) {
     reset() {
       clearTimeout(timer.current);
       queue.drop();
+      recent.current = [];
       set({ texts: {}, shown: null, busy: false, error: "" });
     },
   };

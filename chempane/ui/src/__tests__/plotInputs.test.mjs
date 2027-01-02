@@ -324,6 +324,18 @@ test("Nach Unfug im zweiten Feld: Abgelehntes wird nicht wiederholt, Offenes mel
   await act(async () => waiting[0].ok()); await v.wait();
   await act(async () => waiting[1].bad("must be positive")); await v.wait();
   assert.equal(v.field().getAttribute("aria-invalid"), "true");
+  // Zweimal Unfug in verschiedenen Feldern: Die Ablehnung bleibt trotzdem am Feld der Konzentration
+  ({ v, waiting, chip } = await start());
+  await v.type("-1"); await act(async () => waiting[0].bad("must be positive")); await v.wait();
+  await chip(2); await v.type("abc"); await chip(3); await v.type("abc"); await chip(1); await v.wait();
+  assert.deepEqual([waiting.length, v.field().getAttribute("aria-invalid")], [1, "true"]);
+  // Nach einem Fehler noch einmal gefragt: Solange das läuft, gilt die alte Ablehnung nicht mehr
+  ({ v, waiting, chip } = await start());
+  await v.type("0.2"); await act(async () => waiting[0].bad("timeout")); await v.wait();
+  await v.type("0.2"); await chip(2); await v.type("abc"); await chip(1);
+  assert.doesNotMatch(v.state(), /timeout/);
+  await act(async () => waiting[1].ok()); await v.wait();
+  assert.deepEqual([waiting.length, shown(v), /Pale line: before/.test(v.state())], [2, "50", true]);
   // Zwei Wünsche, der zweite wird zu Unfug: Der erste gilt weiter
   ({ v, waiting, chip } = await start());
   await v.type("0.2"); await chip(2); await v.type("5"); await v.type("abc"); await chip(1);
