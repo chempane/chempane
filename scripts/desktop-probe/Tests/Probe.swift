@@ -180,6 +180,8 @@ class ProbeFall: XCTestCase {
   // Nur das tatsächlich geladene chempane-iframe ist ein Panel.
   var panel: XCUIElement { chat.webViews["Chem-MCP"].firstMatch }
   var panelInhalt: XCUIElement { panel }
+  /// Gruppen um die ganze Nachricht, nicht um ein Panel. Solange die Antwort läuft, heißt sie anders (02.01.2027).
+  func istNachricht(_ titel: String) -> Bool { titel.hasPrefix("Message ") || titel == "Currently streaming message" }
   /// Name des Konnektors, der geantwortet hat (steht im Tool-Kopf vor dem Toolnamen).
   /// Bevorzugt die Gruppe um unser iframe „Chem-MCP“, damit ein zusätzliches Host-Widget (z. B. visualize)
   /// im selben Chat nicht als Konnektor unseres Panels gelesen wird.
@@ -191,10 +193,10 @@ class ProbeFall: XCTestCase {
       if kopf.count == 1, let name = kopf.firstMatch.value as? String { return name }
     }
     let mitInhalt = gruppen
-      .last { $0.exists && !$0.title.isEmpty && !$0.title.hasPrefix("Message ") }
+      .last { $0.exists && !$0.title.isEmpty && !istNachricht($0.title) }
     if let t = mitInhalt?.title { return t }
     let g = chat.groups.containing(.webView, identifier: "MCP-UI Proxy").allElementsBoundByIndex
-      .last { $0.exists && !$0.title.isEmpty && !$0.title.hasPrefix("Message ") }
+      .last { $0.exists && !$0.title.isEmpty && !istNachricht($0.title) }
     return g?.title ?? ""
   }
 
