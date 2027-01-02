@@ -87,15 +87,24 @@ final class StufeB: ProbeFall {
         let mitte = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         for weg in [CGFloat(-160), 160] { mitte.scroll(byDeltaX: 0, deltaY: weg); Thread.sleep(forTimeInterval: 0.6) }
         let vorher = flaeche.screenshot(), alt = "\(el.value ?? "")"
-        let f = el.frame, w = app.windows.firstMatch, wf = w.frame
+        // Die Meldung hinkt dem Rollen nach: 0,6 s danach stand noch die gerollte Lage im Baum, der Zug traf 160 Punkte
+        // zu hoch. Also erst ziehen, wenn die Lage 2 s lang gleich bleibt.
+        var f = el.frame, gleichSeit = Date()
+        let frist = Date().addingTimeInterval(12)
+        while Date() < frist && Date().timeIntervalSince(gleichSeit) < 2 {
+          Thread.sleep(forTimeInterval: 0.3)
+          let jetzt = el.frame
+          if jetzt != f { f = jetzt; gleichSeit = Date() }
+        }
+        let w = app.windows.firstMatch, wf = w.frame
         func griff(_ anteil: Double) -> XCUICoordinate {
           w.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.minX + f.width * CGFloat(anteil) - wf.minX, dy: f.midY - wf.minY))
         }
-        griff((s["von"] as? Double) ?? 0.5).press(forDuration: 0.3, thenDragTo: griff((s["nach"] as? Double) ?? 0.75), withVelocity: .slow, thenHoldForDuration: 0.3)
+        griff((s["von"] as? Double) ?? 0.5).click(forDuration: 0.3, thenDragTo: griff((s["nach"] as? Double) ?? 0.75), withVelocity: .slow, thenHoldForDuration: 0.3)
         Thread.sleep(forTimeInterval: 3) // ein Aufruf beim Loslassen, lokal rund 0,2 s
         let d = bildabstand(vorher, flaeche.screenshot()), neu = "\(el.value ?? "")", ab = (s["schwelle"] as? Double) ?? 1.0
         if let marke = s["bild"] as? String { panelBild(marke) }
-        return (d >= ab && neu != alt, String(format: "Bildabstand nach dem Ziehen %.2f (Schwelle %.2f), ", d, ab) + "Wert \(alt) → \(neu)")
+        return (d >= ab && neu != alt, String(format: "Bildabstand nach dem Ziehen %.2f (Schwelle %.2f), ", d, ab) + "Wert \(alt) → \(neu)" + String(format: ", Regler bei y %.0f", f.midY))
       }
       if let m = s["gleichWie"] as? String {
         guard let alt = gemerkt[m] else { return (false, "kein gemerktes Bild „\(m)“") }

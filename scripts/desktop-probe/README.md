@@ -87,8 +87,11 @@ in beiden Stufen, die Schritte in `checkpoints.json`.
   neue Knöpfe fehlen (02.01.2027, „Change values“). Ein Neustart ist nicht nötig.
 - **Regler ziehen (`schieben`, W27):** Der Schritt zieht wie oben mit der Maus und vergleicht
   die Kurve vorher und nachher. Dünne Linien ändern das Bild wenig: Im Referenz-Host gab „doppelte Säure“ einen
-  Bildabstand von 0,50, ein unbewegtes Bild 0,00, deshalb Schwelle 0,2 (und 0,1 für „wieder wie vorher“). Ein echter
-  Mauszug bewegt den Regler in Desktop (02.01.2027).
+  Bildabstand von 0,50, ein unbewegtes Bild 0,00, deshalb Schwelle 0,2 (und 0,1 für „wieder wie vorher“). Der Zug
+  läuft über `click(forDuration:thenDragTo:)`: `press(…)` drückt den Regler nur, ohne ihn mitzunehmen (02.01.2027). Vorher
+  wartet der Schritt, bis Desktop 2 s lang dieselbe Lage meldet, sonst landet der Zug einen Rollschritt daneben.
+- **Nach ⌘R eine Minute warten** und nebenher nichts am Server messen: Alle Verbindungen melden sich neu an, und das Limit
+  von 30 Anfragen je Minute traf am 02.01.2027 auch Desktop („There was a problem displaying content“, „Retry“ half).
 - **Umschalter melden keinen `value` mehr** (16.11.2026, auch Desktops eigene): Zustand an der Folge
   belegen (Bild da/weg, Knopf „Clear“ da/weg). Reiter (`tab`) melden `value` weiter.
 - **Eine Einbettung oberhalb des sichtbaren Bereichs ist 1 px hoch und hat keine WebView:** hochrollen,
