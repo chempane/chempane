@@ -5760,7 +5760,9 @@ def redraw_plot(tool: CurveTool, arguments: dict[str, Any]) -> str:
         checked = model(**arguments)
     except ValidationError as exc:
         raise ValueError(summarise(tool, exc, model.model_json_schema())) from None
-    payload = draw(**{p.name: getattr(checked, p.name) for p in parameters})
+    values = {p.name: getattr(checked, p.name) for p in parameters}
+    check_finite(values)  # "inf" als Text wird erst durch die Typprüfung zur Zahl
+    payload = draw(**values)
     return json.dumps(shape(payload.model_dump(mode="json")), ensure_ascii=False, separators=(",", ":"))
 
 

@@ -86,8 +86,10 @@ export function usePlotInputs(initial) {
     // when: "drag" nur zeigen · "pause" nach einer Ruhe rechnen · "now" sofort
     change(f, text, when) {
       const id = fieldId(f), next = { ...texts, [id]: text };
-      set({ texts: next, error: "", at: id });
       clearTimeout(timer.current);
+      // Was noch wartet oder unterwegs ist, galt dem vorigen Wert
+      queue.drop();
+      set({ texts: next, error: "", at: id, busy: false });
       if (when === "now") redraw(next, id);
       if (when === "pause") timer.current = setTimeout(redraw, PAUSE, next, id);
     },

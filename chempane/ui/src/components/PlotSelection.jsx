@@ -20,6 +20,8 @@ export function usePlotSelection(data, key = data) {
   const [hovered, setHovered] = useState(null);
   // Punkte überstehen das Neuzeichnen, wenn es sie noch gibt. Ablesung und eigene Beschriftung galten den alten Werten.
   const same = state?.data === data ? state : null;
+  // Weg heißt weg: Sonst stünde die Ablesung nach „Reset“ wieder da, ohne Zeichen im neuen Bild
+  useEffect(() => setState((s) => (s?.reading && s.data !== data ? null : s)), [data]);
   const reading = same?.reading || null;
   const picked = (state?.key === key && state.ids) || [];
   const ids = same ? picked : picked.filter((id) => block?.points.some((p) => p.id === id));

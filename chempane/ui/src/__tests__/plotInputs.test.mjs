@@ -211,3 +211,49 @@ test("Ein fremder Name bleibt Text, auch die blasse Kurve trägt nur Zahlen", as
   assert.equal(v.$("img"), null);
   assert.match(v.$("#chempane-ghost").innerHTML, /^<polyline points="[-\d., ]+"( xmlns="[^"]+")?(\/>|><\/polyline>)$/);
 });
+
+// Fremdprüfung vor 0.17.0: drei Lagen, in denen ein überholter Stand noch wirkte
+function slowServer() {
+  const waiting = [];
+  const reply = ({ arguments: a }) => new Promise((ok, bad) => waiting.push({ c: a.arguments.c_acid, ok: () => ok(answer({ ...curve(a.arguments.c_acid), files: {} })), bad: (m) => bad(new Error(m)) }));
+  return { waiting, reply };
+}
+
+test("Weitergezogen, während gerechnet wird: Der wartende Wunsch fällt weg, die alte Antwort erscheint nicht", async () => {
+  const { waiting, reply } = slowServer(), v = mount(curve(0.1), reply);
+  await click(v.button("Change values"));
+  await v.type("0.2"); await v.type("0.3");
+  await v.slide(120, false);
+  await act(async () => waiting[0].ok()); await v.wait();
+  assert.deepEqual(waiting.map((w) => w.c), [0.2], "beim Ziehen startet kein Aufruf");
+  assert.equal(shown(v), "25");
+  await v.slide(120);
+  assert.deepEqual(waiting.map((w) => w.c), [0.2, 0.4]);
+  await act(async () => waiting[1].ok()); await v.wait();
+  assert.equal(shown(v), "100");
+});
+
+test("Ein später Fehler des alten Werts sperrt den neuen nicht", async () => {
+  const { waiting, reply } = slowServer(), v = mount(curve(0.1), reply);
+  await click(v.button("Change values"));
+  await v.type("0.2"); await v.type("0.3", "a");
+  assert.match(v.state(), /still shows the old value/);
+  await act(async () => waiting[0].bad("too extreme")); await v.wait();
+  assert.doesNotMatch(v.state(), /too extreme/);
+  await act(async () => v.field().dispatchEvent(new window.FocusEvent("focusout", { bubbles: true }))); await v.wait();
+  assert.deepEqual(waiting.map((w) => w.c), [0.2, 0.3]);
+});
+
+test("Nach Reset kommt eine alte Ablesung nicht zurück, weder in der Zeile noch im Kontext", async () => {
+  const v = mount(curve(0.1));
+  await click(v.button("Change values"));
+  await act(async () => v.$(".plot-svg").dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+  assert.ok(v.$(".plot-reading"), "Ablesung gesetzt");
+  await v.type("0.2");
+  assert.equal(Boolean(v.$(".plot-reading")), false);
+  await click(v.button("Reset"));
+  assert.equal(shown(v), "25");
+  assert.equal(Boolean(v.$(".plot-reading")), false);
+  await v.type("0.2"); await click(v.button("Explain the change"));
+  assert.doesNotMatch(v.log.findLast(([kind]) => kind === "context")[1], /Selected reading/);
+});

@@ -202,6 +202,10 @@ def test_redraw_plot_schreibt_nichts(lokal, tmp_path, monkeypatch):
     ("save_png", {}, "tool"), ("generate_molecule", {"name_or_smiles": "CCO"}, "tool"),
     (TITRATION, {**BASIS[TITRATION], "formats": ["png"]}, "formats"), (TITRATION, {**BASIS[TITRATION], "c_acid": "viel"}, "c_acid"),
     (TITRATION, {"substance": "x"}, "pka_values"), (TITRATION, {**BASIS[TITRATION], "c_acid": float("nan")}, "not a finite number"),
+    # Als Text getarnt: erst die Typprüfung im Werkzeug macht daraus eine Zahl (Fremdprüfung 0.17.0)
+    (TITRATION, {**BASIS[TITRATION], "c_titrant": "inf"}, "c_titrant is not a finite number"),
+    (TITRATION, {**BASIS[TITRATION], "pka_values": ["nan"]}, r"pka_values\[0\] is not a finite number"),
+    (PK, {**BASIS[PK], "tau_h": "inf"}, "tau_h is not a finite number"),
 ])
 def test_redraw_plot_nimmt_nur_echte_aufrufe(lokal, tool, args, meldung):
     with pytest.raises(ToolError, match=meldung):
