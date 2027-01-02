@@ -27,6 +27,8 @@ CHECK
   fi
 fi
 TOOLS=("$@"); TOOL="${TOOLS[*]:-}"; TOOL="${TOOL// /+}"
+# macOS erlaubt 255 Bytes je Name; alle zwölf gehosteten Werkzeuge ausgeschrieben sind länger (02.01.2027)
+[ "${#TOOL}" -le 180 ] || TOOL="${#TOOLS[@]}-werkzeuge"
 case "$STUFE" in A|B) ;; *) echo "usage: run.sh A|B [tool …]" >&2; exit 2;; esac
 HIER="$(cd "$(dirname "$0")" && pwd)"
 LEASE_DIR="${CHEMDRAW_DESKTOP_LEASE_DIR:-$(git -C "$HIER" config --get chemdraw.desktopLeaseDir || true)}"

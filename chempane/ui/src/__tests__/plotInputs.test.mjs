@@ -257,3 +257,15 @@ test("Nach Reset kommt eine alte Ablesung nicht zurück, weder in der Zeile noch
   await v.type("0.2"); await click(v.button("Explain the change"));
   assert.doesNotMatch(v.log.findLast(([kind]) => kind === "context")[1], /Selected reading/);
 });
+
+test("Der Host sortiert die Argumente um: Die neue Kurve gilt trotzdem nicht als veraltet", async () => {
+  // Claude Desktop liefert gespeicherte Ergebnisse mit alphabetisch sortierten Schlüsseln (gesehen 02.01.2027)
+  const sorted = (x) => (Array.isArray(x) ? x.map(sorted) : x && typeof x === "object" ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, sorted(x[k])])) : x);
+  const v = mount(sorted(curve(0.1)));
+  await click(v.button("Change values"));
+  assert.equal(Boolean(v.$(".plot-svg[data-stale]")), false);
+  await v.type("0.2");
+  assert.equal(shown(v), "50");
+  assert.equal(Boolean(v.$(".plot-svg[data-stale]")), false);
+  assert.match(v.state(), /Pale line: before/);
+});

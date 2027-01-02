@@ -151,6 +151,16 @@ final class StufeA: ProbeFall {
     var titel = chatTitel
     let bis = Date().addingTimeInterval(20)
     while (titel.isEmpty || titel == "New session") && Date() < bis { Thread.sleep(forTimeInterval: 1); titel = chatTitel }
+    // Desktop benennt einen Chat nach der Antwort manchmal noch um (02.01.2027: „IR-Spektrum mit Banden“ fehlte in Stufe B).
+    // Also das Ende der Antwort abwarten und den Titel erst nehmen, wenn er 5 s gleich bleibt.
+    let strom = chat.groups["Currently streaming message"].firstMatch, schluss = Date().addingTimeInterval(60)
+    var gleichSeit = Date()
+    while Date() < schluss && (strom.exists || Date().timeIntervalSince(gleichSeit) < 5) {
+      Thread.sleep(forTimeInterval: 1)
+      let jetzt = chatTitel
+      if strom.exists || jetzt != titel { gleichSeit = Date() }
+      if !jetzt.isEmpty { titel = jetzt }
+    }
     Zustand.merken(name, ["titel": titel, "gerufen": gerufen])
     checkpoint("Chat-Titel für Stufe B gemerkt") { (!titel.isEmpty, titel) }
   }

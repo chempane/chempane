@@ -191,10 +191,10 @@ class ProbeFall: XCTestCase {
       if kopf.count == 1, let name = kopf.firstMatch.value as? String { return name }
     }
     let mitInhalt = gruppen
-      .last { !$0.title.isEmpty && !$0.title.hasPrefix("Message ") }
+      .last { $0.exists && !$0.title.isEmpty && !$0.title.hasPrefix("Message ") }
     if let t = mitInhalt?.title { return t }
     let g = chat.groups.containing(.webView, identifier: "MCP-UI Proxy").allElementsBoundByIndex
-      .last { !$0.title.isEmpty && !$0.title.hasPrefix("Message ") }
+      .last { $0.exists && !$0.title.isEmpty && !$0.title.hasPrefix("Message ") }
     return g?.title ?? ""
   }
 

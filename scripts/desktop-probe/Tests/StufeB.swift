@@ -82,7 +82,10 @@ final class StufeB: ProbeFall {
         guard flaeche.waitForExistence(timeout: warte) else { return (false, "gesteuerte Fläche nicht gefunden") }
         let (oben, unten) = sichtbar
         if el.frame.minY < oben || el.frame.maxY > unten { rolle(el, { $0.midY }, auf: unten - 80) }
-        Thread.sleep(forTimeInterval: 0.5)
+        // Nach dem Aufklappen meldet Desktop noch die alten Rahmen, der Zug landete in der Kurve statt am Regler
+        // (02.01.2027, Fadenkreuz im Bild). Ein Rollschritt hin und zurück lässt den Baum neu melden.
+        let mitte = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        for weg in [CGFloat(-160), 160] { mitte.scroll(byDeltaX: 0, deltaY: weg); Thread.sleep(forTimeInterval: 0.6) }
         let vorher = flaeche.screenshot(), alt = "\(el.value ?? "")"
         let f = el.frame, w = app.windows.firstMatch, wf = w.frame
         func griff(_ anteil: Double) -> XCUICoordinate {
@@ -178,6 +181,9 @@ final class StufeB: ProbeFall {
       // Einträge unterhalb des sichtbaren Bereichs stehen mit 1 px Höhe im Baum; ein Klick ginge ins
       // Leere. Deshalb die Seitenleiste rollen, bis der Eintrag echte Höhe hat.
       let leiste = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.6))
+      // Erst ganz nach oben: Die Schleifen unten rollen nur abwärts, und ein früherer Test kann die Leiste unten
+      // gelassen haben (02.01.2027: vier Chats standen oberhalb und galten als unsichtbar).
+      for _ in 0..<4 { leiste.scroll(byDeltaX: 0, deltaY: 3000); Thread.sleep(forTimeInterval: 0.15) }
       var aufgeklappt = ""
       if !eintrag.waitForExistence(timeout: 8) {
         // Desktop gruppiert die Seitenleiste nach Tagen, und eine Gruppe lässt sich einklappen. Eingeklappt

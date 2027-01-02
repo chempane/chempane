@@ -57,7 +57,8 @@ export function usePlotInputs(initial) {
 
   const data = shown || initial;
   const wanted = (from) => withValues(base, fields, numbers(from));
-  const stale = fields.length > 0 && JSON.stringify(wanted(texts)) !== JSON.stringify(data.inputs.arguments);
+  // Nur die Felder vergleichen: Claude Desktop sortiert die Schlüssel der Argumente um, ihr JSON-Text ist dann nie gleich
+  const stale = changedFields(fields, wanted(texts), data.inputs?.arguments || {}).length > 0;
   // axes: Claudes Kurve kommt blass unter die geänderte, auf deren Achsen
   const [changes, axes, compared] = useMemo(() => {
     if (data === initial) return [[], [], []];
