@@ -37,8 +37,7 @@ export function usePlotInputs(initial) {
   const { texts, shown, busy, error, at, open, picked } = mine(state);
   const set = (patch) => setState((old) => ({ ...mine(old), ...patch }));
   const timer = useRef(0);
-  // Felder mit einem gültigen Wunsch, auf den noch keine Antwort kam (Kurve oder Ablehnung)
-  const due = useRef(new Set());
+  const recent = useRef([]); // Felder in der Reihenfolge ihrer letzten Änderung
   const queue = useMemo(() => {
     const q = redrawQueue({
       call: async (args) => {
@@ -49,18 +48,19 @@ export function usePlotInputs(initial) {
         if (!data?.svg || !data.inputs) throw new Error("The server sent no curve.");
         return data;
       },
-      show: (data) => { due.current.clear(); set({ shown: data, busy: false }); },
-      fail: (e) => { due.current.clear(); set({ busy: false, error: e?.message || "The curve could not be redrawn." }); },
+      show: (data) => set({ shown: data, busy: false }),
+      fail: (e) => set({ busy: false, error: e?.message || "The curve could not be redrawn." }),
     });
     q.keep(base, initial);
     return q;
   }, [app, initial]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => { clearTimeout(timer.current); queue.drop(); due.current.clear(); }, [queue]);
+  useEffect(() => () => { clearTimeout(timer.current); queue.drop(); }, [queue]);
 
   const data = shown || initial;
   const wanted = (from) => withValues(base, fields, numbers(from));
   // Nur die Felder vergleichen: Claude Desktop sortiert die Schlüssel der Argumente um, ihr JSON-Text ist dann nie gleich
-  const stale = changedFields(fields, wanted(texts), data.inputs?.arguments || {}).length > 0;
+  const isStale = (from) => changedFields(fields, wanted(from), data.inputs?.arguments || {}).length > 0;
+  const stale = isStale(texts);
   // axes: Claudes Kurve kommt blass unter die geänderte, auf deren Achsen
   const [changes, axes, compared] = useMemo(() => {
     if (data === initial) return [[], [], []];
@@ -68,13 +68,12 @@ export function usePlotInputs(initial) {
     return [list, [data, initial].map((d) => readoutOf(d.svg)), comparison(initial, data, list)];
   }, [initial, data]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const redraw = (from, id) => {
+  const redraw = (from, id, resumed) => {
     clearTimeout(timer.current);
     if (parseNumber(from[id]) === null) { set({ error: "Enter one number, for example 0.25 or 1e-9.", at: id }); return; }
     // Erst den Zustand, dann fragen: Ein schon gerechneter Stand meldet sich sofort zurück
-    due.current.add(id);
     set({ at: id, error: "", busy: true });
-    queue.ask(wanted(from));
+    queue.ask(wanted(from), resumed);
   };
   return {
     fields: app && canUseTool(initial, name) ? fields : [], data, changes, stale, busy, error, at, open, picked, compared, axes, cut: isCut(axes),
@@ -85,11 +84,12 @@ export function usePlotInputs(initial) {
       // Was keine Zahl war, weicht beim Wechsel dem Wert der gezeigten Kurve; ein Satz des Servers bleibt stehen
       const f = fields.find((x) => fieldId(x) === at);
       const bad = f && at in texts && parseNumber(texts[at]) === null;
-      const next = bad ? { ...texts, [at]: String(readField(data.inputs.arguments, f)) } : texts;
-      set({ picked: id, ...(bad && { error: "", texts: next }) });
-      // change() hat auch den Aufruf für ein anderes Feld verworfen: Steht dessen Antwort noch aus, gilt er weiter
-      const [waits] = due.current;
-      if (bad && waits) redraw(next, waits);
+      if (!bad) { set({ picked: id }); return; }
+      const next = { ...texts, [at]: String(readField(data.inputs.arguments, f)) };
+      set({ picked: id, error: "", texts: next });
+      // change() hat auch den Aufruf für die übrigen Felder verworfen: Ihr Stand gilt weiter, samt schon erfolgter Ablehnung
+      const last = recent.current.filter((x) => x !== at).at(-1);
+      if (last && isStale(next)) redraw(next, last, true);
     },
     // when: "drag" nur zeigen · "pause" nach einer Ruhe rechnen · "now" sofort
     change(f, text, when) {
@@ -97,16 +97,15 @@ export function usePlotInputs(initial) {
       clearTimeout(timer.current);
       // Was noch wartet oder unterwegs ist, galt dem vorigen Wert
       queue.drop();
-      due.current.delete(id);
+      recent.current = [...recent.current.filter((x) => x !== id), id];
       set({ texts: next, error: "", at: id, busy: false });
       if (when === "now") redraw(next, id);
-      if (when === "pause") { due.current.add(id); timer.current = setTimeout(redraw, PAUSE, next, id); }
+      if (when === "pause") timer.current = setTimeout(redraw, PAUSE, next, id);
     },
     commit: (f) => { if (fieldId(f) in texts) redraw(texts, fieldId(f)); },
     reset() {
       clearTimeout(timer.current);
       queue.drop();
-      due.current.clear();
       set({ texts: {}, shown: null, busy: false, error: "" });
     },
   };

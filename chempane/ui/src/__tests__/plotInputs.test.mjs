@@ -215,7 +215,7 @@ test("Ein fremder Name bleibt Text, auch die blasse Kurve trägt nur Zahlen", as
 // Fremdprüfung vor 0.17.0: drei Lagen, in denen ein überholter Stand noch wirkte
 function slowServer() {
   const waiting = [];
-  const reply = ({ arguments: a }) => new Promise((ok, bad) => waiting.push({ c: a.arguments.c_acid, ok: () => ok(answer({ ...curve(a.arguments.c_acid), files: {} })), bad: (m) => bad(new Error(m)) }));
+  const reply = ({ arguments: a }) => new Promise((ok, bad) => waiting.push({ c: a.arguments.c_acid, ok: () => { const data = curve(a.arguments.c_acid); ok(answer({ ...data, files: {}, inputs: { ...data.inputs, arguments: a.arguments } })); }, bad: (m) => bad(new Error(m)) }));
   return { waiting, reply };
 }
 
@@ -288,7 +288,10 @@ test("Unfug im zweiten Feld nimmt der laufenden Änderung im ersten nicht die Ku
 
 test("Nach Unfug im zweiten Feld: Abgelehntes wird nicht wiederholt, Offenes meldet sich am richtigen Feld", async () => {
   const start = async () => {
-    const { waiting, reply } = slowServer(), v = mount(curve(0.1), reply);
+    const { waiting, reply } = slowServer(), data = curve(0.1);
+    data.inputs.arguments.v_acid_ml = 25;
+    data.inputs.fields = [...FIELDS, { name: "v_acid_ml", symbol: "V(acid)", label: "Acid volume", unit: "mL", min: 1, max: 100, step: 1 }];
+    const v = mount(data, reply);
     await click(v.button("Change values"));
     return { v, waiting, chip: (n) => click(v.$(`.plot-inputs .select-chip:nth-of-type(${n})`)) };
   };
@@ -296,12 +299,30 @@ test("Nach Unfug im zweiten Feld: Abgelehntes wird nicht wiederholt, Offenes mel
   let { v, waiting, chip } = await start();
   await v.type("-1"); await act(async () => waiting[0].bad("must be positive")); await v.wait();
   await chip(2); await v.type("abc"); await chip(1); await v.wait();
-  assert.equal(waiting.length, 1);
+  const blur = async () => { await act(async () => v.field().dispatchEvent(new window.FocusEvent("focusout", { bubbles: true }))); await v.wait(); };
+  await blur();
+  assert.deepEqual([waiting.length, v.field().getAttribute("aria-invalid")], [1, "true"]);
+  assert.match(v.state(), /must be positive/);
+  // Enter ist ein ausdrücklicher Wunsch und darf noch einmal fragen
+  await v.type("-1");
+  assert.equal(waiting.length, 2);
   // Noch unterwegs: Die Ablehnung steht am Feld der Konzentration, nicht am pKa
   ({ v, waiting, chip } = await start());
   await v.type("-1"); await chip(2); await v.type("abc"); await chip(1);
   await act(async () => waiting[0].bad("must be positive")); await v.wait();
   assert.match(v.state(), /must be positive/);
+  assert.equal(v.field().getAttribute("aria-invalid"), "true");
+  // Die Ablehnung kam schon, während der Unfug dastand: gleiches Ergebnis ohne zweiten Aufruf
+  ({ v, waiting, chip } = await start());
+  await v.type("-1"); await chip(2); await v.type("abc");
+  await act(async () => waiting[0].bad("must be positive")); await v.wait();
+  await chip(1);
+  assert.deepEqual([waiting.length, v.field().getAttribute("aria-invalid")], [1, "true"]);
+  // Zwei offene Zahlen: Die Ablehnung steht am zuletzt geänderten Feld
+  ({ v, waiting, chip } = await start());
+  await v.type("0.2"); await chip(3); await v.type("-5"); await chip(2); await v.type("abc"); await chip(3);
+  await act(async () => waiting[0].ok()); await v.wait();
+  await act(async () => waiting[1].bad("must be positive")); await v.wait();
   assert.equal(v.field().getAttribute("aria-invalid"), "true");
   // Zwei Wünsche, der zweite wird zu Unfug: Der erste gilt weiter
   ({ v, waiting, chip } = await start());

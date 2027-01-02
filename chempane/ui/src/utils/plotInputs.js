@@ -68,23 +68,24 @@ export const changedFields = (fields, before, after) => fields.map((f) => ({ f, 
  * `show(data)` und `fail(error)` kommen nur für den Stand, der noch gewünscht ist. Gerechnetes bleibt liegen.
  */
 export function redrawQueue({ call, show, fail }) {
-  const done = new Map();
+  const done = new Map(), refused = new Map();
   let wanted = null, running = null, next = null;
   const run = async (key, args) => {
     running = key;
     let data = null, error = null;
-    try { data = await call(args); done.set(key, data); } catch (e) { error = e; }
+    try { data = await call(args); done.set(key, data); } catch (e) { error = e; refused.set(key, e); }
     running = null;
     if (wanted === key) { if (error) fail(error); else show(data); }
     if (next) { const [k, a] = next; next = null; run(k, a); }
   };
   return {
     keep: (args, data) => done.set(JSON.stringify(args), data),
-    ask(args) {
+    /** `resumed`: kein neuer Wunsch des Nutzers, also eine frühere Ablehnung nennen statt noch einmal zu fragen. */
+    ask(args, resumed = false) {
       const key = JSON.stringify(args);
       wanted = key;
       next = null;
-      if (done.has(key)) show(done.get(key)); else if (running === null) run(key, args); else if (running !== key) next = [key, args];
+      if (done.has(key)) show(done.get(key)); else if (resumed && refused.has(key)) fail(refused.get(key)); else if (running === null) run(key, args); else if (running !== key) next = [key, args];
     },
     /** Nichts mehr gewünscht: Eine späte Antwort wird aufgehoben, aber nicht gezeigt. */
     drop() { wanted = null; next = null; },
