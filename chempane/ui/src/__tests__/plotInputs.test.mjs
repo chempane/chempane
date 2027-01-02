@@ -269,3 +269,19 @@ test("Der Host sortiert die Argumente um: Die neue Kurve gilt trotzdem nicht als
   assert.equal(Boolean(v.$(".plot-svg[data-stale]")), false);
   assert.match(v.state(), /Pale line: before/);
 });
+
+test("Unfug im zweiten Feld nimmt der laufenden Änderung im ersten nicht die Kurve", async () => {
+  for (const early of [false, true]) { // Die Antwort kommt nach dem Feldwechsel oder schon davor
+    const { waiting, reply } = slowServer(), v = mount(curve(0.1), reply);
+    const chip = (n) => click(v.$(`.plot-inputs .select-chip:nth-of-type(${n})`));
+    await click(v.button("Change values"));
+    await v.type("0.2");
+    await chip(2); await v.type("abc");
+    assert.match(v.state(), /Enter one number/);
+    if (early) { await act(async () => waiting[0].ok()); await v.wait(); }
+    await chip(1);
+    if (!early) { await act(async () => waiting[0].ok()); await v.wait(); }
+    assert.deepEqual([v.field().value, shown(v), v.$(".plot-svg").hasAttribute("data-stale")], ["0.2", "50", false]);
+    assert.deepEqual(waiting.map((w) => w.c), [0.2], "kein zweiter Aufruf");
+  }
+});

@@ -58,7 +58,8 @@ export function usePlotInputs(initial) {
   const data = shown || initial;
   const wanted = (from) => withValues(base, fields, numbers(from));
   // Nur die Felder vergleichen: Claude Desktop sortiert die Schlüssel der Argumente um, ihr JSON-Text ist dann nie gleich
-  const stale = changedFields(fields, wanted(texts), data.inputs?.arguments || {}).length > 0;
+  const isStale = (from) => changedFields(fields, wanted(from), data.inputs?.arguments || {}).length > 0;
+  const stale = isStale(texts);
   // axes: Claudes Kurve kommt blass unter die geänderte, auf deren Achsen
   const [changes, axes, compared] = useMemo(() => {
     if (data === initial) return [[], [], []];
@@ -82,7 +83,10 @@ export function usePlotInputs(initial) {
       // Was keine Zahl war, weicht beim Wechsel dem Wert der gezeigten Kurve; ein Satz des Servers bleibt stehen
       const f = fields.find((x) => fieldId(x) === at);
       const bad = f && at in texts && parseNumber(texts[at]) === null;
-      set({ picked: id, ...(bad && { error: "", texts: { ...texts, [at]: String(readField(data.inputs.arguments, f)) } }) });
+      const next = bad ? { ...texts, [at]: String(readField(data.inputs.arguments, f)) } : texts;
+      set({ picked: id, ...(bad && { error: "", texts: next }) });
+      // change() hat auch den Aufruf für die gültige Änderung eines anderen Felds verworfen: Sie gilt weiter
+      if (bad && isStale(next)) redraw(next, at);
     },
     // when: "drag" nur zeigen · "pause" nach einer Ruhe rechnen · "now" sofort
     change(f, text, when) {
