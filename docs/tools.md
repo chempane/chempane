@@ -236,8 +236,9 @@ for the edges and Escape to clear the marker. In compatible hosts, choose
 **Explain this point** or ask Claude to [mark a value](lab-graphics.md#reading-a-curve-together).
 
 In titration, species, dose-response and concentration-time curves, **Change values** lets you
-change an input with a slider or a number and redraws the curve. The pale line is the curve before.
-Changing a value writes no file; the export button saves what you see.
+change an input with a slider or a number and redraws the curve. The pale line is
+Claude's original curve. Changing a value writes no file; the export button exports the new curve
+without the pale line.
 
 These diagrams, energy profiles and calibration lines also carry named points: equivalence
 points, pKa values, bands, levels. Pick one with a button or a click; two show the
@@ -296,7 +297,8 @@ same levels.
 - **`predict_spectrum`** lists the IR bands a structure should show (intensity,
   band shape), what a measured wavenumber could belong to, and how many ¹H
   signals to expect with their integral ratio. It is rule-based: no chemical
-  shifts in ppm, and diastereotopic protons count as one signal.
+  shifts in ppm, and diastereotopic protons count as one signal. The answer
+  opens in a panel; pick an IR band to ask Claude about it.
 
 <p align="center"><img src="../assets/lookup-datasheet.png" alt="Caffeine data sheet from lookup_molecule_data: structure on the left, PubChem properties (CID, IUPAC name, formula, molar mass, XLogP, TPSA, InChIKey) and the GHS signal word Warning with H302 on the right" width="760"></p>
 
@@ -315,6 +317,13 @@ disagree, the answer says the approximation's assumptions no longer hold.
 10⁻⁸ M HCl comes out at pH 6.98, not 8, and 2 M HCl at −0.30 with a note that
 0–14 is no physical limit and that concentrated solutions follow activities,
 not concentrations. You supply the pKa values.
+
+The calculators open a panel with the result, any warnings and the working: one
+button per step with formula, substituted numbers and value. Pick a step and
+**Continue in chat** asks Claude about it with its numbers. Long groups are
+folded; **Show all** opens them. Claude also gets the full working as text. The
+same panel serves `calculate_lab`, `calculate_solution`, `calculate_content` and
+`calculate_pharmacokinetics` ([profiles](#profiles)).
 
 <p align="center"><img src="../assets/calculate-ph.png" alt="Two calculate_ph answers: 0.1 M acetic acid at pH 2.88 with the exact value beside the textbook approximation, and 1e-8 M HCl at pH 6.98 with the note that −log c would wrongly give pH 8" width="760"></p>
 
@@ -532,7 +541,7 @@ In Claude Desktop two connectors come from one installation: `chempane`
 (`mvp`) and `chempane-pharma` (`pharma`), registered by both the extension
 bundles and `chempane-install`. They complement each other — with both on, the
 model sees every tool once; turning one on or off needs no restart. The
-`pharma` profile carries the two internal panel helpers too, because its
+`pharma` profile carries the three internal panel helpers too, because its
 panels call them on their own connector; the model never calls them. Up to
 0.10.0, `chemdraw-pharma` started with `full`: if you used only that
 connector, enable `chempane` as well, or set `"env": {"CHEMPANE_PROFILE":

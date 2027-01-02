@@ -86,7 +86,6 @@ final class StufeB: ProbeFall {
         // (02.01.2027, Fadenkreuz im Bild). Ein Rollschritt hin und zurück lässt den Baum neu melden.
         let mitte = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         for weg in [CGFloat(-160), 160] { mitte.scroll(byDeltaX: 0, deltaY: weg); Thread.sleep(forTimeInterval: 0.6) }
-        let vorher = flaeche.screenshot(), alt = "\(el.value ?? "")"
         // Die Meldung hinkt dem Rollen nach: 0,6 s danach stand noch die gerollte Lage im Baum, der Zug traf 160 Punkte
         // zu hoch. Also erst ziehen, wenn die Lage 2 s lang gleich bleibt.
         var f = el.frame, gleichSeit = Date()
@@ -96,6 +95,9 @@ final class StufeB: ProbeFall {
           let jetzt = el.frame
           if jetzt != f { f = jetzt; gleichSeit = Date() }
         }
+        guard Date().timeIntervalSince(gleichSeit) >= 2 else { return (false, "Lage des Reglers wird nicht ruhig, nicht gezogen") }
+        // Erst jetzt das Vorher-Bild: Davor zeigte es womöglich einen anderen Ausschnitt, und der Vergleich wäre wertlos
+        let vorher = flaeche.screenshot(), alt = "\(el.value ?? "")"
         let w = app.windows.firstMatch, wf = w.frame
         func griff(_ anteil: Double) -> XCUICoordinate {
           w.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.minX + f.width * CGFloat(anteil) - wf.minX, dy: f.midY - wf.minY))

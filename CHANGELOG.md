@@ -10,14 +10,15 @@ this project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Titration, species distribution, dose-response and concentration-time curves can be changed in the panel: "Change values" opens a slider and a number field for each input (concentrations, volume, pKa, EC50, Emax, Hill coefficient, antagonist, dose, Vd, elimination, absorption, F, dosing interval, therapeutic window). The server redraws the curve when the slider is released; the previous curve stays underneath as a pale line on the new axes, with the numbers before and after. "Reset" returns to Claude's curve, and "Continue in chat" names what was changed. Changing a value writes no file; the export button saves the picture shown. The four tools now return their inputs in `inputs`; the local server adds the internal tool `redraw_plot` for the panel.
+- Titration, species distribution, dose-response and concentration-time curves can be changed in the panel: "Change values" opens a slider and a number field for each input (concentrations, volume, pKa, EC50, Emax, Hill coefficient, antagonist, dose, Vd, elimination, absorption, F, dosing interval, therapeutic window). The server redraws the curve when the slider is released; Claude's original curve stays underneath as a pale line on the new axes, with its numbers next to the new ones. "Reset" returns to Claude's curve, and "Continue in chat" names what was changed. Changing a value writes no file; the export button exports the new curve without the pale line. The four tools now return their inputs in `inputs`; the local server adds the internal tool `redraw_plot` for the panel.
 
-- Calculations and spectrum predictions open in a panel, locally and on the hosted connector: `calculate_ph`, `calculate_solution`, `calculate_content`, `calculate_lab`, `calculate_pharmacokinetics` and `predict_spectrum`. The panel shows the result, warnings above the working, and one button per step with formula, substituted numbers and value; expected IR bands are rows to pick. "Continue in chat" asks about the picked step and quotes its numbers. The text Claude reads is unchanged. The structured output of these six tools changed from a single `result` string to steps, tables and notes, with the same text in `text`.
+- Calculations and spectrum predictions open in a panel, locally and on the hosted connector: `calculate_ph`, `calculate_solution`, `calculate_content`, `calculate_lab`, `calculate_pharmacokinetics` and `predict_spectrum`. The panel shows the result, warnings above the working, and one button per step with formula, substituted numbers and value; expected IR bands are rows to pick. "Continue in chat" asks about the picked step and quotes its numbers. Apart from the corrections listed below, the text Claude reads is unchanged. The structured output of these six tools changed from a single `result` string to steps, tables and notes, with the same text in `text`.
 
 ### Fixed
 
 - `calculate_solution` with `dilution` names the value it solved for ("V₁ = 10 mL") instead of "solved for v1".
 - `calculate_pharmacokinetics` with `oral` and ka = ke shows the formulas of this limiting case (tmax = 1/ke) instead of 0/0, and no longer calls it flip-flop.
+- `predict_spectrum` lists the sp³ C–H stretch (2850–3000 cm⁻¹) as "medium to strong" instead of "strong", and says that it can be small next to polar groups, as in ethyl acetate.
 - TLC plates whose title already starts with "TLC" no longer repeat it ("TLC: TLC of …").
 
 ## [0.16.0] — 2026-12-31
